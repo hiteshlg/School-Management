@@ -294,43 +294,57 @@
       esc(remList.map(function (x) { return (isGu ? (x.student.full_name_gu || x.student.full_name_en) : (x.student.full_name_en || x.student.full_name_gu)) + ' (' + x.ev.pct.toFixed(0) + '%)'; }).join(', ') || (isGu ? 'કોઈ નહીં' : 'None')) +
     '</div>';
 
-    // Page 1: Section Diagnostics + Remedial + Top 18 Student Rows
-    const stuRows = clsRes.rows.slice(0, 20).map(function (r) {
-      const ev = r.subResults[subjectId];
-      return '<tr>' +
-        '<td>' + cell(esc(r.student.roll_no || r.student.gr_no), '', 'min-height:22px;font-size:9px;') + '</td>' +
-        '<td>' + cell(esc(isGu ? (r.student.full_name_gu || r.student.full_name_en) : (r.student.full_name_en || r.student.full_name_gu)), 'pdf-cell-left', 'min-height:22px;font-size:9px;') + '</td>' +
-        diag.spec.enabledSections.map(function (s) {
-          return '<td>' + cell(ev && ev.status === 'absent' ? 'AB' : calc.fmtNum(ev && ev.secValues[s.key]), '', 'min-height:22px;font-size:9px;') + '</td>';
-        }).join('') +
-        '<td>' + cell('<strong>' + (ev && ev.status === 'absent' ? 'AB' : calc.fmtNum(ev && ev.totalObt)) + '</strong>', '', 'min-height:22px;font-size:9.2px;') + '</td>' +
-        '<td>' + cell(ev && ev.pct !== null ? (ev.pct.toFixed(0) + '%') : '—', '', 'min-height:22px;font-size:9px;') + '</td>' +
-        '<td>' + cell(esc(ev ? (isGu ? ev.tier.gu : ev.tier.en) : '—'), '', 'min-height:22px;font-size:8.5px;color:' + (ev ? ev.tier.color : '#64748B') + ';font-weight:700;') + '</td>' +
-      '</tr>';
-    }).join('');
+    const buildStuTableRows = function (list) {
+      return list.map(function (r) {
+        const ev = r.subResults[subjectId];
+        return '<tr>' +
+          '<td>' + cell(esc(r.student.roll_no || r.student.gr_no), '', 'min-height:22px;font-size:9px;') + '</td>' +
+          '<td>' + cell(esc(isGu ? (r.student.full_name_gu || r.student.full_name_en) : (r.student.full_name_en || r.student.full_name_gu)), 'pdf-cell-left', 'min-height:22px;font-size:9px;') + '</td>' +
+          diag.spec.enabledSections.map(function (s) {
+            return '<td>' + cell(ev && ev.status === 'absent' ? 'AB' : calc.fmtNum(ev && ev.secValues[s.key]), '', 'min-height:22px;font-size:9px;') + '</td>';
+          }).join('') +
+          '<td>' + cell('<strong>' + (ev && ev.status === 'absent' ? 'AB' : calc.fmtNum(ev && ev.totalObt)) + '</strong>', '', 'min-height:22px;font-size:9.2px;') + '</td>' +
+          '<td>' + cell(ev && ev.pct !== null ? (ev.pct.toFixed(0) + '%') : '—', '', 'min-height:22px;font-size:9px;') + '</td>' +
+          '<td>' + cell(esc(ev ? (isGu ? ev.tier.gu : ev.tier.en) : '—'), '', 'min-height:22px;font-size:8.5px;color:' + (ev ? ev.tier.color : '#64748B') + ';font-weight:700;') + '</td>' +
+        '</tr>';
+      }).join('') || '<tr><td colspan="' + (diag.spec.enabledSections.length + 5) + '">' + cell('—') + '</td></tr>';
+    };
 
-    return [{
-      label: 'Diagnostics ' + subName,
-      html: '<div class="pdf-page"><div class="pdf-sheet" style="padding:16px 20px;">' +
-        schoolHeader(school, lang, badge, logoUrl, true) +
-        '<div style="flex:1;display:flex;flex-direction:column;justify-content:center;">' +
-          secBarsHtml +
-          '<table class="pdf-table"><thead><tr style="background:#EEF4FA;">' +
-            '<th style="width:9%;">' + cell('Roll', '', 'min-height:22px;font-size:9px;font-weight:700;') + '</th>' +
-            '<th style="width:28%;">' + cell(isGu ? 'વિદ્યાર્થીનું નામ' : 'Student', 'pdf-cell-left', 'min-height:22px;font-size:9px;font-weight:700;') + '</th>' +
-            diag.spec.enabledSections.map(function (s) { return '<th>' + cell(s.key + '/' + s.max, '', 'min-height:22px;font-size:8.5px;font-weight:700;') + '</th>'; }).join('') +
-            '<th style="width:11%;">' + cell(isGu ? 'કુલ' : 'Tot', '', 'min-height:22px;font-size:9px;font-weight:700;') + '</th>' +
-            '<th style="width:9%;">' + cell('%', '', 'min-height:22px;font-size:9px;font-weight:700;') + '</th>' +
-            '<th style="width:16%;">' + cell(isGu ? 'સ્તર' : 'Tier', '', 'min-height:22px;font-size:9px;font-weight:700;') + '</th>' +
-          '</tr></thead><tbody>' + stuRows + '</tbody></table>' +
-          remHtml +
-        '</div>' +
-        '<div style="display:flex;justify-content:space-between;padding-top:18px;font-size:10px;font-weight:700;color:#1E3A5F;">' +
-          '<div style="width:180px;border-top:1px solid #334155;padding-top:4px;text-align:center;">' + (isGu ? 'વિષય શિક્ષક સહી' : 'Subject Teacher') + '</div>' +
-          '<div style="width:180px;border-top:1px solid #334155;padding-top:4px;text-align:center;">' + esc(isGu ? (school.principal_desig_gu || 'આચાર્યશ્રી') : (school.principal_desig_en || 'Principal')) + '</div>' +
-        '</div>' +
-      '</div></div>'
-    }];
+    const tableHead = '<table class="pdf-table"><thead><tr style="background:#EEF4FA;">' +
+      '<th style="width:9%;">' + cell('Roll', '', 'min-height:22px;font-size:9px;font-weight:700;') + '</th>' +
+      '<th style="width:28%;">' + cell(isGu ? 'વિદ્યાર્થીનું નામ' : 'Student', 'pdf-cell-left', 'min-height:22px;font-size:9px;font-weight:700;') + '</th>' +
+      diag.spec.enabledSections.map(function (s) { return '<th>' + cell(s.key + '/' + s.max, '', 'min-height:22px;font-size:8.5px;font-weight:700;') + '</th>'; }).join('') +
+      '<th style="width:11%;">' + cell(isGu ? 'કુલ' : 'Tot', '', 'min-height:22px;font-size:9px;font-weight:700;') + '</th>' +
+      '<th style="width:9%;">' + cell('%', '', 'min-height:22px;font-size:9px;font-weight:700;') + '</th>' +
+      '<th style="width:16%;">' + cell(isGu ? 'સ્તર' : 'Tier', '', 'min-height:22px;font-size:9px;font-weight:700;') + '</th>' +
+    '</tr></thead><tbody>';
+
+    const chunks = [];
+    const FIRST_CHUNK = diag.sectionStats.length ? 15 : 22;
+    chunks.push(clsRes.rows.slice(0, FIRST_CHUNK));
+    for (let i = FIRST_CHUNK; i < clsRes.rows.length; i += 24) {
+      chunks.push(clsRes.rows.slice(i, i + 24));
+    }
+
+    return chunks.map(function (chunk, idx) {
+      const isFirst = idx === 0;
+      const isLast = idx === chunks.length - 1;
+      return {
+        label: 'Diagnostics ' + subName + ' (' + (idx + 1) + '/' + chunks.length + ')',
+        html: '<div class="pdf-page"><div class="pdf-sheet" style="padding:16px 20px;">' +
+          schoolHeader(school, lang, badge + (chunks.length > 1 ? (' • ' + (idx + 1) + '/' + chunks.length) : ''), logoUrl, true) +
+          '<div style="flex:1;display:flex;flex-direction:column;justify-content:center;">' +
+            (isFirst ? secBarsHtml : '') +
+            tableHead + buildStuTableRows(chunk) + '</tbody></table>' +
+            (isLast ? remHtml : '') +
+          '</div>' +
+          '<div style="display:flex;justify-content:space-between;padding-top:18px;font-size:10px;font-weight:700;color:#1E3A5F;">' +
+            '<div style="width:180px;border-top:1px solid #334155;padding-top:4px;text-align:center;">' + (isGu ? 'વિષય શિક્ષક સહી' : 'Subject Teacher') + '</div>' +
+            '<div style="width:180px;border-top:1px solid #334155;padding-top:4px;text-align:center;">' + esc(isGu ? (school.principal_desig_gu || 'આચાર્યશ્રી') : (school.principal_desig_en || 'Principal')) + '</div>' +
+          '</div>' +
+        '</div></div>'
+      };
+    });
   }
 
   /* ---------- 4. CROSS-EXAM COMPARISON PDF (TERM 1 vs TERM 2 vs ANNUAL) ---------- */
