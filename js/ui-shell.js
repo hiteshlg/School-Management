@@ -14,7 +14,7 @@
   const ROUTE_META = {
     home:    { icon: '📊', key: 'navHome' },
     staff:   { icon: '👨‍🏫', key: 'navStaff' },
-    gr:      { icon: '🎒',  key: 'navGr' },
+    gr:      { icon: '🗂️',  key: 'navGr' },
     exam:    { icon: '📝',  key: 'navExam' },
     result:  { icon: '🏆',  key: 'navResult' },
     reports: { icon: '📄',  key: 'navReports' },
@@ -24,21 +24,20 @@
   const EYE_OPEN_SVG = '<svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>';
   const EYE_OFF_SVG  = '<svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"/></svg>';
 
-  /* ---------- UNCROPPED ANIMATED SVG EMBLEM ---------- */
+  /* ---------- UNCROPPED ANIMATED SVG EMBLEM (LEDGER + RISING RESULT BARS) ---------- */
   function getEmblemSVG(size) {
     const px = size || 42;
     return [
       '<svg class="emblem-svg" width="' + px + '" height="' + px + '" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">',
       '  <rect x="2" y="2" width="60" height="60" rx="16" fill="#1E3A5F" stroke="#0F766E" stroke-width="2"/>',
       '  <g class="emblem-orbit">',
-      '    <circle cx="32" cy="32" r="22" stroke="rgba(153,246,228,0.34)" stroke-width="1.4" stroke-dasharray="5 5"/>',
-      '    <circle cx="32" cy="10" r="2.6" fill="#2DD4BF"/>',
+      '    <circle cx="32" cy="32" r="24" stroke="rgba(153,246,228,0.28)" stroke-width="1.2" stroke-dasharray="4 6"/>',
+      '    <circle cx="32" cy="8" r="2.2" fill="#2DD4BF"/>',
       '  </g>',
-      '  <g class="emblem-core">',
-      '    <path d="M32 16L48 24L32 32L16 24L32 16Z" fill="#0F766E" stroke="#CCFBF1" stroke-width="1.6" stroke-linejoin="round"/>',
-      '    <path d="M21 28.5V39.5C21 43.2 26 46 32 46C38 46 43 43.2 43 39.5V28.5" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',
-      '    <circle cx="32" cy="37" r="2.3" fill="#99F6E4"/>',
-      '  </g>',
+      '  <rect class="emblem-bar-1" x="18" y="29" width="7" height="13" rx="2.5" fill="#5EEAD4"/>',
+      '  <rect class="emblem-bar-2" x="28.5" y="21" width="7" height="21" rx="2.5" fill="#FFFFFF"/>',
+      '  <rect class="emblem-bar-3" x="39" y="15" width="7" height="27" rx="2.5" fill="#FBBF24"/>',
+      '  <path d="M14 45.5C14 45.5 22 43 32 45.5C42 43 50 45.5 50 45.5" stroke="#99F6E4" stroke-width="2.4" stroke-linecap="round"/>',
       '</svg>'
     ].join('');
   }
@@ -70,7 +69,7 @@
     confirmCallback = null;
   }
 
-  /* ---------- LANGUAGE & HEADER META SYNC ---------- */
+  /* ---------- LANGUAGE & HEADER / DRAWER META SYNC ---------- */
   function syncLanguageUI() {
     const { getLang, t } = global.SS_I18N;
     const lang = getLang();
@@ -96,7 +95,7 @@
   }
 
   function updateHeaderMeta() {
-    const { t } = global.SS_I18N;
+    const { t, pickBi } = global.SS_I18N;
     const st = global.SS_STORE.getState();
     const isOffline = global.SS_AUTH.isOfflineLocal();
     const status = isOffline ? 'offline' : global.SS_STORE.getSyncStatus();
@@ -107,13 +106,21 @@
     if (pageIcon) pageIcon.textContent = meta.icon;
     if (pageTitle) pageTitle.textContent = t(meta.key);
 
-    const udiseVal = isOffline ? t('syncLocalOnly') : ((st && st.school && st.school.udise_code) || '—');
+    const schoolObj = (st && st.school) || {};
+    const schoolDispName = pickBi(schoolObj.school_name_en, schoolObj.school_name_gu, t('appTitle'));
+    const udiseVal = isOffline ? t('syncLocalOnly') : (schoolObj.udise_code || '—');
+
     const topUdise = document.getElementById('topbar-udise-value');
     const sbUdise = document.getElementById('sidebar-udise-value');
     const drUdise = document.getElementById('drawer-udise-value');
+    const drSchoolName = document.getElementById('drawer-school-name');
+    const drSchoolSub = document.getElementById('drawer-school-sub');
+
     if (topUdise) topUdise.textContent = udiseVal;
     if (sbUdise) sbUdise.textContent = isOffline ? 'LOCAL' : udiseVal;
     if (drUdise) drUdise.textContent = isOffline ? 'LOCAL' : udiseVal;
+    if (drSchoolName) drSchoolName.textContent = schoolDispName;
+    if (drSchoolSub) drSchoolSub.textContent = isOffline ? t('syncLocalOnly') : (t('udiseLabel') + ': ' + udiseVal);
 
     const syncPill = document.getElementById('sync-status-pill');
     const syncText = document.getElementById('sync-status-text');
@@ -241,7 +248,11 @@
     }
   }
 
-  function openMobileDrawer() { document.getElementById('mobile-drawer').classList.remove('hidden'); }
+  function openMobileDrawer() {
+    updateHeaderMeta();
+    document.getElementById('mobile-drawer').classList.remove('hidden');
+  }
+
   function closeMobileDrawer() {
     const el = document.getElementById('mobile-drawer');
     if (el) el.classList.add('hidden');

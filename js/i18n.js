@@ -26,7 +26,6 @@
       mobExam: 'પરીક્ષા',
       mobResult: 'પરિણામ',
       mobReports: 'રિપોર્ટ્સ',
-      moreMenuTitle: 'શાળા મેનુ',
 
       // Sidebar & Topbar Status
       syncSynced: 'ઓનલાઈન',
@@ -69,9 +68,10 @@
       logoutConfirmTitle: 'શાળા એકાઉન્ટ લોગઆઉટ કરવું છે?',
       logoutConfirmMsg: 'તમારો ડેટા સુરક્ષિત છે. તમે ગમે ત્યારે ફરી લોગિન કરી શકશો.',
 
-      // Home Hero & Status Pills (Shala Pravas Style)
+      // Home Hero & Status Pills
       heroSubtitle: 'શાળાની વિગત, સ્ટાફ, GR વિદ્યાર્થી યાદી, પરીક્ષા આયોજન અને પરિણામ સરળતાથી સંચાલિત કરો.',
       heroCtaSetup: 'માસ્ટર સેટઅપ ખોલો',
+      heroCtaShort: 'સેટઅપ',
       chipOfflineReady: 'ઓફલાઈન કેશ તૈયાર',
       chipPinOff: 'PIN લોક બંધ',
       chipPinOn: 'PIN લોક ચાલુ',
@@ -98,23 +98,26 @@
       qaReports: 'રિપોર્ટ્સ અને PDF',
       qaSettings: 'શાળા વિગત ભરો',
 
-      // Setup Checklist
-      setupChecklistTitle: 'પ્રારંભિક સેટઅપ ચેકલિસ્ટ',
-      setupProgressLabel: 'પૂર્ણ',
-      step1Title: '1. શાળાની પ્રોફાઇલ અને લોગો સેટ કરો',
-      step1Desc: 'શાળાનું નામ, સરનામું, લોગો, આચાર્યની સહી અને શૈક્ષણિક વર્ષ દાખલ કરો.',
-      step2Title: '2. સ્ટાફ, ધોરણ અને વિષયો ઉમેરો',
-      step2Desc: 'શિક્ષકો, ધોરણ 9–12, પરીક્ષા કુલ ગુણ અને વિભાગ A–E નિયમો ગોઠવો.',
-      step3Title: '3. GR રજિસ્ટરમાં વિદ્યાર્થીઓ ઉમેરો',
-      step3Desc: 'એકવાર GR માં નામ નોંધવાથી પરીક્ષા બેઠક, પરિણામ અને રિપોર્ટ્સ આપમેળે તૈયાર થશે.',
-      step4Title: '4. પરીક્ષા આયોજન કરો (વૈકલ્પિક)',
-      step4Desc: 'પરીક્ષા ટાઇમટેબલ, બેન્ચ બેઠક વ્યવસ્થા, હોલ ટિકિટ અને નિરીક્ષણ ફરજ બનાવો.',
-      step5Title: '5. વિભાગવાર ગુણ એન્ટ્રી શરૂ કરો',
-      step5Desc: 'પ્રથમ સત્ર, દ્વિતીય સત્ર કે વાર્ષિક ગુણ દાખલ કરીને ગુણપત્રક અને વિશ્લેષણ મેળવો.',
-      stepDone: 'પૂર્ણ',
-      stepStart: 'ખોલો',
+      // Balanced 2-Col Analytics Cards
+      catCardTitle: 'જાતિ અને લિંગવાર સંખ્યા (GR)',
+      catCardSub: 'ચાલુ વિદ્યાર્થીઓની કેટેગરી મુજબ વિગત (જાતિવાર પરિણામ)',
+      boysShort: 'કુમાર',
+      girlsShort: 'કન્યા',
+      totalActiveLabel: 'કુલ ચાલુ',
+      draftLabel: 'ડ્રાફ્ટ',
+      lcLabel: 'LC',
 
-      // Main Sections Grid (એપના મુખ્ય વિભાગો)
+      classStrengthTitle: 'ધોરણવાર સંખ્યા અને પરીક્ષા સ્થિતિ',
+      classStrengthSub: 'ધોરણ 9–12 ચાલુ વિદ્યાર્થીઓ અને પરીક્ષા સત્ર તૈયારી',
+      stdPrefix: 'ધોરણ',
+      term1Short: 'પ્રથમ સત્ર',
+      term2Short: 'દ્વિતીય સત્ર',
+      annualShort: 'વાર્ષિક',
+      termReady: 'તૈયાર',
+      termPending: 'બાકી',
+      openLabel: 'ખોલો',
+
+      // Main Sections Grid
       mainSectionsTitle: 'એપના મુખ્ય વિભાગો',
       mainSectionsSub: 'શાળા સંચાલન અને પરિણામના તમામ 7 વિભાગો ઓફલાઈન અને ક્લાઉડ સિંક સાથે ઉપલબ્ધ છે.',
       modStaffDesc: 'શિક્ષક યાદી, સહી, ધોરણ 9–12 પરીક્ષા ગુણ, વિભાગ A–E અને ટાઇમટેબલ.',
@@ -123,12 +126,6 @@
       modResultDesc: 'વિભાગવાર ગુણ એન્ટ્રી, ગુણપત્રક, પરીક્ષા સરખામણી, ઉપચાર અને જાતિવાર પરિણામ.',
       modReportsDesc: 'તમામ A4 PDF ગુણપત્રકો, માર્ક સ્લિપ, ID, LC અને Excel ડાઉનલોડ હબ.',
       modSettingDesc: 'શાળા પ્રોફાઈલ, લોગો, સહી, ગ્રેડ કટ-ઓફ, PIN લોક અને JSON બેકઅપ.',
-
-      // Category Card
-      catCardTitle: 'જાતિ અને જાતિવાર સંખ્યા (GR)',
-      catCardSub: 'ચાલુ વિદ્યાર્થીઓની કેટેગરી મુજબ વિગત (જાતિવાર પરિણામ માટે)',
-      boysShort: 'કુમાર',
-      girlsShort: 'કન્યા',
 
       // Common
       cancel: 'રદ કરો',
@@ -140,7 +137,6 @@
       phase4Label: 'ફેઝ 4 માં ઉમેરાશે',
       phase5Label: 'ફેઝ 5 માં ઉમેરાશે',
       phase6Label: 'ફેઝ 6 માં ઉમેરાશે',
-      reportsDesc: 'સ્ટાફ, ટાઇમટેબલ, GR/ID/બોનાફાઇડ/LC, પરીક્ષા ફાઇલ અને પરિણામ માટે કેન્દ્રીય A4 PDF અને Excel ડાઉનલોડ હબ.',
       settingQuickAccount: 'ચાલુ શાળા સેશન (ફેઝ 1 ટેસ્ટ પેનલ)',
       settingQuickAccountDesc: 'સંપૂર્ણ શાળા પ્રોફાઇલ, લોગો, સહી, ગ્રેડ કટ-ઓફ, રિમાર્ક ટેમ્પ્લેટ્સ, PIN લોક અને JSON બેકઅપ ફેઝ 2 માં સક્રિય થશે.',
       btnSyncNow: 'ક્લાઉડ સિંક તપાસો',
@@ -169,7 +165,6 @@
       mobExam: 'Exam',
       mobResult: 'Result',
       mobReports: 'Reports',
-      moreMenuTitle: 'School Menu',
 
       // Sidebar & Topbar Status
       syncSynced: 'Online',
@@ -215,6 +210,7 @@
       // Home Hero & Status Pills
       heroSubtitle: 'Manage school profile, staff, GR student register, exam planning, and results effortlessly.',
       heroCtaSetup: 'Open Master Setup',
+      heroCtaShort: 'Setup',
       chipOfflineReady: 'Offline Cache Ready',
       chipPinOff: 'PIN Lock Off',
       chipPinOn: 'PIN Lock Active',
@@ -241,21 +237,24 @@
       qaReports: 'Reports & PDF',
       qaSettings: 'School Profile',
 
-      // Setup Checklist
-      setupChecklistTitle: 'Initial Setup Checklist',
-      setupProgressLabel: 'completed',
-      step1Title: '1. Complete School Profile & Branding',
-      step1Desc: 'Set bilingual school name, address, logo, principal signature & academic year.',
-      step2Title: '2. Add Staff, Classes & Subjects',
-      step2Desc: 'Configure teachers, Classes 9–12, per-class exam totals, and inline Section A–E rules.',
-      step3Title: '3. Add Students in GR Register',
-      step3Desc: 'Enter active students once in GR to power Exam Seating, Result Entry, and Reports.',
-      step4Title: '4. Plan an Exam (Optional)',
-      step4Desc: 'Create exam timetable, visual bench seating, hall tickets, and invigilation duties.',
-      step5Title: '5. Enter Section-First Marks',
-      step5Desc: 'Record First Term, Second Term, or Annual marks to unlock marksheets & diagnostics.',
-      stepDone: 'Done',
-      stepStart: 'Open',
+      // Balanced 2-Col Analytics Cards
+      catCardTitle: 'Category & Gender Snapshot (GR)',
+      catCardSub: 'Active students by category (powers જાતિવાર પરિણામ)',
+      boysShort: 'Boys',
+      girlsShort: 'Girls',
+      totalActiveLabel: 'Total Active',
+      draftLabel: 'Draft',
+      lcLabel: 'LC',
+
+      classStrengthTitle: 'Class Strength & Exam Terms',
+      classStrengthSub: 'Active students across Classes 9–12 & term readiness',
+      stdPrefix: 'Std',
+      term1Short: 'First Term',
+      term2Short: 'Second Term',
+      annualShort: 'Annual',
+      termReady: 'Ready',
+      termPending: 'Pending',
+      openLabel: 'Open',
 
       // Main Sections Grid
       mainSectionsTitle: 'Main App Modules',
@@ -267,12 +266,6 @@
       modReportsDesc: 'Central A4 PDF & Excel download hub for marksheets, slips, IDs, LC & analytics.',
       modSettingDesc: 'School profile, logo, signatures, grade cut-offs, PIN lock & JSON backup.',
 
-      // Category Card
-      catCardTitle: 'Category & Gender Snapshot (GR)',
-      catCardSub: 'Active students grouped by category (powers જાતિવાર પરિણામ)',
-      boysShort: 'Boys',
-      girlsShort: 'Girls',
-
       // Common
       cancel: 'Cancel',
       confirm: 'Confirm',
@@ -283,7 +276,6 @@
       phase4Label: 'Scheduled for Phase 4',
       phase5Label: 'Scheduled for Phase 5',
       phase6Label: 'Scheduled for Phase 6',
-      reportsDesc: 'Central A4 PDF & Excel (.xlsx/CSV) Download Hub across Staff, GR, Exam, and Result.',
       settingQuickAccount: 'Active School Session (Phase 1 Test Panel)',
       settingQuickAccountDesc: 'Full School Profile, Logo, Signatures, Grade Cut-offs, Remarks, PIN Lock & JSON Backup will be activated in Phase 2.',
       btnSyncNow: 'Test Cloud Sync Now',
