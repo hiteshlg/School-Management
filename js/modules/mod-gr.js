@@ -195,12 +195,9 @@
 
             '<div class="gr-action-row">' +
               '<button type="button" class="btn btn-primary btn-sm" data-gr-edit="' + esc(s.id) + '">✏️ ' + (isGu ? 'સુધારો' : 'Edit') + '</button>' +
-              '<button type="button" class="btn btn-outline btn-sm" data-gr-form-pdf="' + esc(s.id) + '">📄 ' + (isGu ? 'ફોર્મ PDF' : 'Form') + '</button>' +
-              '<button type="button" class="btn btn-outline btn-sm" data-gr-id-pdf="' + esc(s.id) + '">🪪 ID</button>' +
-              (s.status === 'active' ? '<button type="button" class="btn btn-outline btn-sm" data-gr-bona-pdf="' + esc(s.id) + '">🏅 ' + (isGu ? 'બોનાફાઈડ' : 'Bonafide') + '</button>' : '') +
+              '<button type="button" class="btn btn-outline btn-sm" data-gr-open-reports="' + esc(s.id) + '" title="' + (isGu ? 'ફોર્મ, ID, બોનાફાઈડ અને LC PDF માટે રિપોર્ટ્સ ખોલો' : 'Open Reports for Form, ID, Bonafide & LC') + '">📄 ' + (isGu ? 'રિપોર્ટ્સ' : 'Reports') + '</button>' +
               (s.status === 'lc_issued'
-                ? '<button type="button" class="btn btn-danger-soft btn-sm" data-gr-lc-pdf="' + esc(s.id) + '">📜 LC PDF</button>' +
-                  '<button type="button" class="btn btn-soft btn-sm" style="color:var(--success-700);" data-gr-revert-lc="' + esc(s.id) + '">↩️ ' + (isGu ? 'પરત ચાલુ' : 'Revert') + '</button>'
+                ? '<button type="button" class="btn btn-soft btn-sm" style="color:var(--success-700);" data-gr-revert-lc="' + esc(s.id) + '">↩️ ' + (isGu ? 'પરત ચાલુ' : 'Revert LC') + '</button>'
                 : '<button type="button" class="btn btn-danger-soft btn-sm" data-gr-issue-lc="' + esc(s.id) + '">📤 ' + (isGu ? 'LC આપો' : 'Issue LC') + '</button>') +
               '<button type="button" class="btn btn-outline btn-sm" style="margin-left:auto;color:var(--danger-700);" data-gr-delete="' + esc(s.id) + '" title="Delete">🗑️</button>' +
             '</div>' +
@@ -217,15 +214,10 @@
           '<div class="card-pad stack-md">' +
             '<div class="btn-row" style="justify-content:space-between;">' +
               '<div class="btn-row">' +
-                '<button type="button" id="btn-gr-blank-pdf" class="btn btn-outline btn-sm">📄 ' + (isGu ? 'ખાલી ફોર્મ PDF' : 'Blank Form PDF') + '</button>' +
-                '<button type="button" id="btn-gr-idsheet-pdf" class="btn btn-outline btn-sm">🪪 ' + (isGu ? '8-Up ID શીટ' : '8-Up ID Sheet') + '</button>' +
-                '<button type="button" id="btn-gr-vaypatrak-pdf" class="btn btn-outline btn-sm">📖 ' + (isGu ? 'વયપત્રક PDF' : 'Vaypatrak PDF') + '</button>' +
-                '<button type="button" id="btn-gr-excel" class="btn btn-teal btn-sm">📊 Excel (.xlsx)</button>' +
-              '</div>' +
-              '<div class="btn-row">' +
                 '<button type="button" id="btn-gr-roll-util" class="chip-preset">🔢 ' + (isGu ? 'રોલ નંબર ગોઠવણી' : 'Roll Assigner') + '</button>' +
                 '<button type="button" id="btn-gr-promo-util" class="chip-preset">🎓 ' + (isGu ? 'વર્ગ બઢતી' : 'Year Promotion') + '</button>' +
               '</div>' +
+              '<span style="font-size:12px;color:var(--text-muted);">' + (isGu ? 'તમામ GR PDF અને Excel રિપોર્ટ્સ વિભાગમાં ઉપલબ્ધ છે.' : 'All GR PDFs & Excel available in Reports.') + '</span>' +
             '</div>' +
 
             '<input type="search" id="gr-search-inp" class="input-control" style="height:42px;" value="' + esc(searchQuery) + '" placeholder="' + (isGu ? 'નામ (ગુજરાતી/અંગ્રેજી), GR નં., મોબાઇલ અથવા PEN થી શોધો...' : 'Search by Name (GU/EN), GR No., Mobile, or PEN...') + '" />' +
@@ -541,10 +533,7 @@
               calc.ACADEMIC_YEARS.map(function (y) { return '<option value="' + y + '"' + (y === selectedYear ? ' selected' : '') + '>' + y + '</option>'; }).join('') +
             '</select>' +
           '</div>' +
-          '<div class="btn-row">' +
-            '<button type="button" id="btn-io-pdf" class="btn btn-primary btn-sm">📄 ' + (isGu ? 'આવક-જાવક PDF' : 'Inward–Outward PDF') + '</button>' +
-            '<button type="button" id="btn-io-excel" class="btn btn-teal btn-sm">📊 Excel</button>' +
-          '</div>' +
+
         '</div></div>' +
 
         // Equation Cards
@@ -635,8 +624,6 @@
             '</div>' +
             '<div class="btn-row">' +
               '<button type="button" id="btn-tj-save" class="btn btn-teal btn-sm">💾 ' + (isGu ? 'તારીજ સેવ કરો' : 'Save Tarij') + '</button>' +
-              '<button type="button" id="btn-tj-pdf-one" class="btn btn-outline btn-sm">📄 GR તારીજ PDF</button>' +
-              '<button type="button" id="btn-tj-pdf-all" class="btn btn-primary btn-sm">📄 ' + (isGu ? 'ત્રણેય પાનાં PDF' : 'All 3 Pages PDF') + '</button>' +
             '</div>' +
           '</div>' +
           '<div class="card-pad"><div class="table-wrap"><table class="data-table"><thead><tr>' +
@@ -662,7 +649,7 @@
     } else if (tarijView === 'class_stream') {
       contentHtml =
         '<div class="card"><div class="card-head"><h3 class="card-title">🏫 ' + (isGu ? 'ધોરણ અને પ્રવાહ મુજબ સંખ્યા' : 'Class & Stream Breakdown') + '</h3>' +
-          '<button type="button" id="btn-tj-pdf-cls" class="btn btn-primary btn-sm">📄 PDF</button></div><div class="card-pad"><div class="table-wrap"><table class="data-table"><thead><tr><th>' + (isGu ? 'ધોરણ / પ્રવાહ' : 'Class / Stream') + '</th><th class="text-center">' + (isGu ? 'કુમાર' : 'Boys') + '</th><th class="text-center">' + (isGu ? 'કન્યા' : 'Girls') + '</th><th class="text-center">' + (isGu ? 'કુલ' : 'Total') + '</th></tr></thead><tbody>' +
+          '</div><div class="card-pad"><div class="table-wrap"><table class="data-table"><thead><tr><th>' + (isGu ? 'ધોરણ / પ્રવાહ' : 'Class / Stream') + '</th><th class="text-center">' + (isGu ? 'કુમાર' : 'Boys') + '</th><th class="text-center">' + (isGu ? 'કન્યા' : 'Girls') + '</th><th class="text-center">' + (isGu ? 'કુલ' : 'Total') + '</th></tr></thead><tbody>' +
           tj.classStreamRows.map(function (r) {
             return '<tr><td><strong>' + esc(isGu ? r.gu : r.en) + '</strong></td><td class="text-center">' + r.boys + '</td><td class="text-center">' + r.girls + '</td><td class="text-center"><strong>' + r.total + '</strong></td></tr>';
           }).join('') +
@@ -671,7 +658,7 @@
     } else {
       contentHtml =
         '<div class="card"><div class="card-head"><h3 class="card-title">📊 ' + (isGu ? 'જાતિવાર સંખ્યા મેટ્રિક્સ' : 'Category-Wise Matrix') + '</h3>' +
-          '<button type="button" id="btn-tj-pdf-all" class="btn btn-primary btn-sm">📄 ' + (isGu ? 'ત્રણેય પાનાં PDF' : 'All 3 Pages PDF') + '</button></div><div class="card-pad"><div class="table-wrap"><table class="data-table"><thead><tr><th>' + (isGu ? 'ધોરણ' : 'Std') + '</th><th class="text-center">SC B</th><th class="text-center">SC G</th><th class="text-center">ST B</th><th class="text-center">ST G</th><th class="text-center">OBC B</th><th class="text-center">OBC G</th><th class="text-center">GEN B</th><th class="text-center">GEN G</th><th class="text-center">' + (isGu ? 'કુલ' : 'Total') + '</th></tr></thead><tbody>' +
+          '</div><div class="card-pad"><div class="table-wrap"><table class="data-table"><thead><tr><th>' + (isGu ? 'ધોરણ' : 'Std') + '</th><th class="text-center">SC B</th><th class="text-center">SC G</th><th class="text-center">ST B</th><th class="text-center">ST G</th><th class="text-center">OBC B</th><th class="text-center">OBC G</th><th class="text-center">GEN B</th><th class="text-center">GEN G</th><th class="text-center">' + (isGu ? 'કુલ' : 'Total') + '</th></tr></thead><tbody>' +
           tj.categoryMatrix.map(function (r) {
             return '<tr><td><strong>' + (isGu ? 'ધો. ' : 'Std ') + r.standard + '</strong></td><td class="text-center">' + r.scB + '</td><td class="text-center">' + r.scG + '</td><td class="text-center">' + r.stB + '</td><td class="text-center">' + r.stG + '</td><td class="text-center">' + r.obcB + '</td><td class="text-center">' + r.obcG + '</td><td class="text-center">' + r.genB + '</td><td class="text-center">' + r.genG + '</td><td class="text-center"><strong>' + r.total + '</strong></td></tr>';
           }).join('') +
@@ -754,14 +741,6 @@
     await global.SS_PDF.renderPagesToPdf([{ html: html, label: 'LC GR ' + stu.gr_no }], 'LC_GR_' + global.SS_PDF.cleanFilename(stu.gr_no) + '.pdf', { orientation: 'portrait' });
   }
 
-  async function downloadBonafidePdf(stu, st) {
-    const lang = global.SS_I18N.getLang();
-    const logo = st.school && st.school.logo_path ? await global.SS_PHOTOS.getAssetDataUrl(st.school.logo_path) : '';
-    const sign = st.school && st.school.principal_sign_path ? await global.SS_PHOTOS.getAssetDataUrl(st.school.principal_sign_path) : '';
-    const photo = stu.photo_path ? await global.SS_PHOTOS.getAssetDataUrl(stu.photo_path) : '';
-    const html = global.SS_PDF_GR.buildBonafidePage(stu, st.school || {}, lang, logo, sign, photo);
-    await global.SS_PDF.renderPagesToPdf([{ html: html, label: 'Bonafide GR ' + stu.gr_no }], 'Bonafide_GR_' + global.SS_PDF.cleanFilename(stu.gr_no) + '.pdf', { orientation: 'portrait' });
-  }
 
   /* ---------- BIND MAIN REGISTER / IO / TARIJ EVENTS ---------- */
   function bindMainEvents(container, st, isGu) {
@@ -797,50 +776,6 @@
     if (fltStr) fltStr.addEventListener('change', function () { streamFilter = fltStr.value; render(container); });
     if (fltSch) fltSch.addEventListener('change', function () { schFilter = fltSch.value; render(container); });
 
-    // Toolbar Exports & Utilities
-    const blankBtn = document.getElementById('btn-gr-blank-pdf');
-    if (blankBtn) {
-      blankBtn.addEventListener('click', async function () {
-        const logo = st.school && st.school.logo_path ? await global.SS_PHOTOS.getAssetDataUrl(st.school.logo_path) : '';
-        const html = global.SS_PDF_GR.buildAdmissionFormPage(null, st.school || {}, lang, logo, '', true);
-        await global.SS_PDF.renderPagesToPdf([{ html: html, label: 'Blank Form' }], 'Blank_Admission_Form.pdf', { orientation: 'portrait' });
-      });
-    }
-
-    const idSheetBtn = document.getElementById('btn-gr-idsheet-pdf');
-    if (idSheetBtn) {
-      idSheetBtn.addEventListener('click', async function () {
-        const activeList = (st.students || []).filter(function (s) {
-          return s.status === 'active' && (stdFilter === 'all' || String(s.standard) === stdFilter);
-        });
-        if (!activeList.length) {
-          global.SS_UI.showToast(isGu ? 'ID કાર્ડ માટે કોઈ ચાલુ વિદ્યાર્થી નથી.' : 'No active students for ID sheet.', 'error');
-          return;
-        }
-        const photoMap = {};
-        for (let i = 0; i < activeList.length; i++) {
-          if (activeList[i].photo_path) photoMap[activeList[i].id] = await global.SS_PHOTOS.getAssetDataUrl(activeList[i].photo_path);
-        }
-        const pages = global.SS_PDF_GR.buildEightUpIdCardPages(activeList, photoMap, st.school || {}, lang);
-        await global.SS_PDF.renderPagesToPdf(pages, 'ID_Cards_8Up_' + (stdFilter === 'all' ? 'All' : ('Std_' + stdFilter)) + '.pdf', { orientation: 'portrait' });
-      });
-    }
-
-    const vayBtn = document.getElementById('btn-gr-vaypatrak-pdf');
-    if (vayBtn) {
-      vayBtn.addEventListener('click', async function () {
-        const logo = st.school && st.school.logo_path ? await global.SS_PHOTOS.getAssetDataUrl(st.school.logo_path) : '';
-        const pages = global.SS_PDF_GR.buildVaypatrakPages(st.students || [], st.school || {}, lang, logo);
-        await global.SS_PDF.renderPagesToPdf(pages, 'Vaypatrak_GR_Ledger.pdf', { orientation: 'landscape' });
-      });
-    }
-
-    const xlBtn = document.getElementById('btn-gr-excel');
-    if (xlBtn) {
-      xlBtn.addEventListener('click', function () {
-        global.SS_EXCEL.exportGrWorkbook(st, { scope: 'all', academicYear: selectedYear });
-      });
-    }
 
     // Auto Roll Assigner Modal
     const rollBtn = document.getElementById('btn-gr-roll-util');
@@ -920,38 +855,14 @@
       });
     });
 
-    container.querySelectorAll('[data-gr-form-pdf]').forEach(function (b) {
-      b.addEventListener('click', async function () {
-        const s = findStu(b.getAttribute('data-gr-form-pdf'));
-        if (!s) return;
-        const logo = st.school && st.school.logo_path ? await global.SS_PHOTOS.getAssetDataUrl(st.school.logo_path) : '';
-        const photo = s.photo_path ? await global.SS_PHOTOS.getAssetDataUrl(s.photo_path) : '';
-        const html = global.SS_PDF_GR.buildAdmissionFormPage(s, st.school || {}, lang, logo, photo, false);
-        await global.SS_PDF.renderPagesToPdf([{ html: html, label: 'GR ' + s.gr_no }], 'Admission_GR_' + global.SS_PDF.cleanFilename(s.gr_no) + '.pdf', { orientation: 'portrait' });
-      });
-    });
-
-    container.querySelectorAll('[data-gr-id-pdf]').forEach(function (b) {
-      b.addEventListener('click', async function () {
-        const s = findStu(b.getAttribute('data-gr-id-pdf'));
-        if (!s) return;
-        const photo = s.photo_path ? await global.SS_PHOTOS.getAssetDataUrl(s.photo_path) : '';
-        const html = global.SS_PDF_GR.buildSingleIdCardPage(s, st.school || {}, lang, photo);
-        await global.SS_PDF.renderPagesToPdf([{ html: html, label: 'ID GR ' + s.gr_no }], 'IDCard_GR_' + global.SS_PDF.cleanFilename(s.gr_no) + '.pdf', { orientation: 'portrait' });
-      });
-    });
-
-    container.querySelectorAll('[data-gr-bona-pdf]').forEach(function (b) {
-      b.addEventListener('click', async function () {
-        const s = findStu(b.getAttribute('data-gr-bona-pdf'));
-        if (s) await downloadBonafidePdf(s, st);
-      });
-    });
-
-    container.querySelectorAll('[data-gr-lc-pdf]').forEach(function (b) {
-      b.addEventListener('click', async function () {
-        const s = findStu(b.getAttribute('data-gr-lc-pdf'));
-        if (s) await downloadLcPdf(s, st);
+    container.querySelectorAll('[data-gr-open-reports]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const sid = b.getAttribute('data-gr-open-reports');
+        if (global.SS_MOD_REPORTS && global.SS_MOD_REPORTS.openForStudent) {
+          global.SS_MOD_REPORTS.openForStudent(sid);
+        } else {
+          global.SS_UI.navigateTo('reports', true);
+        }
       });
     });
 
@@ -1009,16 +920,7 @@
     const ioYr = document.getElementById('io-year-sel');
     if (ioYr) ioYr.addEventListener('change', function () { selectedYear = ioYr.value; render(container); });
 
-    const ioPdf = document.getElementById('btn-io-pdf');
-    if (ioPdf) {
-      ioPdf.addEventListener('click', async function () {
-        const logo = st.school && st.school.logo_path ? await global.SS_PHOTOS.getAssetDataUrl(st.school.logo_path) : '';
-        const html = global.SS_PDF_GR.buildInwardOutwardPage(st.students || [], st.school || {}, selectedYear, lang, logo);
-        await global.SS_PDF.renderPagesToPdf([{ html: html, label: 'Inward-Outward ' + selectedYear }], 'Inward_Outward_' + selectedYear + '.pdf', { orientation: 'portrait' });
-      });
-    }
-    const ioXl = document.getElementById('btn-io-excel');
-    if (ioXl) ioXl.addEventListener('click', function () { global.SS_EXCEL.exportGrWorkbook(st, { onlyInwardOutward: true, academicYear: selectedYear }); });
+
 
     // Tarij Events
     container.querySelectorAll('[data-tj-view]').forEach(function (b) {
@@ -1058,18 +960,7 @@
       });
     }
 
-    const exportTjPdf = async function (mode) {
-      const logo = st.school && st.school.logo_path ? await global.SS_PHOTOS.getAssetDataUrl(st.school.logo_path) : '';
-      const ov = (st.tarij_overrides || []).find(function (o) { return o.academic_year === selectedYear; });
-      const pages = global.SS_PDF_GR.buildTarijPages(st.students || [], st.school || {}, selectedYear, ov, lang, mode, tarijCutoff, logo);
-      await global.SS_PDF.renderPagesToPdf(pages, 'GR_Tarij_' + mode + '_' + selectedYear + '.pdf', { orientation: 'portrait' });
-    };
-    const tjOne = document.getElementById('btn-tj-pdf-one');
-    const tjAll = document.getElementById('btn-tj-pdf-all');
-    const tjCls = document.getElementById('btn-tj-pdf-cls');
-    if (tjOne) tjOne.addEventListener('click', function () { exportTjPdf('gr_tarij'); });
-    if (tjAll) tjAll.addEventListener('click', function () { exportTjPdf('all'); });
-    if (tjCls) tjCls.addEventListener('click', function () { exportTjPdf('class_stream'); });
+
   }
 
   /* ---------- BIND 8-SECTION ADMISSION FORM EVENTS ---------- */

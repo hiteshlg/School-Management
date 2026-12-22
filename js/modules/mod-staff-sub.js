@@ -685,7 +685,6 @@
           '<div class="card-pad" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">' +
             '<div class="btn-row">' +
               '<button type="button" id="btn-tt-autogen" class="btn btn-primary btn-sm">⚡ ' + (isGu ? 'ઓટો-જનરેટ ટાઇમટેબલ' : 'Auto-Generate') + '</button>' +
-              '<button type="button" id="btn-tt-pdf-studio" class="btn btn-teal btn-sm">📄 ' + (isGu ? 'A4 PDF ડાઉનલોડ' : 'Export A4 PDF') + '</button>' +
               '<button type="button" id="btn-tt-toggle-timings" class="btn btn-outline btn-sm">⏰ ' + (isGu ? 'બેલ ટાઇમિંગ અને રિસેસ' : 'Bell Timings & Recess') + '</button>' +
             '</div>' +
             '<div class="btn-row">' +
@@ -1284,49 +1283,6 @@
       });
     });
 
-    // A4 Landscape PDF Export Studio Modal
-    const pdfBtn = document.getElementById('btn-tt-pdf-studio');
-    if (pdfBtn) {
-      pdfBtn.addEventListener('click', function () {
-        const clsOpts = (st.classes || []).map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(classLabel(c, isGu)) + '</option>'; }).join('');
-        const trOpts = (st.staff || []).map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(pickBi(t.name_en, t.name_gu)) + '</option>'; }).join('');
-
-        const body =
-          '<div class="stack-md">' +
-            '<div class="field-group"><label class="field-label">' + (isGu ? 'PDF પ્રકાર પસંદ કરો (સિંગલ A4 લેન્ડસ્કેપ)' : 'Choose PDF Type (Single A4 Landscape)') + '</label>' +
-              '<select id="tt-pdf-type" class="select-control">' +
-                '<option value="class">' + (isGu ? '1. ધોરણવાર ટાઇમટેબલ PDF' : '1. Individual Class Time Table') + '</option>' +
-                '<option value="teacher">' + (isGu ? '2. શિક્ષકવાર ટાઇમટેબલ PDF' : '2. Particular Teacher Time Table') + '</option>' +
-                '<option value="blank">' + (isGu ? '3. ખાલી ટાઇમટેબલ (હાથથી લખવા)' : '3. Blank Handwritten Time Table') + '</option>' +
-                '<option value="general">' + (isGu ? '4. સામાન્ય શાળા બેલ ટાઇમિંગ' : '4. General School Bell Schedule') + '</option>' +
-              '</select></div>' +
-            '<div id="tt-pdf-cls-wrap" class="field-group"><label class="field-label">' + (isGu ? 'ધોરણ' : 'Class') + '</label><select id="tt-pdf-cls" class="select-control">' + (clsOpts || '<option value="">—</option>') + '</select></div>' +
-            '<div id="tt-pdf-tr-wrap" class="field-group hidden"><label class="field-label">' + (isGu ? 'શિક્ષક' : 'Teacher') + '</label><select id="tt-pdf-tr" class="select-control">' + (trOpts || '<option value="">—</option>') + '</select></div>' +
-          '</div>';
-        const footer =
-          '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (isGu ? 'રદ કરો' : 'Cancel') + '</button>' +
-          '<button type="button" id="btn-run-tt-pdf" class="btn btn-teal btn-sm">⬇️ ' + (isGu ? 'A4 PDF ડાઉનલોડ' : 'Download A4 PDF') + '</button>';
-
-        global.SS_UI.openModal(isGu ? 'ટાઇમટેબલ A4 PDF સ્ટુડિયો' : 'Time Table A4 PDF Studio', body, footer);
-
-        const typeSel = document.getElementById('tt-pdf-type');
-        typeSel.addEventListener('change', function () {
-          document.getElementById('tt-pdf-cls-wrap').classList.toggle('hidden', typeSel.value !== 'class');
-          document.getElementById('tt-pdf-tr-wrap').classList.toggle('hidden', typeSel.value !== 'teacher');
-        });
-
-        document.getElementById('btn-run-tt-pdf').addEventListener('click', async function () {
-          const tp = typeSel.value;
-          const targetId = tp === 'class' ? document.getElementById('tt-pdf-cls').value : (tp === 'teacher' ? document.getElementById('tt-pdf-tr').value : '');
-          global.SS_UI.closeModal();
-          const logoUrl = st.school && st.school.logo_path ? await global.SS_PHOTOS.getAssetDataUrl(st.school.logo_path) : '';
-          const rec = getOrInitTimetableRecord(st);
-          const pageHtml = global.SS_TIMETABLE.buildTimetablePdfHtml(st, rec, tp, targetId, logoUrl);
-          const fname = 'Timetable_' + tp + '_' + global.SS_PDF.cleanFilename(st.school.academic_year || '2026-27') + '.pdf';
-          await global.SS_PDF.renderPagesToPdf([{ html: pageHtml, label: fname }], fname, { orientation: 'landscape' });
-        });
-      });
-    }
   }
 
   global.SS_MOD_STAFF = { render, resolveExamRule };
