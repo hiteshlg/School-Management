@@ -549,3 +549,332 @@
 
 .phase-placeholder h2 { margin: 4px 0 0; font-size: 18px; font-weight: 700; color: var(--navy-800); }
 .phase-placeholder p { margin: 0; max-width: 520px; font-size: 13.5px; color: var(--text-muted); }
+
+
+/* ==========================================================================
+   PHASE 2 UI COMPONENTS — SUB-TABS, FORMS, TABLES, ASSETS & TIMETABLE GRID
+   ========================================================================== */
+.stack-sm { display: flex; flex-direction: column; gap: 8px; }
+.btn-row  { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.text-center { text-align: center !important; }
+.text-right  { text-align: right !important; }
+
+/* Module Sub-Tab Pill Bar */
+.subtab-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-main);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: var(--shadow-xs);
+}
+
+.subtab-btn {
+  flex: 1 1 auto;
+  min-width: 130px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: all 0.16s var(--ease);
+}
+
+.subtab-btn:hover { background: var(--bg-subtle); color: var(--navy-800); }
+.subtab-btn.active {
+  background: var(--navy-800);
+  color: #FFFFFF;
+  font-weight: 700;
+  box-shadow: 0 3px 10px rgba(30, 58, 95, 0.22);
+}
+
+.subtab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(30, 58, 95, 0.1);
+  color: var(--navy-800);
+}
+
+.subtab-btn.active .subtab-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+}
+
+/* Responsive Form Grids */
+.form-grid-2, .form-grid-3, .form-grid-4 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+@media (min-width: 640px) {
+  .form-grid-2 { grid-template-columns: repeat(2, 1fr); }
+  .form-grid-3 { grid-template-columns: repeat(2, 1fr); }
+  .form-grid-4 { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (min-width: 900px) {
+  .form-grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .form-grid-4 { grid-template-columns: repeat(4, 1fr); }
+}
+
+.textarea-control {
+  width: 100%;
+  padding: 10px 13px;
+  border-radius: 11px;
+  border: 1.4px solid #CBD5E1;
+  background: #FFFFFF;
+  color: var(--text-main);
+  font-size: 14px;
+  font-weight: 500;
+  outline: none;
+  resize: vertical;
+}
+
+.textarea-control:focus {
+  border-color: var(--navy-800);
+  box-shadow: 0 0 0 3px rgba(30, 58, 95, 0.12);
+}
+
+.sub-box {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-soft);
+  border-radius: 13px;
+  padding: 13px 15px;
+}
+
+.sub-box-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--navy-800);
+  margin-bottom: 10px;
+}
+
+/* Preset Chips & Checkboxes */
+.chip-preset {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--teal-50);
+  color: var(--teal-800);
+  border: 1px solid #99F6E4;
+  transition: background 0.15s, transform 0.1s;
+}
+
+.chip-preset:hover { background: var(--teal-100); transform: translateY(-1px); }
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  color: var(--text-body);
+  cursor: pointer;
+}
+
+.check-row input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--teal-700);
+  cursor: pointer;
+}
+
+.check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-main);
+  background: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.check-pill input { accent-color: var(--navy-800); width: 15px; height: 15px; }
+
+/* Asset Upload Previews (Logo & Signatures) */
+.upload-asset-box {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  border: 1px solid var(--border-main);
+  background: var(--bg-subtle);
+}
+
+.asset-thumb-box {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  background: #FFFFFF;
+  border: 1px dashed #B9C8DA;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px;
+  font-size: 11px;
+  color: var(--text-faint);
+  text-align: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.asset-thumb-wide { width: 120px; height: 64px; }
+.asset-thumb-box img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+
+.sign-mini-cell {
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Clean Data Tables */
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--border-main);
+  border-radius: 12px;
+  background: #FFFFFF;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  min-width: 580px;
+}
+
+.data-table th {
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--navy-800);
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-main);
+  white-space: nowrap;
+}
+
+.data-table td {
+  padding: 10px 12px;
+  font-size: 13.5px;
+  color: var(--text-body);
+  border-bottom: 1px solid var(--border-soft);
+  vertical-align: middle;
+}
+
+.data-table tbody tr:last-child td { border-bottom: none; }
+.data-table tbody tr:hover { background: #FAFBFD; }
+.data-table tbody tr.row-muted { opacity: 0.58; }
+
+.empty-inline-box {
+  padding: 28px 16px;
+  text-align: center;
+  border: 1.5px dashed #CBD5E1;
+  border-radius: 13px;
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Timetable Connected Grid */
+.tt-banner {
+  padding: 11px 15px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tt-banner-ok  { background: var(--success-50); border: 1px solid #BBF7D0; color: var(--success-700); }
+.tt-banner-err { background: var(--danger-50);  border: 1px solid #FECDD3; color: var(--danger-700); }
+
+.tt-class-bar {
+  background: var(--navy-800);
+  color: #FFFFFF;
+  padding: 10px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.tt-connected-wrap {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  width: 100%;
+  overflow-x: auto;
+  background: #FFFFFF;
+}
+
+.tt-mf-pane  { flex: 72 1 0%; min-width: 600px; }
+.tt-sat-pane { flex: 28 1 0%; min-width: 220px; border-left: 2.5px solid var(--navy-800); }
+
+.tt-grid {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.tt-grid th, .tt-grid td {
+  border: 1px solid #CBD5E1;
+  text-align: center;
+  vertical-align: middle;
+  padding: 5px 4px;
+}
+
+.tt-grid thead th {
+  background: #F1F5F9;
+  color: var(--navy-800);
+  font-size: 12px;
+  font-weight: 700;
+  height: 36px;
+}
+
+.tt-time-col { background: var(--bg-subtle); font-size: 12px; color: var(--navy-800); }
+.tt-time     { font-size: 10px; color: var(--text-muted); font-weight: 600; }
+
+.tt-prayer-row td { background: #FEF3C7; color: #92400E; font-size: 12px; font-weight: 700; }
+.tt-recess-row td { background: #DCFCE7; color: #166534; font-size: 12px; font-weight: 700; }
+
+.tt-slot-cell {
+  height: 52px;
+  cursor: pointer;
+  transition: filter 0.12s;
+}
+
+.tt-slot-cell:hover { filter: brightness(0.95); }
+.tt-slot-cell.tt-conflict { border: 2px solid var(--danger-600) !important; }
+.tt-slot-cell.tt-dim { opacity: 0.28; }
+
+.tt-sub-name { font-size: 12.5px; font-weight: 700; color: var(--text-main); line-height: 1.2; }
+.tt-tr-name  { font-size: 10.5px; color: var(--text-muted); margin-top: 2px; line-height: 1.15; }
+.tt-ct-tag   { display: inline-block; padding: 0 4px; border-radius: 4px; background: #FEF3C7; color: #92400E; font-size: 9.5px; font-weight: 700; }
