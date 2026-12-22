@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="gu">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Secondary School Management &amp; Result Suite</title>
+  <title>શાળા સંચાલન — Secondary School Management &amp; Result Suite</title>
 
-  <!-- Google Fonts: Plus Jakarta Sans + Anek Gujarati -->
+  <!-- Google Fonts: Anek Gujarati (Primary) + Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Anek+Gujarati:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Anek+Gujarati:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
   <!-- Pure Vanilla CSS (Zero Tailwind CDN, strictly relative paths for GitHub Pages) -->
   <link rel="stylesheet" href="./css/tokens.css" />
@@ -27,70 +27,95 @@
   <!-- ==================== INITIAL SESSION BOOT LOADER ==================== -->
   <div id="boot-loader" style="position:fixed;inset:0;z-index:90;background:#F4F7FA;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;">
     <div data-emblem-slot="54"></div>
-    <div style="font-size:14px;font-weight:700;color:#1E3A5F;">Loading School Workspace...</div>
+    <div style="font-size:14.5px;font-weight:600;color:#1E3A5F;" data-i18n="loadingWorkspace">શાળા વર્કસ્પેસ લોડ થઈ રહ્યું છે...</div>
   </div>
 
-  <!-- ==================== 11-DIGIT UDISE AUTH SCREEN ==================== -->
+  <!-- ==================== 11-DIGIT UDISE AUTH SCREEN (SHALA PRAVAS STYLE) ==================== -->
   <section id="auth-screen" class="auth-screen hidden">
-    <div class="auth-topbar">
-      <span class="badge badge-navy" data-i18n="appTagline">7-Module School Management &amp; Result System</span>
-      <div class="lang-toggle" role="group" aria-label="Language">
-        <button type="button" class="lang-toggle-btn active" data-lang-btn="en">EN</button>
-        <button type="button" class="lang-toggle-btn" data-lang-btn="gu">ગુજરાતી</button>
-      </div>
-    </div>
-
     <div class="auth-card">
-      <div class="auth-hero">
-        <div data-emblem-slot="48"></div>
-        <div>
-          <h1 class="auth-hero-title title-shimmer" data-i18n="authTitle">School UDISE Portal</h1>
-          <p class="auth-hero-sub" data-i18n="authSubtitle">Independent per-school cloud workspace with strict privacy isolation.</p>
+      <!-- Card Header: Emblem + Title on left, ગુજરાતી | EN Toggle neatly on right -->
+      <div class="auth-card-head">
+        <div class="auth-brand-row">
+          <div data-emblem-slot="46"></div>
+          <div class="auth-brand-text">
+            <h1 class="auth-card-title title-shimmer-dark" data-i18n="appTitle">શાળા સંચાલન</h1>
+            <p class="auth-card-sub" data-i18n="appSubTitle">શાળા લોગિન અને ક્લાઉડ એકાઉન્ટ</p>
+          </div>
+        </div>
+
+        <div class="lang-toggle" role="group" aria-label="Language">
+          <button type="button" class="lang-toggle-btn active" data-lang-btn="gu">ગુજરાતી</button>
+          <button type="button" class="lang-toggle-btn" data-lang-btn="en">EN</button>
         </div>
       </div>
 
-      <div class="auth-body">
-        <div class="auth-mode-tabs" role="tablist">
-          <button type="button" class="auth-mode-btn active" data-auth-mode="login" data-i18n="authLoginTab">School Login</button>
-          <button type="button" class="auth-mode-btn" data-auth-mode="register" data-i18n="authRegisterTab">New School Registration</button>
+      <p class="auth-intro-text" data-i18n="authIntro">
+        તમારી શાળાનો 11-અંકનો UDISE કોડ અને પાસવર્ડથી લોગિન કરો — દરેક શાળાનો ડેટા સંપૂર્ણ અલગ અને સુરક્ષિત રહેશે.
+      </p>
+
+      <!-- Mode Switcher Tabs -->
+      <div class="auth-mode-tabs" role="tablist">
+        <button type="button" class="auth-mode-btn active" data-auth-mode="login" data-i18n="authLoginTab">શાળા લોગિન</button>
+        <button type="button" class="auth-mode-btn" data-auth-mode="register" data-i18n="authRegisterTab">નવું એકાઉન્ટ (Sign Up)</button>
+      </div>
+
+      <!-- UDISE Login / Registration Form -->
+      <form id="auth-form" class="stack-md" novalidate>
+        <div class="field-group">
+          <label for="auth-udise" class="field-label" data-i18n="udiseInputLabel">શાળાનો UDISE કોડ (11 અંક)</label>
+          <input type="text" id="auth-udise" inputmode="numeric" maxlength="11" autocomplete="username" class="input-control input-udise" data-i18n-placeholder="udisePlaceholder" placeholder="દા.ત., 24020100101" required />
         </div>
 
-        <form id="auth-form" class="stack-md" novalidate>
-          <div class="field-group">
-            <label for="auth-udise" class="field-label" data-i18n="udiseInputLabel">11-Digit School UDISE Code</label>
-            <input type="text" id="auth-udise" inputmode="numeric" maxlength="11" autocomplete="username" class="input-control input-udise" data-i18n-placeholder="udisePlaceholder" placeholder="e.g. 24020501201" required />
-            <span class="field-hint" data-i18n="udiseHint">Enter exact 11 numeric digits (0-9).</span>
-          </div>
-
-          <div id="auth-school-wrap" class="field-group hidden">
-            <label for="auth-school-name" class="field-label" data-i18n="schoolNameOptLabel">School Name (Optional)</label>
-            <input type="text" id="auth-school-name" class="input-control" data-i18n-placeholder="schoolNameOptPlaceholder" placeholder="e.g. Government Secondary School" />
-          </div>
-
-          <div class="field-group">
-            <label for="auth-password" class="field-label" data-i18n="passwordLabel">Password</label>
-            <input type="password" id="auth-password" autocomplete="current-password" class="input-control" data-i18n-placeholder="passwordPlaceholder" placeholder="Minimum 6 characters" required />
-          </div>
-
-          <div id="auth-confirm-wrap" class="field-group hidden">
-            <label for="auth-password-confirm" class="field-label" data-i18n="confirmPasswordLabel">Confirm Password</label>
-            <input type="password" id="auth-password-confirm" autocomplete="new-password" class="input-control" data-i18n-placeholder="confirmPasswordPlaceholder" placeholder="Re-enter password" />
-          </div>
-
-          <div id="auth-error-box" class="field-error hidden" role="alert"></div>
-
-          <button type="submit" id="auth-submit-btn" class="btn btn-teal btn-block">
-            <span id="auth-submit-text" data-i18n="btnLogin">Login to School Workspace</span>
-          </button>
-        </form>
-
-        <div class="auth-note" data-i18n="authInfoNote">
-          Each 11-digit UDISE code gets a completely private database with zero sample data. Login from any PC or mobile to sync automatically.
+        <div id="auth-school-wrap" class="field-group hidden">
+          <label for="auth-school-name" class="field-label" data-i18n="schoolNameOptLabel">શાળાનું નામ (વૈકલ્પિક)</label>
+          <input type="text" id="auth-school-name" class="input-control" data-i18n-placeholder="schoolNameOptPlaceholder" placeholder="દા.ત., સરકારી માધ્યમિક શાળા" />
         </div>
+
+        <div class="field-group">
+          <label for="auth-password" class="field-label" data-i18n="passwordLabel">પાસવર્ડ (ઓછામાં ઓછા 6 અક્ષર)</label>
+          <div class="input-pass-wrap">
+            <input type="password" id="auth-password" autocomplete="current-password" class="input-control" data-i18n-placeholder="passwordPlaceholder" placeholder="પાસવર્ડ દાખલ કરો" required />
+            <button type="button" class="pass-eye-btn" data-toggle-pass="auth-password" aria-label="Show or hide password">
+              <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="auth-confirm-wrap" class="field-group hidden">
+          <label for="auth-password-confirm" class="field-label" data-i18n="confirmPasswordLabel">પાસવર્ડ ફરી લખો</label>
+          <div class="input-pass-wrap">
+            <input type="password" id="auth-password-confirm" autocomplete="new-password" class="input-control" data-i18n-placeholder="confirmPasswordPlaceholder" placeholder="પાસવર્ડની ખાતરી કરો" />
+            <button type="button" class="pass-eye-btn" data-toggle-pass="auth-password-confirm" aria-label="Show or hide confirm password">
+              <svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="auth-error-box" class="field-error hidden" role="alert"></div>
+
+        <button type="submit" id="auth-submit-btn" class="btn btn-primary btn-block">
+          <span id="auth-submit-text" data-i18n="btnLogin">લોગિન કરો</span>
+        </button>
+      </form>
+
+      <!-- OR Divider + Offline Local Mode -->
+      <div class="auth-divider" data-i18n="authOrDivider">OR</div>
+
+      <button type="button" class="btn btn-outline btn-block" data-action="enter-offline" data-i18n="btnOfflineMode">
+        લોગિન વિના ઓફલાઇન લોકલ મોડમાં વાપરો
+      </button>
+
+      <p class="auth-offline-caption" data-i18n="offlineCaption">
+        લોકલ મોડમાં ડેટા માત્ર આ જ ફોન/કોમ્પ્યુટરમાં રહેશે. ગમે ત્યાંથી ડેટા મેળવવા શાળા લોગિન વાપરો.
+      </p>
+
+      <!-- Compact Centered RLS Security Pill -->
+      <div class="auth-security-banner" data-i18n="authSecurityBanner">
+        🔒 દરેક શાળાનો ડેટા Row-Level Security થી સુરક્ષિત છે — અન્ય કોઈ શાળા તમારો ડેટા જોઈ શકતી નથી.
       </div>
     </div>
 
-    <footer class="app-footer" style="border-top:none;background:transparent;margin-top:14px;">
+    <footer class="app-footer auth-footer-wrap">
       <div class="credit-pill-bar" role="contentinfo" aria-label="Created by Hitesh L. Goswami">
         <span class="credit-pill-dot" aria-hidden="true"></span>
         <span>Created by Hitesh L. Goswami</span>
@@ -106,45 +131,45 @@
       <div class="sidebar-brand">
         <div data-emblem-slot="38"></div>
         <div style="min-width:0;">
-          <div class="sidebar-brand-title title-shimmer" data-i18n="appTitle">Secondary School Suite</div>
-          <div class="sidebar-brand-sub">Classes 9–12</div>
+          <div class="sidebar-brand-title title-shimmer" data-i18n="appTitle">શાળા સંચાલન</div>
+          <div class="sidebar-brand-sub" data-i18n="classesBadge">ધોરણ 9–12</div>
         </div>
       </div>
 
       <nav class="sidebar-nav">
         <button type="button" class="nav-item active" data-nav="home">
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-          <span class="nav-item-label" data-i18n="navHome">Home</span>
+          <span class="nav-item-label" data-i18n="navHome">હોમ</span>
         </button>
 
         <button type="button" class="nav-item" data-nav="staff">
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
-          <span class="nav-item-label" data-i18n="navStaff">Staff &amp; Subject</span>
+          <span class="nav-item-label" data-i18n="navStaff">સ્ટાફ અને વિષય</span>
         </button>
 
         <button type="button" class="nav-item" data-nav="gr">
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-          <span class="nav-item-label" data-i18n="navGr">GR Register</span>
+          <span class="nav-item-label" data-i18n="navGr">GR રજિસ્ટર</span>
         </button>
 
         <button type="button" class="nav-item" data-nav="exam">
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-          <span class="nav-item-label" data-i18n="navExam">Exam</span>
+          <span class="nav-item-label" data-i18n="navExam">પરીક્ષા</span>
         </button>
 
         <button type="button" class="nav-item" data-nav="result">
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-          <span class="nav-item-label" data-i18n="navResult">Result</span>
+          <span class="nav-item-label" data-i18n="navResult">પરિણામ</span>
         </button>
 
         <button type="button" class="nav-item" data-nav="reports">
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-          <span class="nav-item-label" data-i18n="navReports">Reports</span>
+          <span class="nav-item-label" data-i18n="navReports">રિપોર્ટ્સ</span>
         </button>
 
         <button type="button" class="nav-item" data-nav="setting">
           <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-          <span class="nav-item-label" data-i18n="navSetting">Setting</span>
+          <span class="nav-item-label" data-i18n="navSetting">સેટિંગ</span>
         </button>
       </nav>
 
@@ -155,7 +180,7 @@
         </div>
         <button type="button" class="sidebar-logout-btn" data-action="logout">
           <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
-          <span data-i18n="btnLogout">UDISE Logout</span>
+          <span data-i18n="btnLogout">UDISE લોગઆઉટ</span>
         </button>
       </div>
     </aside>
@@ -168,7 +193,7 @@
             <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
           </button>
           <div class="topbar-school-wrap">
-            <h1 id="topbar-school-name" class="topbar-school-name title-shimmer-dark">Secondary School Suite</h1>
+            <h1 id="topbar-school-name" class="topbar-school-name title-shimmer-dark">શાળા સંચાલન</h1>
             <div id="topbar-meta-line" class="topbar-meta">UDISE: —</div>
           </div>
         </div>
@@ -176,12 +201,12 @@
         <div class="topbar-right">
           <div id="sync-status-pill" class="sync-pill" title="Cloud Sync Status">
             <span class="sync-dot" aria-hidden="true"></span>
-            <span id="sync-status-text" class="sync-pill-text">Cloud Synced</span>
+            <span id="sync-status-text" class="sync-pill-text">ક્લાઉડ સિંક</span>
           </div>
 
           <div class="lang-toggle" role="group" aria-label="Language">
-            <button type="button" class="lang-toggle-btn active" data-lang-btn="en">EN</button>
-            <button type="button" class="lang-toggle-btn" data-lang-btn="gu">ગુજરાતી</button>
+            <button type="button" class="lang-toggle-btn active" data-lang-btn="gu">ગુજરાતી</button>
+            <button type="button" class="lang-toggle-btn" data-lang-btn="en">EN</button>
           </div>
         </div>
       </header>
@@ -201,7 +226,7 @@
     <nav class="mobile-bottom-bar" aria-label="Mobile Navigation">
       <button type="button" class="bottom-tab-btn active" data-nav="home">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-        <span data-i18n="mobHome">Home</span>
+        <span data-i18n="mobHome">હોમ</span>
       </button>
       <button type="button" class="bottom-tab-btn" data-nav="gr">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
@@ -209,15 +234,15 @@
       </button>
       <button type="button" class="bottom-tab-btn" data-nav="exam">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-        <span data-i18n="mobExam">Exam</span>
+        <span data-i18n="mobExam">પરીક્ષા</span>
       </button>
       <button type="button" class="bottom-tab-btn" data-nav="result">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-        <span data-i18n="mobResult">Result</span>
+        <span data-i18n="mobResult">પરિણામ</span>
       </button>
       <button type="button" class="bottom-tab-btn" data-nav="reports">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-        <span data-i18n="mobReports">Reports</span>
+        <span data-i18n="mobReports">રિપોર્ટ્સ</span>
       </button>
     </nav>
 
@@ -227,7 +252,7 @@
         <div class="mobile-drawer-head">
           <div style="display:flex;align-items:center;gap:10px;">
             <div data-emblem-slot="34"></div>
-            <strong style="font-size:14.5px;" data-i18n="moreMenuTitle">School Menu</strong>
+            <strong style="font-size:15px;" data-i18n="moreMenuTitle">શાળા મેનુ</strong>
           </div>
           <button type="button" class="drawer-close-btn" data-action="close-drawer" aria-label="Close">&times;</button>
         </div>
@@ -235,18 +260,18 @@
         <nav class="sidebar-nav">
           <button type="button" class="nav-item" data-nav="staff">
             <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
-            <span class="nav-item-label" data-i18n="navStaff">Staff &amp; Subject</span>
+            <span class="nav-item-label" data-i18n="navStaff">સ્ટાફ અને વિષય</span>
           </button>
           <button type="button" class="nav-item" data-nav="setting">
             <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-            <span class="nav-item-label" data-i18n="navSetting">Setting</span>
+            <span class="nav-item-label" data-i18n="navSetting">સેટિંગ</span>
           </button>
           <div style="height:1px;background:rgba(255,255,255,0.1);margin:6px 4px;"></div>
-          <button type="button" class="nav-item" data-nav="home"><span class="nav-item-label" data-i18n="navHome">Home</span></button>
-          <button type="button" class="nav-item" data-nav="gr"><span class="nav-item-label" data-i18n="navGr">GR Register</span></button>
-          <button type="button" class="nav-item" data-nav="exam"><span class="nav-item-label" data-i18n="navExam">Exam</span></button>
-          <button type="button" class="nav-item" data-nav="result"><span class="nav-item-label" data-i18n="navResult">Result</span></button>
-          <button type="button" class="nav-item" data-nav="reports"><span class="nav-item-label" data-i18n="navReports">Reports</span></button>
+          <button type="button" class="nav-item" data-nav="home"><span class="nav-item-label" data-i18n="navHome">હોમ</span></button>
+          <button type="button" class="nav-item" data-nav="gr"><span class="nav-item-label" data-i18n="navGr">GR રજિસ્ટર</span></button>
+          <button type="button" class="nav-item" data-nav="exam"><span class="nav-item-label" data-i18n="navExam">પરીક્ષા</span></button>
+          <button type="button" class="nav-item" data-nav="result"><span class="nav-item-label" data-i18n="navResult">પરિણામ</span></button>
+          <button type="button" class="nav-item" data-nav="reports"><span class="nav-item-label" data-i18n="navReports">રિપોર્ટ્સ</span></button>
         </nav>
 
         <div class="sidebar-footer-card">
@@ -255,7 +280,7 @@
             <span id="drawer-udise-value" class="sidebar-udise-code">—</span>
           </div>
           <button type="button" class="sidebar-logout-btn" data-action="logout">
-            <span data-i18n="btnLogout">UDISE Logout</span>
+            <span data-i18n="btnLogout">UDISE લોગઆઉટ</span>
           </button>
         </div>
       </div>
@@ -266,12 +291,12 @@
   <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
     <div class="modal-box" style="max-width:400px;">
       <div class="modal-header">
-        <h3 id="confirm-title" class="modal-title">Confirm</h3>
+        <h3 id="confirm-title" class="modal-title">ખાતરી કરો</h3>
       </div>
       <div id="confirm-message" class="modal-body"></div>
       <div class="modal-footer">
-        <button type="button" id="confirm-cancel-btn" class="btn btn-outline btn-sm" data-i18n="cancel">Cancel</button>
-        <button type="button" id="confirm-ok-btn" class="btn btn-primary btn-sm" data-i18n="confirm">Confirm</button>
+        <button type="button" id="confirm-cancel-btn" class="btn btn-outline btn-sm" data-i18n="cancel">રદ કરો</button>
+        <button type="button" id="confirm-ok-btn" class="btn btn-primary btn-sm" data-i18n="confirm">હા, આગળ વધો</button>
       </div>
     </div>
   </div>
