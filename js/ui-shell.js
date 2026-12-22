@@ -11,19 +11,22 @@
   let creditObserver = null;
   let isRestoringCredit = false;
 
+  const EYE_OPEN_SVG = '<svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>';
+  const EYE_OFF_SVG  = '<svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"/></svg>';
+
   /* ---------- UNCROPPED ANIMATED SVG EMBLEM ---------- */
   function getEmblemSVG(size) {
-    const px = size || 40;
+    const px = size || 42;
     return [
       '<svg class="emblem-svg" width="' + px + '" height="' + px + '" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">',
-      '  <rect x="2" y="2" width="60" height="60" rx="16" fill="#162D4C" stroke="rgba(153,246,228,0.35)" stroke-width="1.5"/>',
+      '  <rect x="2" y="2" width="60" height="60" rx="16" fill="#1E3A5F" stroke="#0F766E" stroke-width="2"/>',
       '  <g class="emblem-orbit">',
-      '    <circle cx="32" cy="32" r="22" stroke="rgba(153,246,228,0.32)" stroke-width="1.4" stroke-dasharray="5 5"/>',
+      '    <circle cx="32" cy="32" r="22" stroke="rgba(153,246,228,0.34)" stroke-width="1.4" stroke-dasharray="5 5"/>',
       '    <circle cx="32" cy="10" r="2.6" fill="#2DD4BF"/>',
       '  </g>',
       '  <g class="emblem-core">',
-      '    <path d="M32 16L48 24L32 32L16 24L32 16Z" fill="#0F766E" stroke="#CCFBF1" stroke-width="1.5" stroke-linejoin="round"/>',
-      '    <path d="M21 28.5V39.5C21 43.2 26 46 32 46C38 46 43 43.2 43 39.5V28.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+      '    <path d="M32 16L48 24L32 32L16 24L32 16Z" fill="#0F766E" stroke="#CCFBF1" stroke-width="1.6" stroke-linejoin="round"/>',
+      '    <path d="M21 28.5V39.5C21 43.2 26 46 32 46C38 46 43 43.2 43 39.5V28.5" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>',
       '    <circle cx="32" cy="37" r="2.3" fill="#99F6E4"/>',
       '  </g>',
       '</svg>'
@@ -74,13 +77,19 @@
       el.setAttribute('placeholder', t(el.getAttribute('data-i18n-placeholder')));
     });
 
+    const submitSpan = document.getElementById('auth-submit-text');
+    if (submitSpan) {
+      submitSpan.textContent = t(authMode === 'register' ? 'btnRegister' : 'btnLogin');
+    }
+
     updateHeaderMeta();
   }
 
   function updateHeaderMeta() {
     const { t, pickBi } = global.SS_I18N;
     const st = global.SS_STORE.getState();
-    const status = global.SS_STORE.getSyncStatus();
+    const isOffline = global.SS_AUTH.isOfflineLocal();
+    const status = isOffline ? 'offline' : global.SS_STORE.getSyncStatus();
 
     const nameEl = document.getElementById('topbar-school-name');
     const metaEl = document.getElementById('topbar-meta-line');
@@ -90,12 +99,13 @@
     if (st && st.school) {
       const s = st.school;
       const dispName = pickBi(s.school_name_en, s.school_name_gu, t('appTitle'));
+      const udiseDisp = isOffline ? t('syncLocalOnly') : (s.udise_code || '—');
       if (nameEl) nameEl.textContent = dispName;
       if (metaEl) {
-        metaEl.textContent = t('udiseLabel') + ': ' + (s.udise_code || '—') + ' • ' + t('academicYear') + ': ' + (s.academic_year || '2026-27');
+        metaEl.textContent = (isOffline ? udiseDisp : (t('udiseLabel') + ': ' + udiseDisp)) + ' • ' + t('academicYear') + ': ' + (s.academic_year || '2026-27');
       }
-      if (sbUdise) sbUdise.textContent = s.udise_code || '—';
-      if (drUdise) drUdise.textContent = s.udise_code || '—';
+      if (sbUdise) sbUdise.textContent = isOffline ? 'LOCAL' : (s.udise_code || '—');
+      if (drUdise) drUdise.textContent = isOffline ? 'LOCAL' : (s.udise_code || '—');
     }
 
     const syncPill = document.getElementById('sync-status-pill');
@@ -170,7 +180,6 @@
       if (global.location.hash !== targetHash) global.location.hash = targetHash;
     }
 
-    // Highlight Desktop Sidebar, Mobile Drawer & Mobile 5-Tab Bottom Bar
     document.querySelectorAll('[data-nav]').forEach(function (el) {
       if (el.classList.contains('nav-item') || el.classList.contains('bottom-tab-btn')) {
         el.classList.toggle('active', el.getAttribute('data-nav') === safeRoute);
@@ -215,7 +224,6 @@
   /* ---------- PERMANENT LOCKED UI FOOTER INTEGRITY GUARD (UI ONLY) ---------- */
   function buildCreditBarNode() {
     const bar = document.createElement('div');
-    bar.id = CFG.CREDITS.WRAP_ID;
     bar.className = 'credit-pill-bar';
     bar.setAttribute('role', 'contentinfo');
     bar.setAttribute('aria-label', CFG.CREDITS.TEXT);
@@ -225,7 +233,6 @@
     dot.setAttribute('aria-hidden', 'true');
 
     const text = document.createElement('span');
-    text.id = CFG.CREDITS.TEXT_ID;
     text.textContent = CFG.CREDITS.TEXT;
 
     bar.appendChild(dot);
@@ -237,8 +244,7 @@
     if (isRestoringCredit || !document.body) return;
     isRestoringCredit = true;
     try {
-      const targetFooters = document.querySelectorAll('footer.app-footer');
-      targetFooters.forEach(function (footer) {
+      document.querySelectorAll('footer.app-footer').forEach(function (footer) {
         const fStyle = global.getComputedStyle(footer);
         if (fStyle.display === 'none' || fStyle.visibility === 'hidden' || parseFloat(fStyle.opacity) < 0.9) {
           footer.style.setProperty('display', 'block', 'important');
@@ -285,9 +291,8 @@
 
   /* ---------- BIND ALL GLOBAL SHELL EVENTS ---------- */
   function bindEvents() {
-    // Inject Animated SVG Emblems
     document.querySelectorAll('[data-emblem-slot]').forEach(function (slot) {
-      const sz = Number(slot.getAttribute('data-emblem-slot')) || 40;
+      const sz = Number(slot.getAttribute('data-emblem-slot')) || 42;
       slot.innerHTML = getEmblemSVG(sz);
     });
 
@@ -299,6 +304,18 @@
         syncLanguageUI();
         if (global.SS_AUTH.getSession()) renderCurrentModule();
         else setAuthMode(authMode);
+        return;
+      }
+
+      const eyeBtn = e.target.closest('[data-toggle-pass]');
+      if (eyeBtn) {
+        const targetId = eyeBtn.getAttribute('data-toggle-pass');
+        const inp = document.getElementById(targetId);
+        if (inp) {
+          const showing = inp.type === 'text';
+          inp.type = showing ? 'password' : 'text';
+          eyeBtn.innerHTML = showing ? EYE_OPEN_SVG : EYE_OFF_SVG;
+        }
         return;
       }
 
@@ -319,18 +336,25 @@
         const action = actBtn.getAttribute('data-action');
         if (action === 'open-drawer') openMobileDrawer();
         else if (action === 'close-drawer') closeMobileDrawer();
-        else if (action === 'logout') {
+        else if (action === 'enter-offline') {
+          global.SS_AUTH.enterOfflineLocalMode();
+          showToast(global.SS_I18N.t('msgOfflineEntered'), 'info');
+          showAppShell();
+        } else if (action === 'logout') {
           const t = global.SS_I18N.t;
-          openConfirm(t('logoutConfirmTitle'), t('logoutConfirmMsg'), async function () {
-            await global.SS_AUTH.logout();
-            showToast(t('msgLoggedOut'), 'info');
-            showAuthScreen();
-          });
+          if (global.SS_AUTH.isOfflineLocal()) {
+            global.SS_AUTH.logout().then(function () { showAuthScreen(); });
+          } else {
+            openConfirm(t('logoutConfirmTitle'), t('logoutConfirmMsg'), async function () {
+              await global.SS_AUTH.logout();
+              showToast(t('msgLoggedOut'), 'info');
+              showAuthScreen();
+            });
+          }
         }
       }
     });
 
-    // Mobile drawer backdrop click
     const drawer = document.getElementById('mobile-drawer');
     if (drawer) {
       drawer.addEventListener('click', function (e) {
@@ -338,7 +362,6 @@
       });
     }
 
-    // Confirm Modal buttons
     document.getElementById('confirm-cancel-btn').addEventListener('click', closeConfirm);
     document.getElementById('confirm-ok-btn').addEventListener('click', function () {
       const fn = confirmCallback;
@@ -346,7 +369,6 @@
       if (typeof fn === 'function') fn();
     });
 
-    // Strict 11-digit numeric input for UDISE
     const udiseInput = document.getElementById('auth-udise');
     if (udiseInput) {
       udiseInput.addEventListener('input', function () {
@@ -354,7 +376,6 @@
       });
     }
 
-    // Auth Form Submit (Login / Register)
     const authForm = document.getElementById('auth-form');
     if (authForm) {
       authForm.addEventListener('submit', async function (e) {
@@ -400,14 +421,12 @@
       });
     }
 
-    // Hash routing listener
     global.addEventListener('hashchange', function () {
       if (global.SS_AUTH.getSession()) {
         navigateTo(parseHashRoute(), false);
       }
     });
 
-    // Store updates
     global.SS_STORE.subscribe(function () {
       updateHeaderMeta();
     });

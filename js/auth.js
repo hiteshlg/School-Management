@@ -1,12 +1,16 @@
 /* ==========================================================================
-   INDEPENDENT 11-DIGIT SCHOOL UDISE AUTHENTICATION & PRINCIPAL PIN GUARD
+   INDEPENDENT 11-DIGIT SCHOOL UDISE AUTH + OFFLINE LOCAL MODE + PIN GUARD
    ========================================================================== */
 (function (global) {
   'use strict';
 
   const CFG = global.SS_CONFIG;
+  const OFFLINE_FLAG_KEY = 'ss_suite_offline_mode_v1';
+  const OFFLINE_UDISE = 'LOCAL_OFFLINE';
+
   let supabaseClient = null;
   let currentSession = null;
+  let isOfflineMode = false;
   let pinUnlocked = false;
 
   function getClient() {
@@ -43,23 +47,43 @@
 
   async function initSession() {
     const client = getClient();
-    if (!client) return null;
-    try {
-      const res = await client.auth.getSession();
-      if (res.data && res.data.session) {
-        currentSession = res.data.session;
-        const user = currentSession.user;
-        const udise = extractUdiseFromUser(user);
-        if (udise) {
-          global.SS_STORE.loadLocalCache(udise, user.id);
-          await global.SS_STORE.hydrateFromCloud(client, user.id, udise);
-          return currentSession;
+    if (client) {
+      try {
+        const res = await client.auth.getSession();
+        if (res.data && res.data.session) {
+          currentSession = res.data.session;
+          isOfflineMode = false;
+          const user = currentSession.user;
+          const udise = extractUdiseFromUser(user);
+          if (udise) {
+            global.SS_STORE.loadLocalCache(udise, user.id);
+            await global.SS_STORE.hydrateFromCloud(client, user.id, udise);
+            return currentSession;
+          }
         }
+      } catch (err) {
+        console.warn('Session check warning:', err);
       }
-    } catch (err) {
-      console.warn('Session check warning:', err);
     }
+
+    // Resume Offline Local Mode if user explicitly chose it
+    try {
+      if (localStorage.getItem(OFFLINE_FLAG_KEY) === '1') {
+        enterOfflineLocalMode();
+        return currentSession;
+      }
+    } catch (e) { /* ignore */ }
+
     return null;
+  }
+
+  function enterOfflineLocalMode() {
+    isOfflineMode = true;
+    pinUnlocked = false;
+    currentSession = { offline: true, user: { id: 'offline-local' } };
+    try { localStorage.setItem(OFFLINE_FLAG_KEY, '1'); } catch (e) { /* ignore */ }
+    global.SS_STORE.loadLocalCache(OFFLINE_UDISE, 'offline-local');
+    return currentSession;
   }
 
   async function loginWithUdise(udiseCode, password) {
@@ -83,8 +107,12 @@
     }
 
     currentSession = res.data.session;
+    isOfflineMode = false;
     pinUnlocked = false;
-    try { localStorage.setItem(CFG.ACTIVE_UDISE_KEY, cleanUdise); } catch (e) { /* ignore */ }
+    try {
+      localStorage.removeItem(OFFLINE_FLAG_KEY);
+      localStorage.setItem(CFG.ACTIVE_UDISE_KEY, cleanUdise);
+    } catch (e) { /* ignore */ }
 
     global.SS_STORE.loadLocalCache(cleanUdise, currentSession.user.id);
     await global.SS_STORE.hydrateFromCloud(client, currentSession.user.id, cleanUdise);
@@ -119,13 +147,16 @@
     }
 
     currentSession = res.data.session;
+    isOfflineMode = false;
     pinUnlocked = false;
-    try { localStorage.setItem(CFG.ACTIVE_UDISE_KEY, cleanUdise); } catch (e) { /* ignore */ }
+    try {
+      localStorage.removeItem(OFFLINE_FLAG_KEY);
+      localStorage.setItem(CFG.ACTIVE_UDISE_KEY, cleanUdise);
+    } catch (e) { /* ignore */ }
 
     const nameTrim = String(optionalSchoolName || '').trim();
     const isGuj = /[\u0A80-\u0AFF]/.test(nameTrim);
 
-    // Create initial clean school profile row (ZERO sample data)
     const schoolPayload = {
       school_id: currentSession.user.id,
       udise_code: cleanUdise,
@@ -147,11 +178,13 @@
   async function logout() {
     const client = getClient();
     try {
-      if (client) await client.auth.signOut();
+      if (client && !isOfflineMode) await client.auth.signOut();
     } catch (err) {
       console.warn('Sign out warning:', err);
     }
+    try { localStorage.removeItem(OFFLINE_FLAG_KEY); } catch (e) { /* ignore */ }
     currentSession = null;
+    isOfflineMode = false;
     pinUnlocked = false;
     global.SS_STORE.clearMemoryOnLogout();
   }
@@ -160,7 +193,12 @@
     return currentSession;
   }
 
+  function isOfflineLocal() {
+    return isOfflineMode;
+  }
+
   function getCurrentUdise() {
+    if (isOfflineMode) return 'LOCAL';
     return currentSession ? extractUdiseFromUser(currentSession.user) : '';
   }
 
@@ -172,22 +210,19 @@
     return protectedTabs.includes(route);
   }
 
-  function unlockPin() {
-    pinUnlocked = true;
-  }
-
-  function lockPin() {
-    pinUnlocked = false;
-  }
+  function unlockPin() { pinUnlocked = true; }
+  function lockPin() { pinUnlocked = false; }
 
   global.SS_AUTH = {
     getClient,
     isValidUdise,
     initSession,
+    enterOfflineLocalMode,
     loginWithUdise,
     registerWithUdise,
     logout,
     getSession,
+    isOfflineLocal,
     getCurrentUdise,
     isPinLockedFor,
     unlockPin,
