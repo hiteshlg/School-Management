@@ -1246,3 +1246,92 @@
   color: var(--danger-700);
   border: 1px solid #FDA4AF;
 }
+
+
+/* ==========================================================================
+   PHASE 5 UI COMPONENTS — SECTION-FIRST MARKS GRID, AB TOGGLE & TIER PILLS
+   ========================================================================== */
+.res-mark-inp {
+  width: 60px;
+  height: 36px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1.4px solid #CBD5E1;
+  background: #FFFFFF;
+  text-align: center;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--navy-800);
+  outline: none;
+  transition: border-color 0.14s, box-shadow 0.14s, background 0.14s;
+}
+
+.res-mark-wide { width: 78px; }
+
+.res-mark-inp:focus {
+  border-color: var(--teal-700);
+  background: #F0FDFA;
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.14);
+}
+
+.res-mark-inp:disabled {
+  background: #F1F5F9;
+  color: #94A3B8;
+  border-color: #E2E8F0;
+  cursor: not-allowed;
+}
+
+.res-rem-inp {
+  width: 100%;
+  min-width: 155px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1.3px solid #CBD5E1;
+  background: #FFFFFF;
+  font-size: 12.5px;
+  color: var(--text-body);
+  outline: none;
+}
+
+.res-rem-inp:focus {
+  border-color: var(--navy-800);
+  box-shadow: 0 0 0 3px rgba(30, 58, 95, 0.1);
+}
+
+.res-ab-btn {
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  border: 1.3px solid var(--border-main);
+  transition: all 0.14s;
+}
+
+.res-ab-btn:hover {
+  border-color: var(--danger-600);
+  color: var(--danger-700);
+}
+
+.res-ab-btn.is-ab {
+  background: var(--danger-600);
+  border-color: var(--danger-600);
+  color: #FFFFFF;
+}
+
+tr.res-row-ab {
+  background: #FFF5F6 !important;
+}
+
+.res-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
