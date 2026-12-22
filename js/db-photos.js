@@ -212,10 +212,110 @@
     }
   }
 
+
+  /* ---------- INTERACTIVE 300x300 PASSPORT PHOTO CROPPER MODAL ---------- */
+  function openPhotoCropper(imageSrc, onCropped) {
+    const isGu = global.SS_I18N.getLang() === 'gu';
+    const FRAME = 240;
+    let zoom = 1.15;
+    let offsetX = 0, offsetY = 0;
+    let imgW = 240, imgH = 240;
+    let dragging = false, startX = 0, startY = 0, baseOX = 0, baseOY = 0;
+    let loadedImg = null;
+
+    const bodyHtml =
+      '<div style="display:flex;flex-direction:column;align-items:center;gap:14px;">' +
+        '<p style="margin:0;font-size:12.5px;color:var(--text-muted);">' + (isGu ? 'ચહેરો બરાબર ગોઠવવા ફોટો ખેંચો અને ઝૂમ સેટ કરો' : 'Drag photo to frame face cleanly & adjust zoom') + '</p>' +
+        '<div id="crop-stage" style="width:240px;height:240px;position:relative;overflow:hidden;border-radius:16px;border:2px solid #1E3A5F;background:#F1F5F9;cursor:grab;touch-action:none;user-select:none;">' +
+          '<img id="crop-img" src="' + imageSrc + '" draggable="false" style="position:absolute;left:50%;top:50%;max-width:none;pointer-events:none;" />' +
+          '<div style="pointer-events:none;position:absolute;inset:0;border:1px solid rgba(255,255,255,0.65);">' +
+            '<div style="position:absolute;left:0;right:0;top:33.3%;border-top:1px dashed rgba(255,255,255,0.55);"></div>' +
+            '<div style="position:absolute;left:0;right:0;top:66.6%;border-top:1px dashed rgba(255,255,255,0.55);"></div>' +
+            '<div style="position:absolute;top:0;bottom:0;left:33.3%;border-left:1px dashed rgba(255,255,255,0.55);"></div>' +
+            '<div style="position:absolute;top:0;bottom:0;left:66.6%;border-left:1px dashed rgba(255,255,255,0.55);"></div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="width:240px;display:flex;align-items:center;gap:10px;">' +
+          '<span style="font-size:12px;font-weight:700;color:var(--text-body);">' + (isGu ? 'ઝૂમ' : 'Zoom') + '</span>' +
+          '<input type="range" id="crop-zoom" min="1" max="3" step="0.05" value="1.15" style="flex:1;accent-color:#0F766E;" />' +
+        '</div>' +
+      '</div>';
+
+    const footerHtml =
+      '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (isGu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="btn-apply-crop" class="btn btn-teal btn-sm">✅ ' + (isGu ? 'ક્રોપ સેવ કરો' : 'Apply Crop') + '</button>';
+
+    global.SS_UI.openModal(isGu ? 'પાસપોર્ટ ફોટો ક્રોપ કરો (300×300)' : 'Crop Passport Photo (300×300)', bodyHtml, footerHtml);
+
+    const stage = document.getElementById('crop-stage');
+    const imgEl = document.getElementById('crop-img');
+    const zoomEl = document.getElementById('crop-zoom');
+
+    function updateTransform() {
+      const baseScale = Math.max(FRAME / Math.max(1, imgW), FRAME / Math.max(1, imgH));
+      const sc = baseScale * zoom;
+      imgEl.style.width = (imgW * sc) + 'px';
+      imgEl.style.height = (imgH * sc) + 'px';
+      imgEl.style.transform = 'translate(calc(-50% + ' + offsetX + 'px), calc(-50% + ' + offsetY + 'px))';
+    }
+
+    const tmp = new Image();
+    tmp.onload = function () {
+      loadedImg = tmp;
+      imgW = tmp.naturalWidth || 240;
+      imgH = tmp.naturalHeight || 240;
+      updateTransform();
+    };
+    tmp.src = imageSrc;
+
+    stage.addEventListener('pointerdown', function (e) {
+      stage.setPointerCapture(e.pointerId);
+      dragging = true;
+      startX = e.clientX; startY = e.clientY;
+      baseOX = offsetX; baseOY = offsetY;
+    });
+    stage.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      const maxShift = Math.max(50, Math.max(imgW, imgH));
+      offsetX = Math.max(-maxShift, Math.min(maxShift, baseOX + (e.clientX - startX)));
+      offsetY = Math.max(-maxShift, Math.min(maxShift, baseOY + (e.clientY - startY)));
+      updateTransform();
+    });
+    stage.addEventListener('pointerup', function () { dragging = false; });
+    stage.addEventListener('pointercancel', function () { dragging = false; });
+
+    zoomEl.addEventListener('input', function () {
+      zoom = parseFloat(zoomEl.value) || 1.15;
+      updateTransform();
+    });
+
+    document.getElementById('btn-apply-crop').addEventListener('click', function () {
+      if (!loadedImg) return;
+      const OUT = 300;
+      const canvas = document.createElement('canvas');
+      canvas.width = OUT; canvas.height = OUT;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, OUT, OUT);
+      const baseScale = Math.max(FRAME / Math.max(1, imgW), FRAME / Math.max(1, imgH));
+      const sc = baseScale * zoom;
+      const ratio = OUT / FRAME;
+      const dw = imgW * sc * ratio;
+      const dh = imgH * sc * ratio;
+      const dx = (OUT - dw) / 2 + offsetX * ratio;
+      const dy = (OUT - dh) / 2 + offsetY * ratio;
+      ctx.drawImage(loadedImg, dx, dy, dw, dh);
+      const croppedUrl = canvas.toDataURL('image/jpeg', 0.84);
+      global.SS_UI.closeModal();
+      if (typeof onCropped === 'function') onCropped(croppedUrl);
+    });
+  }
+
   global.SS_PHOTOS = {
     compressImageFile,
     saveAsset,
     getAssetDataUrl,
-    deleteAsset
+    deleteAsset,
+    openPhotoCropper
   };
 })(window);

@@ -1,0 +1,123 @@
+/* ==========================================================================
+   UNIFIED EXCEL (.xlsx) & OFFLINE UTF-8 CSV FALLBACK ENGINE (SheetJS)
+   ========================================================================== */
+(function (global) {
+  'use strict';
+
+  function triggerBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function exportSheets(sheets, baseFilename) {
+    const cleanName = global.SS_PDF ? global.SS_PDF.cleanFilename(baseFilename) : baseFilename;
+    if (global.XLSX && global.XLSX.utils) {
+      try {
+        const wb = global.XLSX.utils.book_new();
+        sheets.forEach(function (sh) {
+          const rows = (sh.rows && sh.rows.length) ? sh.rows : [{ Info: 'No records' }];
+          const ws = global.XLSX.utils.json_to_sheet(rows);
+          global.XLSX.utils.book_append_sheet(wb, ws, String(sh.name || 'Sheet').slice(0, 31));
+        });
+        global.XLSX.writeFile(wb, cleanName + '.xlsx');
+        global.SS_UI.showToast(cleanName + '.xlsx ડાઉનલોડ થયું!', 'success');
+        return;
+      } catch (e) {
+        console.warn('SheetJS export error, falling back to CSV:', e);
+      }
+    }
+    // Offline CSV fallback for first sheet
+    const firstRows = (sheets[0] && sheets[0].rows) || [];
+    if (!firstRows.length) {
+      global.SS_UI.showToast('એક્સપોર્ટ માટે કોઈ ડેટા નથી.', 'error');
+      return;
+    }
+    const headers = Object.keys(firstRows[0]);
+    const esc = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
+    const csv = '\uFEFF' + [headers.map(esc).join(',')].concat(firstRows.map(function (r) {
+      return headers.map(function (h) { return esc(r[h]); }).join(',');
+    })).join('\r\n');
+    triggerBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), cleanName + '.csv');
+    global.SS_UI.showToast(cleanName + '.csv ડાઉનલોડ થયું!', 'info');
+  }
+
+  function exportGrWorkbook(st, opts) {
+    const options = opts || {};
+    const calc = global.SS_GR_CALC;
+    const lang = global.SS_I18N.getLang();
+    const school = st.school || {};
+    const ay = options.academicYear || school.academic_year || '2026-27';
+    let list = (st.students || []).slice();
+
+    if (options.scope === 'completed') list = list.filter(function (s) { return s.status !== 'draft'; });
+    else if (options.scope === 'class' && options.standard) list = list.filter(function (s) { return String(s.standard) === String(options.standard); });
+
+    const sheets = [];
+
+    if (!options.onlyInwardOutward) {
+      const masterRows = list.map(function (s, idx) {
+        const age = calc.calculateAgeAsOfJuly31(s.dob, ay);
+        return {
+          'Sr No': idx + 1, 'GR No': s.gr_no, 'Status': String(s.status || '').toUpperCase(),
+          'Full Name (GU)': s.full_name_gu, 'Full Name (EN)': s.full_name_en,
+          'Std': s.standard, 'Stream': s.stream || '-', 'Div': s.division, 'Roll No': s.roll_no, 'Gender': s.gender,
+          'Father Name': s.father_name, 'DOB': calc.formatDisplayDate(s.dob),
+          'DOB in Words': calc.dobToWords(s.dob, lang), 'Age (31 July)': age ? (lang === 'gu' ? age.gu : age.en) : '',
+          'Birthplace': s.birth_place, 'Admission Date': calc.formatDisplayDate(s.admission_date),
+          'Admitted Std': s.admitted_std, 'Previous School': s.previous_school, 'Native Place': s.native_place,
+          'Child UID': s.child_uid, 'APAAR ID': s.apaar_id, 'PEN ID': s.pen_id,
+          'Mother Name': s.mother_full_name, 'Mobile': s.contact_no, 'Mother Mobile': s.mother_mobile,
+          'Address': s.address, 'Village/City': s.village_city, 'Pincode': s.pincode,
+          'Category': s.category, 'Caste': s.caste, 'Religion': s.religion, 'Minority': s.minority_status,
+          'Blood Group': s.blood_group, 'Bank Name': s.bank_name, 'IFSC': s.ifsc_code, 'Account No': s.account_no,
+          'Ration Card': s.ration_card_no, 'Board Seat No': s.board_seat_no, 'Board Reg No': s.board_reg_no,
+          'LC No': s.lc_no, 'Leaving Date': calc.formatDisplayDate(s.leaving_date), 'Leaving Reason': s.leaving_reason
+        };
+      });
+      sheets.push({ name: 'Master GR Register', rows: masterRows });
+
+      const ov = (st.tarij_overrides || []).find(function (o) { return o.academic_year === ay; });
+      const tj = calc.computeTarij(list, ay, ov);
+      const clsRows = tj.classStreamRows.map(function (r) {
+        return { 'Class & Stream': lang === 'gu' ? r.gu : r.en, Boys: r.boys, Girls: r.girls, Total: r.total };
+      });
+      clsRows.push({ 'Class & Stream': lang === 'gu' ? 'કુલ સરવાળો' : 'Grand Total', Boys: tj.activeBoys, Girls: tj.activeGirls, Total: tj.activeTotal });
+      sheets.push({ name: 'Class & Stream', rows: clsRows });
+
+      const catRows = tj.categoryMatrix.map(function (r) {
+        return {
+          Std: 'Std ' + r.standard, 'SC B': r.scB, 'SC G': r.scG, 'ST B': r.stB, 'ST G': r.stG,
+          'OBC B': r.obcB, 'OBC G': r.obcG, 'GEN B': r.genB, 'GEN G': r.genG,
+          'Tot B': r.totalBoys, 'Tot G': r.totalGirls, Total: r.total
+        };
+      });
+      sheets.push({ name: 'Category Matrix', rows: catRows });
+    }
+
+    const io = calc.computeInwardOutward(list, ay);
+    const ioRows = [
+      { Section: 'Summary', Metric: '1st June Opening (' + ay + ')', Count: io.openingStrength, Details: school.school_name_en || school.school_name_gu || '' },
+      { Section: 'Summary', Metric: 'Total Inward (Admissions)', Count: io.inwardCount, Details: '' },
+      { Section: 'Summary', Metric: 'Total Outward (LC / Left)', Count: io.outwardCount, Details: '' },
+      { Section: 'Summary', Metric: 'Current Strength', Count: io.currentStrength, Details: 'Opening + Inward - Outward' }
+    ];
+    io.inwardStudents.forEach(function (s) {
+      ioRows.push({ Section: 'Inward', Metric: 'GR ' + s.gr_no + ' - ' + (s.full_name_en || s.full_name_gu), Count: 1, Details: 'Std ' + s.standard + ' | ' + calc.formatDisplayDate(s.admission_date) });
+    });
+    io.outwardStudents.forEach(function (s) {
+      ioRows.push({ Section: 'Outward', Metric: 'GR ' + s.gr_no + ' - ' + (s.full_name_en || s.full_name_gu), Count: -1, Details: 'LC ' + (s.lc_no || '-') + ' | ' + calc.formatDisplayDate(s.leaving_date) });
+    });
+    sheets.push({ name: 'Inward-Outward', rows: ioRows });
+
+    const fname = options.onlyInwardOutward ? ('Inward_Outward_' + ay) : ('Master_GR_' + ay);
+    exportSheets(sheets, fname);
+  }
+
+  global.SS_EXCEL = { exportSheets, exportGrWorkbook };
+})(window);
