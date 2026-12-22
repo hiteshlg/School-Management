@@ -119,5 +119,107 @@
     exportSheets(sheets, fname);
   }
 
-  global.SS_EXCEL = { exportSheets, exportGrWorkbook };
+
+  function exportResultWorkbook(st, opts) {
+    const options = opts || {};
+    const calc = global.SS_RES_CALC;
+    const exCalc = global.SS_EXAM_CALC;
+    const lang = global.SS_I18N.getLang();
+    const isGu = lang === 'gu';
+    const examType = options.examType || 'term1';
+    const classId = options.classId || (st.classes && st.classes[0] && st.classes[0].id);
+    if (!classId) {
+      global.SS_UI.showToast(isGu ? 'કોઈ ધોરણ ઉપલબ્ધ નથી.' : 'No class available.', 'error');
+      return;
+    }
+
+    const res = calc.computeClassResult(st, classId, examType);
+    const cmp = calc.computeCrossExamComparison(st, classId, 'overall');
+    const cat = calc.computeCategoryWiseResult(st, examType, classId);
+
+    // Sheet 1: Consolidated Class Result Ledger
+    const ledgerRows = res.rows.map(function (r) {
+      const obj = {
+        'Roll No': r.student.roll_no,
+        'GR No': r.student.gr_no,
+        'Student Name': isGu ? (r.student.full_name_gu || r.student.full_name_en) : (r.student.full_name_en || r.student.full_name_gu),
+        'Category': r.student.category,
+        'Gender': r.student.gender
+      };
+      res.subjects.forEach(function (sp) {
+        const ev = r.subResults[sp.subject.id];
+        obj[sp.subject.name_en + ' (/' + sp.totalMax + ')'] = ev && ev.status === 'absent' ? 'AB' : (ev && ev.totalObt !== null ? ev.totalObt : '');
+      });
+      obj['Part A Total'] = r.partAObt !== null ? r.partAObt : '';
+      obj['Part A Max'] = r.partAMax;
+      obj['Percentage (%)'] = r.pct !== null ? r.pct : '';
+      obj['Grade'] = r.grade;
+      obj['Rank'] = r.rank || '';
+      obj['Result'] = String(r.overallStatus || '').toUpperCase();
+      return obj;
+    });
+
+    // Sheet 2: Section-Wise Marks Breakdown
+    const secRows = [];
+    res.rows.forEach(function (r) {
+      res.subjects.forEach(function (sp) {
+        const ev = r.subResults[sp.subject.id];
+        if (!ev || ev.status === 'blank') return;
+        secRows.push({
+          'Roll No': r.student.roll_no,
+          'GR No': r.student.gr_no,
+          'Student': r.student.full_name_en || r.student.full_name_gu,
+          'Subject': sp.subject.name_en,
+          'Mode': sp.rule.mode,
+          'Sec A': ev.secValues.A != null ? ev.secValues.A : '',
+          'Sec B': ev.secValues.B != null ? ev.secValues.B : '',
+          'Sec C': ev.secValues.C != null ? ev.secValues.C : '',
+          'Sec D': ev.secValues.D != null ? ev.secValues.D : '',
+          'Sec E': ev.secValues.E != null ? ev.secValues.E : '',
+          'Internal': ev.internalObt != null ? ev.internalObt : '',
+          'Total Obtained': ev.isAbsent ? 'AB' : (ev.totalObt != null ? ev.totalObt : ''),
+          'Max': sp.totalMax,
+          'Pct %': ev.pct != null ? ev.pct : '',
+          'Grade': ev.grade,
+          'Remark': ev.remark || ''
+        });
+      });
+    });
+
+    // Sheet 3: Cross-Exam Comparison
+    const cmpRows = cmp.rows.map(function (r) {
+      return {
+        'Roll No': r.student.roll_no,
+        'GR No': r.student.gr_no,
+        'Student': r.student.full_name_en || r.student.full_name_gu,
+        'Term 1 (%)': r.term1.pct !== null ? r.term1.pct : '',
+        'Term 2 (%)': r.term2.pct !== null ? r.term2.pct : '',
+        'Annual (%)': r.annual.pct !== null ? r.annual.pct : '',
+        'Delta (%)': r.delta !== null ? r.delta : ''
+      };
+    });
+
+    // Sheet 4: Category-Wise Result
+    const catRows = [];
+    cat.cats.forEach(function (c) {
+      ['Boy', 'Girl', 'Total'].forEach(function (g) {
+        const b = cat.matrix[c][g];
+        catRows.push({
+          Category: c, Gender: g, Enrolled: b.enrolled, Appeared: b.appeared,
+          Pass: b.passed, Fail: b.failed, Absent: b.absent, 'Pass %': b.passPct,
+          A: b.grades.A, B: b.grades.B, C: b.grades.C, D: b.grades.D, E: b.grades.E
+        });
+      });
+    });
+
+    const fname = 'Result_' + exCalc.classShort(res.cls) + '_' + examType;
+    exportSheets([
+      { name: 'Class Result Ledger', rows: ledgerRows },
+      { name: 'Section-Wise Marks', rows: secRows },
+      { name: 'Exam Comparison', rows: cmpRows },
+      { name: 'Category Result', rows: catRows }
+    ], fname);
+  }
+
+  global.SS_EXCEL = { exportSheets, exportGrWorkbook, exportResultWorkbook };
 })(window);
