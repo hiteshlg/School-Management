@@ -1,8 +1,8 @@
 /* ==========================================================================
-   APP SHELL LAYOUT — SHALA PRAVAS AUTH UI + DESKTOP SIDEBAR + MOBILE 5-TAB
+   APP SHELL LAYOUT — SHALA PRAVAS GRADE UI (COLOURFUL, CRISP, RESPONSIVE)
    ========================================================================== */
 
-/* ---------- AUTH GATE VIEW (SHALA PRAVAS VISUAL STANDARD) ---------- */
+/* ---------- AUTH GATE VIEW (SHALA PRAVAS STYLE) ---------- */
 .auth-screen {
   min-height: 100vh;
   display: flex;
@@ -17,7 +17,7 @@
   width: 100%;
   max-width: 440px;
   background: #FFFFFF;
-  border-radius: var(--radius-xl);
+  border-radius: 22px;
   box-shadow: 0 22px 50px rgba(10, 25, 47, 0.34);
   padding: 24px 22px 22px;
   display: flex;
@@ -40,9 +40,7 @@
   flex: 1;
 }
 
-.auth-brand-text {
-  min-width: 0;
-}
+.auth-brand-text { min-width: 0; }
 
 .auth-card-title {
   margin: 0;
@@ -99,16 +97,13 @@
   box-shadow: 0 3px 10px rgba(30, 58, 95, 0.24);
 }
 
-/* Password Input with Eye Toggle */
 .input-pass-wrap {
   position: relative;
   display: flex;
   align-items: center;
 }
 
-.input-pass-wrap .input-control {
-  padding-right: 44px;
-}
+.input-pass-wrap .input-control { padding-right: 44px; }
 
 .pass-eye-btn {
   position: absolute;
@@ -125,12 +120,8 @@
   transition: background 0.15s, color 0.15s;
 }
 
-.pass-eye-btn:hover {
-  background: var(--bg-canvas);
-  color: var(--navy-800);
-}
+.pass-eye-btn:hover { background: var(--bg-canvas); color: var(--navy-800); }
 
-/* OR Divider */
 .auth-divider {
   display: flex;
   align-items: center;
@@ -184,11 +175,9 @@
   box-shadow: none;
 }
 
-.auth-footer-wrap .credit-pill-dot {
-  background: #5EEAD4;
-}
+.auth-footer-wrap .credit-pill-dot { background: #5EEAD4; }
 
-/* ---------- LANGUAGE TOGGLE PILL (ZERO OVERFLOW) ---------- */
+/* ---------- LANGUAGE TOGGLE PILL ---------- */
 .lang-toggle {
   display: inline-flex;
   align-items: center;
@@ -200,7 +189,7 @@
 }
 
 .lang-toggle-btn {
-  padding: 5px 11px;
+  padding: 4px 11px;
   border-radius: 999px;
   font-size: 12.5px;
   font-weight: 600;
@@ -224,24 +213,24 @@
   width: 100%;
 }
 
-/* Slim Fixed Left Sidebar (Desktop >= 768px) */
+/* Slim Fixed Left Sidebar (Shala Pravas Style: Deep Navy + White Active Pill) */
 .desktop-sidebar {
   position: fixed;
   top: 0;
   left: 0;
   bottom: 0;
   width: var(--sidebar-w);
-  background: linear-gradient(180deg, var(--navy-800) 0%, var(--navy-950) 100%);
+  background: linear-gradient(180deg, #1E3A5F 0%, #152C4B 100%);
   color: #FFFFFF;
   display: flex;
   flex-direction: column;
   z-index: 35;
   border-right: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 4px 0 20px rgba(16, 36, 61, 0.12);
+  box-shadow: 4px 0 22px rgba(16, 36, 61, 0.14);
 }
 
 .sidebar-brand {
-  padding: 16px 16px 14px;
+  padding: 15px 15px 13px;
   display: flex;
   align-items: center;
   gap: 11px;
@@ -250,22 +239,41 @@
 
 .sidebar-brand-title {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 16px;
   font-weight: 700;
-  line-height: 1.22;
+  line-height: 1.2;
 }
 
 .sidebar-brand-sub {
   margin: 2px 0 0;
-  font-size: 11.5px;
-  color: #94A3B8;
+  font-size: 11px;
+  color: #B4C6DC;
   font-weight: 500;
+}
+
+/* Subtle Sidebar Accent Track */
+.sidebar-track {
+  position: relative;
+  height: 16px;
+  margin: 0 12px;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.sidebar-track-runner {
+  position: absolute;
+  bottom: 2px;
+  font-size: 11px;
+  line-height: 1;
+  animation: ssRunnerGlide 11s linear infinite;
 }
 
 .sidebar-nav {
   flex: 1;
   overflow-y: auto;
-  padding: 12px 10px;
+  padding: 10px 10px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -276,30 +284,36 @@
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 10px 12px;
-  border-radius: 11px;
+  padding: 10px 13px;
+  border-radius: 12px;
   font-size: 14px;
   font-weight: 500;
-  color: #CBD5E1;
+  color: #DCE7F5;
   text-align: left;
-  transition: background 0.16s var(--ease), color 0.16s var(--ease);
+  transition: background 0.16s var(--ease), color 0.16s var(--ease), transform 0.12s;
 }
 
 .nav-item:hover {
-  background: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.1);
   color: #FFFFFF;
 }
 
+/* White Active Pill — exact Shala Pravas signature look */
 .nav-item.active {
-  background: var(--teal-700);
-  color: #FFFFFF;
-  font-weight: 600;
-  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.32);
+  background: #FFFFFF;
+  color: var(--navy-800);
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(10, 25, 47, 0.22);
 }
 
-.nav-item svg {
-  width: 18px;
-  height: 18px;
+.nav-emoji {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  line-height: 1;
   flex-shrink: 0;
 }
 
@@ -310,12 +324,13 @@
   text-overflow: ellipsis;
 }
 
+/* Sidebar Bottom Account & Quick Sync Card (Shala Pravas Style) */
 .sidebar-footer-card {
-  margin: 10px;
-  padding: 11px 12px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.07);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  margin: 8px 10px 6px;
+  padding: 10px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -327,33 +342,71 @@
   justify-content: space-between;
   gap: 6px;
   font-size: 12px;
-  color: #CBD5E1;
+  color: #E2E8F0;
 }
 
-.sidebar-udise-code {
+.sidebar-udise-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-weight: 700;
   color: #FFFFFF;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
 }
 
-.sidebar-logout-btn {
-  width: 100%;
-  padding: 8px 10px;
+.sidebar-online-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #4ADE80;
+  flex-shrink: 0;
+}
+
+.sidebar-online-dot.offline { background: #FB7185; }
+.sidebar-online-dot.syncing { background: #FBBF24; animation: ssPulseDot 1.1s infinite; }
+
+.sidebar-action-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.sidebar-mini-btn {
+  padding: 7px 6px;
   border-radius: 9px;
-  background: rgba(225, 29, 72, 0.18);
-  border: 1px solid rgba(251, 113, 133, 0.32);
-  color: #FFE4E6;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 600;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 4px;
+  white-space: nowrap;
   transition: background 0.15s;
 }
 
-.sidebar-logout-btn:hover {
-  background: rgba(225, 29, 72, 0.32);
+.sidebar-mini-sync {
+  background: rgba(255, 255, 255, 0.13);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+}
+
+.sidebar-mini-sync:hover { background: rgba(255, 255, 255, 0.22); }
+
+.sidebar-mini-logout {
+  background: rgba(225, 29, 72, 0.22);
+  border: 1px solid rgba(251, 113, 133, 0.34);
+  color: #FFE4E6;
+}
+
+.sidebar-mini-logout:hover { background: rgba(225, 29, 72, 0.36); }
+
+.sidebar-credit-line {
+  padding: 6px 12px 12px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: #9FB5D0;
+  user-select: none;
 }
 
 /* Main Content Column */
@@ -366,16 +419,19 @@
   min-height: 100vh;
 }
 
-/* Sticky Top Header */
-.shell-topbar {
+/* Sticky Top Header + Animated Runner Strip */
+.shell-header-wrap {
   position: sticky;
   top: 0;
   z-index: 30;
-  min-height: var(--topbar-h);
-  background: rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--border-main);
-  padding: 10px 20px;
+}
+
+.shell-topbar {
+  min-height: var(--topbar-h);
+  padding: 8px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -385,7 +441,7 @@
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   min-width: 0;
   flex: 1;
 }
@@ -394,38 +450,26 @@
   display: none;
   width: 38px;
   height: 38px;
-  border-radius: 10px;
-  background: var(--navy-50);
-  border: 1px solid var(--border-main);
-  color: var(--navy-800);
+  border-radius: 11px;
+  background: var(--navy-800);
+  color: #FFFFFF;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(30, 58, 95, 0.2);
 }
 
-.topbar-school-wrap {
-  min-width: 0;
-  flex: 1;
-}
-
-.topbar-school-name {
+.topbar-page-title {
   margin: 0;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 700;
   color: var(--navy-800);
+  display: flex;
+  align-items: center;
+  gap: 8px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.25;
-}
-
-.topbar-meta {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-top: 1px;
 }
 
 .topbar-right {
@@ -435,22 +479,34 @@
   flex-shrink: 0;
 }
 
-/* Sync Status Pill */
-.sync-pill {
+/* Colourful Status & UDISE Pills (Exact Shala Pravas Topbar) */
+.status-pill-online {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
+  padding: 5px 11px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
-  border: 1px solid var(--border-main);
-  background: var(--bg-subtle);
-  color: var(--text-body);
+  background: var(--success-50);
+  border: 1px solid #BBF7D0;
+  color: var(--success-700);
   white-space: nowrap;
 }
 
-.sync-dot {
+.status-pill-online.syncing {
+  background: var(--warn-50);
+  border-color: #FDE68A;
+  color: var(--warn-800);
+}
+
+.status-pill-online.offline {
+  background: var(--danger-50);
+  border-color: #FECDD3;
+  color: var(--danger-700);
+}
+
+.status-dot {
   width: 8px;
   height: 8px;
   border-radius: 999px;
@@ -458,13 +514,63 @@
   flex-shrink: 0;
 }
 
-.sync-pill.syncing .sync-dot {
+.status-pill-online.syncing .status-dot {
   background: var(--warn-600);
   animation: ssPulseDot 1.1s ease-in-out infinite;
 }
 
-.sync-pill.offline .sync-dot {
+.status-pill-online.offline .status-dot {
   background: var(--danger-600);
+}
+
+.udise-pill-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #F0FDF4;
+  border: 1px solid #A7F3D0;
+  color: #065F46;
+  white-space: nowrap;
+}
+
+/* Smooth Uncropped Animated Ribbon Track Under Topbar (Shala Pravas Signature) */
+.header-runner-track {
+  position: relative;
+  height: 22px;
+  background: linear-gradient(180deg, #F8FAFC 0%, #EEF4FA 100%);
+  border-top: 1px solid #E8EEF5;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.header-runner-track::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  border-bottom: 1.5px dashed #CBD5E1;
+}
+
+.runner-mover {
+  position: absolute;
+  bottom: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  animation: ssRunnerGlide 18s linear infinite;
+  z-index: 2;
+}
+
+.runner-mover svg {
+  display: block;
+  overflow: visible;
+  animation: ssRunnerBob 1.1s ease-in-out infinite;
 }
 
 /* Module Viewport */
@@ -479,12 +585,12 @@
 /* Permanent Locked UI Footer (Outside PDF stage) */
 .app-footer {
   width: 100%;
-  padding: 14px 20px 22px;
+  padding: 12px 20px 20px;
   text-align: center;
   font-size: 12px;
   color: var(--text-muted);
   border-top: 1px solid var(--border-soft);
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.6);
 }
 
 .credit-pill-bar {
@@ -492,7 +598,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin: 4px auto 0;
+  margin: 2px auto 0;
   padding: 6px 16px;
   border-radius: 999px;
   background: #FFFFFF;
@@ -513,7 +619,7 @@
   flex-shrink: 0;
 }
 
-/* Mobile 5-Tab Bottom Bar (< 768px) */
+/* Mobile 5-Tab Bottom Bar (< 768px) — Colourful Emoji/Icons like Shala Pravas */
 .mobile-bottom-bar {
   display: none;
   position: fixed;
@@ -521,14 +627,14 @@
   right: 0;
   bottom: 0;
   height: var(--bottombar-h);
-  background: rgba(255, 255, 255, 0.97);
+  background: rgba(255, 255, 255, 0.98);
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--border-main);
-  box-shadow: 0 -4px 16px rgba(16, 36, 61, 0.08);
+  box-shadow: 0 -4px 18px rgba(16, 36, 61, 0.08);
   z-index: 40;
-  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  padding: 5px 6px calc(5px + env(safe-area-inset-bottom));
   grid-template-columns: repeat(5, 1fr);
-  gap: 2px;
+  gap: 4px;
 }
 
 .bottom-tab-btn {
@@ -536,26 +642,27 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  border-radius: 10px;
+  gap: 2px;
+  border-radius: 11px;
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
-  transition: background 0.15s, color 0.15s;
+  transition: background 0.15s, color 0.15s, transform 0.1s;
 }
 
-.bottom-tab-btn svg {
-  width: 20px;
-  height: 20px;
+.bottom-tab-icon {
+  font-size: 19px;
+  line-height: 1.1;
 }
 
 .bottom-tab-btn.active {
-  background: var(--teal-50);
-  color: var(--teal-700);
+  background: var(--navy-50);
+  color: var(--navy-800);
   font-weight: 700;
+  box-shadow: inset 0 2px 0 var(--teal-700);
 }
 
-/* Mobile Slide-Over Drawer (Staff & Subject + Setting + Account) */
+/* Mobile Slide-Over Drawer */
 .mobile-drawer-backdrop {
   position: fixed;
   inset: 0;
@@ -569,7 +676,7 @@
   width: 280px;
   max-width: 84vw;
   height: 100%;
-  background: linear-gradient(180deg, var(--navy-800) 0%, var(--navy-950) 100%);
+  background: linear-gradient(180deg, #1E3A5F 0%, #152C4B 100%);
   color: #FFFFFF;
   display: flex;
   flex-direction: column;
@@ -588,7 +695,7 @@
   width: 34px;
   height: 34px;
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.12);
   color: #FFFFFF;
   font-size: 20px;
   display: flex;
@@ -632,11 +739,7 @@
   gap: 10px;
 }
 
-.modal-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-}
+.modal-title { margin: 0; font-size: 16px; font-weight: 700; }
 
 .modal-body {
   padding: 18px;
@@ -681,56 +784,31 @@
   transition: opacity 0.2s, transform 0.2s;
 }
 
-.toast-item.show {
-  opacity: 1;
-  transform: translateY(0);
-}
-
+.toast-item.show { opacity: 1; transform: translateY(0); }
 .toast-success { background: var(--teal-700); }
 .toast-error   { background: var(--danger-600); }
 .toast-info    { background: var(--navy-800); }
 
 /* Responsive Breakpoint (< 768px) */
 @media (max-width: 767px) {
-  .desktop-sidebar {
-    display: none;
-  }
+  .desktop-sidebar { display: none; }
   .shell-main {
     margin-left: 0;
     padding-bottom: calc(var(--bottombar-h) + 8px);
   }
-  .mobile-menu-trigger {
-    display: inline-flex;
-  }
-  .mobile-bottom-bar {
-    display: grid;
-  }
-  .shell-topbar {
-    padding: 8px 12px;
-  }
-  .topbar-school-name {
-    font-size: 14.5px;
-  }
-  .sync-pill {
-    padding: 6px;
-  }
-  .sync-pill-text {
-    display: none;
-  }
-  .lang-toggle-btn {
-    padding: 5px 9px;
-    font-size: 12px;
-  }
-  .auth-card {
-    padding: 20px 16px 18px;
-  }
-  .auth-card-title {
-    font-size: 17.5px;
-  }
-  .shell-content {
-    padding: 14px 12px 18px;
-  }
-  .toast-container {
-    bottom: calc(var(--bottombar-h) + 12px);
-  }
+  .mobile-menu-trigger { display: inline-flex; }
+  .mobile-bottom-bar { display: grid; }
+  .shell-topbar { padding: 8px 12px; gap: 6px; }
+  .topbar-page-title { font-size: 15.5px; }
+  .udise-pill-chip { display: none; }
+  .status-pill-online { padding: 5px 8px; font-size: 11px; }
+  .lang-toggle-btn { padding: 4px 9px; font-size: 12px; }
+  .auth-card { padding: 20px 16px 18px; }
+  .auth-card-title { font-size: 17.5px; }
+  .shell-content { padding: 14px 12px 18px; }
+  .toast-container { bottom: calc(var(--bottombar-h) + 12px); }
+}
+
+@media (max-width: 420px) {
+  .status-pill-text { display: none; }
 }
