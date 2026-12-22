@@ -1089,3 +1089,160 @@
 }
 
 .io-list-row:last-child { border-bottom: none; }
+
+
+/* ==========================================================================
+   PHASE 4 UI COMPONENTS — VISUAL BENCH SEATING, ROOM PILLS & P/AB TOGGLES
+   ========================================================================== */
+.ex-room-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  background: var(--bg-subtle);
+  border: 1.4px solid var(--border-main);
+  color: var(--navy-800);
+  transition: all 0.14s;
+}
+
+.ex-room-pill.active {
+  background: var(--navy-800);
+  border-color: var(--navy-800);
+  color: #FFFFFF;
+}
+
+.ex-blackboard-bar {
+  background: linear-gradient(90deg, #1E3A5F, #0F766E);
+  color: #FFFFFF;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 8px 12px;
+  border-radius: 10px;
+  letter-spacing: 0.03em;
+}
+
+.bench-room-grid {
+  display: grid;
+  gap: 14px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.bench-col-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bench-col-lbl {
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.bench-card {
+  border: 1.5px solid #B9C8DA;
+  border-radius: 12px;
+  background: #FFFFFF;
+  overflow: hidden;
+  box-shadow: var(--shadow-xs);
+}
+
+.bench-card-head {
+  background: #F1F5F9;
+  color: var(--navy-800);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  text-align: center;
+  border-bottom: 1px solid #DCE4EE;
+}
+
+.bench-seats-row {
+  display: grid;
+  gap: 5px;
+  padding: 6px;
+}
+
+.bench-seats-row.cols-1 { grid-template-columns: 1fr; }
+.bench-seats-row.cols-2 { grid-template-columns: repeat(2, 1fr); }
+.bench-seats-row.cols-3 { grid-template-columns: repeat(3, 1fr); }
+
+.bench-seat-btn {
+  width: 100%;
+  min-width: 0;
+  border: 1.4px solid var(--border-main);
+  border-radius: 9px;
+  padding: 6px 5px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  transition: transform 0.1s, box-shadow 0.14s, border-color 0.14s;
+}
+
+.bench-seat-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-xs);
+}
+
+.bench-seat-btn.is-selected {
+  outline: 2.5px solid #E11D48;
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px rgba(225, 29, 72, 0.16);
+}
+
+.bench-seat-no {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.bench-seat-no span {
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.bench-stu-name {
+  width: 100%;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bench-stu-gr {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.ex-att-toggle {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  min-width: 112px;
+  transition: all 0.14s;
+}
+
+.ex-att-toggle.is-p {
+  background: var(--success-100);
+  color: var(--success-700);
+  border: 1px solid #86EFAC;
+}
+
+.ex-att-toggle.is-ab {
+  background: var(--danger-100);
+  color: var(--danger-700);
+  border: 1px solid #FDA4AF;
+}
