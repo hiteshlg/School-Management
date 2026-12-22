@@ -1,15 +1,25 @@
 /* ==========================================================================
-   UI SHELL CONTROLLER — HASH ROUTING, AUTH GATE, EN/GU, EMBLEM, FOOTER GUARD
+   UI SHELL CONTROLLER — SHALA PRAVAS GRADE SHELL, ROUTING, SYNC & FOOTER GUARD
    ========================================================================== */
 (function (global) {
   'use strict';
 
   const CFG = global.SS_CONFIG;
   let currentRoute = 'home';
-  let authMode = 'login'; // 'login' | 'register'
+  let authMode = 'login';
   let confirmCallback = null;
   let creditObserver = null;
   let isRestoringCredit = false;
+
+  const ROUTE_META = {
+    home:    { icon: '📊', key: 'navHome' },
+    staff:   { icon: '👨‍🏫', key: 'navStaff' },
+    gr:      { icon: '🎒',  key: 'navGr' },
+    exam:    { icon: '📝',  key: 'navExam' },
+    result:  { icon: '🏆',  key: 'navResult' },
+    reports: { icon: '📄',  key: 'navReports' },
+    setting: { icon: '⚙️',  key: 'navSetting' }
+  };
 
   const EYE_OPEN_SVG = '<svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>';
   const EYE_OFF_SVG  = '<svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"/></svg>';
@@ -60,7 +70,7 @@
     confirmCallback = null;
   }
 
-  /* ---------- LANGUAGE SYNC ACROSS AUTH & SHELL ---------- */
+  /* ---------- LANGUAGE & HEADER META SYNC ---------- */
   function syncLanguageUI() {
     const { getLang, t } = global.SS_I18N;
     const lang = getLang();
@@ -86,37 +96,38 @@
   }
 
   function updateHeaderMeta() {
-    const { t, pickBi } = global.SS_I18N;
+    const { t } = global.SS_I18N;
     const st = global.SS_STORE.getState();
     const isOffline = global.SS_AUTH.isOfflineLocal();
     const status = isOffline ? 'offline' : global.SS_STORE.getSyncStatus();
 
-    const nameEl = document.getElementById('topbar-school-name');
-    const metaEl = document.getElementById('topbar-meta-line');
+    const meta = ROUTE_META[currentRoute] || ROUTE_META.home;
+    const pageIcon = document.getElementById('topbar-page-icon');
+    const pageTitle = document.getElementById('topbar-page-title-text');
+    if (pageIcon) pageIcon.textContent = meta.icon;
+    if (pageTitle) pageTitle.textContent = t(meta.key);
+
+    const udiseVal = isOffline ? t('syncLocalOnly') : ((st && st.school && st.school.udise_code) || '—');
+    const topUdise = document.getElementById('topbar-udise-value');
     const sbUdise = document.getElementById('sidebar-udise-value');
     const drUdise = document.getElementById('drawer-udise-value');
-
-    if (st && st.school) {
-      const s = st.school;
-      const dispName = pickBi(s.school_name_en, s.school_name_gu, t('appTitle'));
-      const udiseDisp = isOffline ? t('syncLocalOnly') : (s.udise_code || '—');
-      if (nameEl) nameEl.textContent = dispName;
-      if (metaEl) {
-        metaEl.textContent = (isOffline ? udiseDisp : (t('udiseLabel') + ': ' + udiseDisp)) + ' • ' + t('academicYear') + ': ' + (s.academic_year || '2026-27');
-      }
-      if (sbUdise) sbUdise.textContent = isOffline ? 'LOCAL' : (s.udise_code || '—');
-      if (drUdise) drUdise.textContent = isOffline ? 'LOCAL' : (s.udise_code || '—');
-    }
+    if (topUdise) topUdise.textContent = udiseVal;
+    if (sbUdise) sbUdise.textContent = isOffline ? 'LOCAL' : udiseVal;
+    if (drUdise) drUdise.textContent = isOffline ? 'LOCAL' : udiseVal;
 
     const syncPill = document.getElementById('sync-status-pill');
     const syncText = document.getElementById('sync-status-text');
     if (syncPill && syncText) {
-      syncPill.className = 'sync-pill ' + (status === 'syncing' ? 'syncing' : status === 'offline' ? 'offline' : '');
+      syncPill.className = 'status-pill-online ' + (status === 'syncing' ? 'syncing' : status === 'offline' ? 'offline' : '');
       syncText.textContent = status === 'synced' ? t('syncSynced')
         : status === 'syncing' ? t('syncSyncing')
         : status === 'offline' ? t('syncOffline')
         : t('syncLocalOnly');
     }
+
+    document.querySelectorAll('.sidebar-online-dot').forEach(function (dot) {
+      dot.className = 'sidebar-online-dot ' + (status === 'syncing' ? 'syncing' : status === 'offline' ? 'offline' : '');
+    });
   }
 
   /* ---------- AUTH GATE SCREEN ---------- */
@@ -186,6 +197,7 @@
       }
     });
 
+    updateHeaderMeta();
     closeMobileDrawer();
     renderCurrentModule();
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -211,11 +223,25 @@
     }
   }
 
-  /* ---------- MOBILE DRAWER ---------- */
-  function openMobileDrawer() {
-    document.getElementById('mobile-drawer').classList.remove('hidden');
+  async function triggerManualCloudSync() {
+    const { t } = global.SS_I18N;
+    if (global.SS_AUTH.isOfflineLocal()) {
+      showToast(t('syncLocalOnly'), 'info');
+      return;
+    }
+    const sess = global.SS_AUTH.getSession();
+    const udise = global.SS_AUTH.getCurrentUdise();
+    if (!sess || !udise) return;
+    await global.SS_STORE.hydrateFromCloud(global.SS_AUTH.getClient(), sess.user.id, udise);
+    if (global.SS_STORE.getSyncStatus() === 'synced') {
+      showToast(t('syncSuccessMsg'), 'success');
+      renderCurrentModule();
+    } else {
+      showToast(t('syncFailMsg'), 'error');
+    }
   }
 
+  function openMobileDrawer() { document.getElementById('mobile-drawer').classList.remove('hidden'); }
   function closeMobileDrawer() {
     const el = document.getElementById('mobile-drawer');
     if (el) el.classList.add('hidden');
@@ -252,12 +278,15 @@
           footer.style.setProperty('opacity', '1', 'important');
         }
         const existing = footer.querySelector('.credit-pill-bar');
-        const ok = existing && existing.textContent.trim() === CFG.CREDITS.TEXT;
-        if (!ok) {
+        if (!existing || existing.textContent.trim() !== CFG.CREDITS.TEXT) {
           if (existing) existing.remove();
           footer.appendChild(buildCreditBarNode());
         }
       });
+      const sbCredit = document.getElementById('sidebar-credit-line');
+      if (sbCredit && sbCredit.textContent.trim() !== CFG.CREDITS.TEXT) {
+        sbCredit.textContent = CFG.CREDITS.TEXT;
+      }
     } catch (err) {
       /* non-blocking */
     } finally {
@@ -296,7 +325,6 @@
       slot.innerHTML = getEmblemSVG(sz);
     });
 
-    // Global delegated clicks
     document.addEventListener('click', function (e) {
       const langBtn = e.target.closest('[data-lang-btn]');
       if (langBtn) {
@@ -309,8 +337,7 @@
 
       const eyeBtn = e.target.closest('[data-toggle-pass]');
       if (eyeBtn) {
-        const targetId = eyeBtn.getAttribute('data-toggle-pass');
-        const inp = document.getElementById(targetId);
+        const inp = document.getElementById(eyeBtn.getAttribute('data-toggle-pass'));
         if (inp) {
           const showing = inp.type === 'text';
           inp.type = showing ? 'password' : 'text';
@@ -336,6 +363,7 @@
         const action = actBtn.getAttribute('data-action');
         if (action === 'open-drawer') openMobileDrawer();
         else if (action === 'close-drawer') closeMobileDrawer();
+        else if (action === 'sync-now') triggerManualCloudSync();
         else if (action === 'enter-offline') {
           global.SS_AUTH.enterOfflineLocalMode();
           showToast(global.SS_I18N.t('msgOfflineEntered'), 'info');
@@ -388,18 +416,9 @@
         const schoolOpt = document.getElementById('auth-school-name').value.trim();
         const submitBtn = document.getElementById('auth-submit-btn');
 
-        if (!global.SS_AUTH.isValidUdise(udise)) {
-          setAuthError(global.SS_I18N.t('errUdiseInvalid'));
-          return;
-        }
-        if (pass.length < 6) {
-          setAuthError(global.SS_I18N.t('errPassShort'));
-          return;
-        }
-        if (authMode === 'register' && pass !== confirmPass) {
-          setAuthError(global.SS_I18N.t('errPassMismatch'));
-          return;
-        }
+        if (!global.SS_AUTH.isValidUdise(udise)) { setAuthError(global.SS_I18N.t('errUdiseInvalid')); return; }
+        if (pass.length < 6) { setAuthError(global.SS_I18N.t('errPassShort')); return; }
+        if (authMode === 'register' && pass !== confirmPass) { setAuthError(global.SS_I18N.t('errPassMismatch')); return; }
 
         submitBtn.disabled = true;
         try {
@@ -422,17 +441,12 @@
     }
 
     global.addEventListener('hashchange', function () {
-      if (global.SS_AUTH.getSession()) {
-        navigateTo(parseHashRoute(), false);
-      }
+      if (global.SS_AUTH.getSession()) navigateTo(parseHashRoute(), false);
     });
 
-    global.SS_STORE.subscribe(function () {
-      updateHeaderMeta();
-    });
+    global.SS_STORE.subscribe(function () { updateHeaderMeta(); });
   }
 
-  /* ---------- BOOTSTRAP ---------- */
   async function boot() {
     bindEvents();
     syncLanguageUI();
@@ -440,11 +454,8 @@
 
     const session = await global.SS_AUTH.initSession();
     document.getElementById('boot-loader').classList.add('hidden');
-    if (session) {
-      showAppShell();
-    } else {
-      showAuthScreen();
-    }
+    if (session) showAppShell();
+    else showAuthScreen();
   }
 
   document.addEventListener('DOMContentLoaded', boot);

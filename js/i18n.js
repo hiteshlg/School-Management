@@ -8,14 +8,13 @@
     gu: {
       appTitle: 'શાળા સંચાલન',
       appSubTitle: 'શાળા લોગિન અને ક્લાઉડ એકાઉન્ટ',
-      appTagline: 'માધ્યમિક શાળા વ્યવસ્થાપન અને પરિણામ સિસ્ટમ',
+      sidebarSub: 'ઓફલાઇન શાળા અને પરિણામ પ્રણાલી',
       udiseLabel: 'UDISE',
       academicYear: 'શૈક્ષણિક વર્ષ',
-      classesBadge: 'ધોરણ 9–12',
       loadingWorkspace: 'શાળા વર્કસ્પેસ લોડ થઈ રહ્યું છે...',
 
       // Navigation (7 Modules)
-      navHome: 'હોમ',
+      navHome: 'ડેશબોર્ડ',
       navStaff: 'સ્ટાફ અને વિષય',
       navGr: 'GR રજિસ્ટર',
       navExam: 'પરીક્ષા',
@@ -29,13 +28,17 @@
       mobReports: 'રિપોર્ટ્સ',
       moreMenuTitle: 'શાળા મેનુ',
 
-      // Sync Status
-      syncSynced: 'ક્લાઉડ સિંક',
-      syncSyncing: 'સિંક થઈ રહ્યું છે...',
-      syncOffline: 'ઓફલાઇન લોકલ મોડ',
-      syncLocalOnly: 'ઓફલાઇન લોકલ મોડ',
+      // Sidebar & Topbar Status
+      syncSynced: 'ઓનલાઈન',
+      syncSyncing: 'સિંક ચાલુ...',
+      syncOffline: 'ઓફલાઈન',
+      syncLocalOnly: 'લોકલ મોડ',
+      btnSyncShort: 'હમણાં સિંક કરો',
+      btnLogoutShort: 'લોગઆઉટ કરો',
+      btnLogout: 'UDISE લોગઆઉટ',
+      btnSwitchToCloud: 'શાળા લોગિન કરો',
 
-      // Auth Screen (Shala Pravas Style)
+      // Auth Screen
       authIntro: 'તમારી શાળાનો 11-અંકનો UDISE કોડ અને પાસવર્ડથી લોગિન કરો — દરેક શાળાનો ડેટા સંપૂર્ણ અલગ અને સુરક્ષિત રહેશે.',
       authLoginTab: 'શાળા લોગિન',
       authRegisterTab: 'નવું એકાઉન્ટ (Sign Up)',
@@ -53,8 +56,6 @@
       offlineCaption: 'લોકલ મોડમાં ડેટા માત્ર આ જ ફોન/કોમ્પ્યુટરમાં રહેશે. ગમે ત્યાંથી ડેટા મેળવવા શાળા લોગિન વાપરો.',
       authOrDivider: 'OR',
       authSecurityBanner: '🔒 દરેક શાળાનો ડેટા Row-Level Security થી સુરક્ષિત છે — અન્ય કોઈ શાળા તમારો ડેટા જોઈ શકતી નથી.',
-      btnLogout: 'UDISE લોગઆઉટ',
-      btnSwitchToCloud: 'શાળા UDISE લોગિન કરો',
       errUdiseInvalid: 'કૃપા કરીને 11 અંકનો માન્ય UDISE કોડ દાખલ કરો.',
       errPassShort: 'પાસવર્ડ ઓછામાં ઓછા 6 અક્ષરોનો હોવો જોઈએ.',
       errPassMismatch: 'બંને પાસવર્ડ સરખા નથી.',
@@ -68,11 +69,36 @@
       logoutConfirmTitle: 'શાળા એકાઉન્ટ લોગઆઉટ કરવું છે?',
       logoutConfirmMsg: 'તમારો ડેટા સુરક્ષિત છે. તમે ગમે ત્યારે ફરી લોગિન કરી શકશો.',
 
-      // Home Dashboard & Empty State Setup Checklist
-      homeWelcomeEmpty: 'સ્વાગત છે! તમારી શાળાનું વર્કસ્પેસ તૈયાર છે',
-      homeWelcomeEmptySub: 'કોઈ નમૂના ડેટા પહેલેથી ભરેલો નથી. નીચેના 5 સરળ પગલાં મુજબ શાળાની વિગત, ધોરણ, વિષય અને વિદ્યાર્થીઓ ઉમેરો.',
-      homeWelcomeActive: 'શાળા ઓવરવ્યુ ડેશબોર્ડ',
-      homeWelcomeActiveSub: 'GR વિદ્યાર્થીઓ, પરીક્ષા આયોજન, ગુણ એન્ટ્રી અને તૈયારીની લાઇવ સ્થિતિ.',
+      // Home Hero & Status Pills (Shala Pravas Style)
+      heroSubtitle: 'શાળાની વિગત, સ્ટાફ, GR વિદ્યાર્થી યાદી, પરીક્ષા આયોજન અને પરિણામ સરળતાથી સંચાલિત કરો.',
+      heroCtaSetup: 'માસ્ટર સેટઅપ ખોલો',
+      chipOfflineReady: 'ઓફલાઈન કેશ તૈયાર',
+      chipPinOff: 'PIN લોક બંધ',
+      chipPinOn: 'PIN લોક ચાલુ',
+
+      // Home KPIs
+      kpiStudents: 'નોંધાયેલ વિદ્યાર્થીઓ',
+      kpiStudentsEmpty: 'હજુ કોઈ વિદ્યાર્થી ઉમેરાયો નથી',
+      kpiStudentsSub: 'ડ્રાફ્ટ: {draft} • LC: {lc}',
+      kpiClassesStaff: 'ધોરણ અને સ્ટાફ',
+      kpiClassesEmpty: 'હજુ ધોરણ કે શિક્ષક ઉમેરાયા નથી',
+      kpiClassesStaffSub: 'શિક્ષકો: {staff} • વિષયો: {subjects}',
+      kpiMarksProgress: 'ગુણ એન્ટ્રી પ્રગતિ',
+      kpiMarksProgressSub: '{entered} / {expected} એન્ટ્રી નોંધાયેલ',
+      kpiExamReadiness: 'પરીક્ષા તૈયારી',
+      kpiExamReadinessSub: '{plans} / 3 પરીક્ષા પ્લાન તૈયાર',
+
+      // Quick Actions (ઝડપી કાર્યો)
+      quickActionsTitle: 'ઝડપી કાર્યો',
+      qaAddStudent: 'વિદ્યાર્થી ઉમેરો (GR)',
+      qaEnterMarks: 'વિભાગવાર ગુણ એન્ટ્રી',
+      qaExamPlan: 'પરીક્ષા આયોજન',
+      qaStaffSubject: 'સ્ટાફ અને વિષય',
+      qaTimetable: 'ટાઇમટેબલ',
+      qaReports: 'રિપોર્ટ્સ અને PDF',
+      qaSettings: 'શાળા વિગત ભરો',
+
+      // Setup Checklist
       setupChecklistTitle: 'પ્રારંભિક સેટઅપ ચેકલિસ્ટ',
       setupProgressLabel: 'પૂર્ણ',
       step1Title: '1. શાળાની પ્રોફાઇલ અને લોગો સેટ કરો',
@@ -88,38 +114,27 @@
       stepDone: 'પૂર્ણ',
       stepStart: 'ખોલો',
 
-      // Home KPIs
-      kpiStudents: 'ચાલુ વિદ્યાર્થીઓ',
-      kpiStudentsSub: 'ડ્રાફ્ટ: {draft} | LC: {lc}',
-      kpiClassesStaff: 'ધોરણ અને સ્ટાફ',
-      kpiClassesStaffSub: '{staff} સ્ટાફ | {subjects} વિષયો',
-      kpiMarksProgress: 'ગુણ એન્ટ્રી પ્રગતિ',
-      kpiMarksProgressSub: '{entered} / {expected} એન્ટ્રી નોંધાયેલ',
-      kpiExamReadiness: 'પરીક્ષા તૈયારી',
-      kpiExamReadinessSub: '{plans} / 3 પરીક્ષા પ્લાન તૈયાર',
+      // Main Sections Grid (એપના મુખ્ય વિભાગો)
+      mainSectionsTitle: 'એપના મુખ્ય વિભાગો',
+      mainSectionsSub: 'શાળા સંચાલન અને પરિણામના તમામ 7 વિભાગો ઓફલાઈન અને ક્લાઉડ સિંક સાથે ઉપલબ્ધ છે.',
+      modStaffDesc: 'શિક્ષક યાદી, સહી, ધોરણ 9–12 પરીક્ષા ગુણ, વિભાગ A–E અને ટાઇમટેબલ.',
+      modGrDesc: 'માસ્ટર GR રજિસ્ટર, ફોટો, ID કાર્ડ, બોનાફાઈડ, LC અને તારીજ.',
+      modExamDesc: 'પરીક્ષા ટાઇમટેબલ, બેન્ચ બેઠક વ્યવસ્થા, સ્ટીકર, હોલ ટિકિટ અને નિરીક્ષણ.',
+      modResultDesc: 'વિભાગવાર ગુણ એન્ટ્રી, ગુણપત્રક, પરીક્ષા સરખામણી, ઉપચાર અને જાતિવાર પરિણામ.',
+      modReportsDesc: 'તમામ A4 PDF ગુણપત્રકો, માર્ક સ્લિપ, ID, LC અને Excel ડાઉનલોડ હબ.',
+      modSettingDesc: 'શાળા પ્રોફાઈલ, લોગો, સહી, ગ્રેડ કટ-ઓફ, PIN લોક અને JSON બેકઅપ.',
 
-      // Home Cards
+      // Category Card
       catCardTitle: 'જાતિ અને જાતિવાર સંખ્યા (GR)',
       catCardSub: 'ચાલુ વિદ્યાર્થીઓની કેટેગરી મુજબ વિગત (જાતિવાર પરિણામ માટે)',
       boysShort: 'કુમાર',
       girlsShort: 'કન્યા',
-      readinessCardTitle: 'મોડ્યુલ તૈયારી અને ઝડપી લિંક્સ',
-      readinessCardSub: 'સીધા તે વિભાગમાં જવા માટે કોઈપણ કાર્ડ પર ક્લિક કરો.',
-      readinessProfile: 'શાળાની પ્રોફાઇલ અને શૈક્ષણિક વર્ષ',
-      readinessSubjects: 'ધોરણ x વિષય x પરીક્ષા નિયમો',
-      readinessGr: 'ચાલુ વિદ્યાર્થી રજિસ્ટર (GR)',
-      readinessExam: 'પરીક્ષા ટાઇમટેબલ અને બેઠક વ્યવસ્થા',
-      readinessPin: '4-અંકનો આચાર્ય PIN લોક',
-      statusReady: 'તૈયાર',
-      statusPending: 'બાકી',
-      statusOff: 'બંધ',
-      statusOn: 'ચાલુ',
 
       // Common
       cancel: 'રદ કરો',
       confirm: 'હા, આગળ વધો',
       close: 'બંધ કરો',
-      backToHome: 'હોમ પર પાછા જાઓ',
+      backToHome: 'ડેશબોર્ડ પર પાછા જાઓ',
       phase2Label: 'ફેઝ 2 માં ઉમેરાશે',
       phase3Label: 'ફેઝ 3 માં ઉમેરાશે',
       phase4Label: 'ફેઝ 4 માં ઉમેરાશે',
@@ -136,14 +151,13 @@
     en: {
       appTitle: 'School Suite',
       appSubTitle: 'School Login & Cloud Account',
-      appTagline: 'Secondary School Management & Result Suite',
+      sidebarSub: 'Offline School & Result System',
       udiseLabel: 'UDISE',
       academicYear: 'Academic Year',
-      classesBadge: 'Classes 9–12',
       loadingWorkspace: 'Loading School Workspace...',
 
       // Navigation (7 Modules)
-      navHome: 'Home',
+      navHome: 'Dashboard',
       navStaff: 'Staff & Subject',
       navGr: 'GR Register',
       navExam: 'Exam',
@@ -157,11 +171,15 @@
       mobReports: 'Reports',
       moreMenuTitle: 'School Menu',
 
-      // Sync Status
-      syncSynced: 'Cloud Synced',
+      // Sidebar & Topbar Status
+      syncSynced: 'Online',
       syncSyncing: 'Syncing...',
-      syncOffline: 'Offline Local Mode',
-      syncLocalOnly: 'Offline Local Mode',
+      syncOffline: 'Offline',
+      syncLocalOnly: 'Local Mode',
+      btnSyncShort: 'Sync Now',
+      btnLogoutShort: 'Logout',
+      btnLogout: 'UDISE Logout',
+      btnSwitchToCloud: 'School Login',
 
       // Auth Screen
       authIntro: 'Log in with your school 11-digit UDISE code and password — every school database stays completely private and isolated.',
@@ -181,8 +199,6 @@
       offlineCaption: 'In local mode, data stays only on this phone/PC. Use School Login to access your data from anywhere.',
       authOrDivider: 'OR',
       authSecurityBanner: '🔒 Every school database is protected with Row-Level Security — no other school can view your data.',
-      btnLogout: 'UDISE Logout',
-      btnSwitchToCloud: 'Login with School UDISE',
       errUdiseInvalid: 'Please enter a valid 11-digit numeric UDISE code.',
       errPassShort: 'Password must be at least 6 characters long.',
       errPassMismatch: 'Passwords do not match.',
@@ -196,11 +212,36 @@
       logoutConfirmTitle: 'Logout School Account?',
       logoutConfirmMsg: 'Your data is safely stored. You can log back in anytime.',
 
-      // Home Dashboard & Empty State Setup Checklist
-      homeWelcomeEmpty: 'Welcome! Your School Workspace is Clean & Ready',
-      homeWelcomeEmptySub: 'Zero sample data is prefilled. Follow the 5 quick steps below to configure your school, classes, subjects, and students.',
-      homeWelcomeActive: 'School Overview Dashboard',
-      homeWelcomeActiveSub: 'Live status across GR students, exams, marks entry, and readiness checks.',
+      // Home Hero & Status Pills
+      heroSubtitle: 'Manage school profile, staff, GR student register, exam planning, and results effortlessly.',
+      heroCtaSetup: 'Open Master Setup',
+      chipOfflineReady: 'Offline Cache Ready',
+      chipPinOff: 'PIN Lock Off',
+      chipPinOn: 'PIN Lock Active',
+
+      // Home KPIs
+      kpiStudents: 'Registered Students',
+      kpiStudentsEmpty: 'No students added yet',
+      kpiStudentsSub: 'Drafts: {draft} • LC: {lc}',
+      kpiClassesStaff: 'Classes & Staff',
+      kpiClassesEmpty: 'No classes or teachers added yet',
+      kpiClassesStaffSub: 'Teachers: {staff} • Subjects: {subjects}',
+      kpiMarksProgress: 'Marks Progress',
+      kpiMarksProgressSub: '{entered} / {expected} entries recorded',
+      kpiExamReadiness: 'Exam Readiness',
+      kpiExamReadinessSub: '{plans} / 3 exam plans ready',
+
+      // Quick Actions
+      quickActionsTitle: 'Quick Actions',
+      qaAddStudent: 'Add Student (GR)',
+      qaEnterMarks: 'Section-First Marks',
+      qaExamPlan: 'Exam Planning',
+      qaStaffSubject: 'Staff & Subject',
+      qaTimetable: 'Time Table',
+      qaReports: 'Reports & PDF',
+      qaSettings: 'School Profile',
+
+      // Setup Checklist
       setupChecklistTitle: 'Initial Setup Checklist',
       setupProgressLabel: 'completed',
       step1Title: '1. Complete School Profile & Branding',
@@ -216,38 +257,27 @@
       stepDone: 'Done',
       stepStart: 'Open',
 
-      // Home KPIs
-      kpiStudents: 'Active Students',
-      kpiStudentsSub: 'Drafts: {draft} | LC: {lc}',
-      kpiClassesStaff: 'Classes & Staff',
-      kpiClassesStaffSub: '{staff} Staff | {subjects} Subjects',
-      kpiMarksProgress: 'Marks Completion',
-      kpiMarksProgressSub: '{entered} / {expected} entries recorded',
-      kpiExamReadiness: 'Exam Readiness',
-      kpiExamReadinessSub: '{plans} / 3 exam plans configured',
+      // Main Sections Grid
+      mainSectionsTitle: 'Main App Modules',
+      mainSectionsSub: 'All 7 school management & result modules work offline-first with automatic cloud sync.',
+      modStaffDesc: 'Staff directory, signatures, Classes 9–12 exam totals, inline Section A–E & Timetable.',
+      modGrDesc: 'Master GR Register, photos, horizontal ID cards, Bonafide, LC & Tarij.',
+      modExamDesc: 'Exam timetable, visual bench seating, desk stickers, hall tickets & invigilation.',
+      modResultDesc: 'Section-first marks, marksheets, cross-exam comparison, diagnostics & category result.',
+      modReportsDesc: 'Central A4 PDF & Excel download hub for marksheets, slips, IDs, LC & analytics.',
+      modSettingDesc: 'School profile, logo, signatures, grade cut-offs, PIN lock & JSON backup.',
 
-      // Home Cards
+      // Category Card
       catCardTitle: 'Category & Gender Snapshot (GR)',
       catCardSub: 'Active students grouped by category (powers જાતિવાર પરિણામ)',
       boysShort: 'Boys',
       girlsShort: 'Girls',
-      readinessCardTitle: 'Module Readiness & Quick Links',
-      readinessCardSub: 'Click any item to jump straight to that workspace.',
-      readinessProfile: 'School Profile & Academic Year',
-      readinessSubjects: 'Class x Subject x Exam Rules',
-      readinessGr: 'Active Student Register (GR)',
-      readinessExam: 'Exam Timetable & Seating Plans',
-      readinessPin: '4-Digit Principal PIN Lock',
-      statusReady: 'Ready',
-      statusPending: 'Pending',
-      statusOff: 'Off',
-      statusOn: 'Active',
 
       // Common
       cancel: 'Cancel',
       confirm: 'Confirm',
       close: 'Close',
-      backToHome: 'Back to Home',
+      backToHome: 'Back to Dashboard',
       phase2Label: 'Scheduled for Phase 2',
       phase3Label: 'Scheduled for Phase 3',
       phase4Label: 'Scheduled for Phase 4',
@@ -262,23 +292,18 @@
     }
   };
 
-  // Default to Gujarati ('gu')
   let currentLang = 'gu';
   try {
     const saved = localStorage.getItem(global.SS_CONFIG.LANG_STORAGE_KEY);
     if (saved === 'en' || saved === 'gu') currentLang = saved;
   } catch (e) { /* ignore */ }
 
-  function getLang() {
-    return currentLang;
-  }
+  function getLang() { return currentLang; }
 
   function setLang(lang) {
     currentLang = lang === 'en' ? 'en' : 'gu';
     document.documentElement.lang = currentLang;
-    try {
-      localStorage.setItem(global.SS_CONFIG.LANG_STORAGE_KEY, currentLang);
-    } catch (e) { /* ignore */ }
+    try { localStorage.setItem(global.SS_CONFIG.LANG_STORAGE_KEY, currentLang); } catch (e) { /* ignore */ }
   }
 
   function t(key, vars) {
@@ -306,6 +331,5 @@
   }
 
   document.documentElement.lang = currentLang;
-
   global.SS_I18N = { getLang, setLang, t, esc, pickBi };
 })(window);
