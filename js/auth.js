@@ -1,5 +1,5 @@
 /* ==========================================================================
-   INDEPENDENT 11-DIGIT SCHOOL UDISE AUTH + OFFLINE LOCAL MODE + PIN GUARD
+   INDEPENDENT 11-DIGIT SCHOOL UDISE AUTH + OFFLINE LOCAL MODE + 4-DIGIT PIN
    ========================================================================== */
 (function (global) {
   'use strict';
@@ -45,6 +45,36 @@
     return m ? m[1] : '';
   }
 
+  async function hashPin(pin4) {
+    const clean = String(pin4 || '').trim();
+    const salted = 'SS_SUITE_PIN_SALT_V1::' + clean;
+    if (global.crypto && global.crypto.subtle) {
+      const buf = new TextEncoder().encode(salted);
+      const digest = await global.crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(digest)).map(function (b) {
+        return b.toString(16).padStart(2, '0');
+      }).join('');
+    }
+    // Fallback deterministic hash for non-HTTPS file preview
+    let h = 2166136261;
+    for (let i = 0; i < salted.length; i++) {
+      h ^= salted.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return 'fnv_' + (h >>> 0).toString(16);
+  }
+
+  async function verifyPin(pin4) {
+    const st = global.SS_STORE.getState();
+    if (!st || !st.school || !st.school.pin_hash) return true;
+    const h = await hashPin(pin4);
+    if (h === st.school.pin_hash || String(pin4).trim() === st.school.pin_hash) {
+      pinUnlocked = true;
+      return true;
+    }
+    return false;
+  }
+
   async function initSession() {
     const client = getClient();
     if (client) {
@@ -66,7 +96,6 @@
       }
     }
 
-    // Resume Offline Local Mode if user explicitly chose it
     try {
       if (localStorage.getItem(OFFLINE_FLAG_KEY) === '1') {
         enterOfflineLocalMode();
@@ -100,9 +129,7 @@
 
     if (res.error) {
       const msg = String(res.error.message || '').toLowerCase();
-      if (msg.includes('email not confirmed')) {
-        throw new Error(global.SS_I18N.t('errEmailConfirmOn'));
-      }
+      if (msg.includes('email not confirmed')) throw new Error(global.SS_I18N.t('errEmailConfirmOn'));
       throw new Error(global.SS_I18N.t('errLoginFailed'));
     }
 
@@ -129,9 +156,7 @@
     const res = await client.auth.signUp({
       email: udiseToEmail(cleanUdise),
       password: password,
-      options: {
-        data: { udise_code: cleanUdise }
-      }
+      options: { data: { udise_code: cleanUdise } }
     });
 
     if (res.error) {
@@ -165,11 +190,7 @@
       academic_year: '2026-27'
     };
 
-    const upsertRes = await client.from('schools').upsert(schoolPayload, { onConflict: 'school_id' });
-    if (upsertRes.error) {
-      console.warn('Initial schools row insert warning:', upsertRes.error);
-    }
-
+    await client.from('schools').upsert(schoolPayload, { onConflict: 'school_id' });
     global.SS_STORE.loadLocalCache(cleanUdise, currentSession.user.id);
     await global.SS_STORE.hydrateFromCloud(client, currentSession.user.id, cleanUdise);
     return currentSession;
@@ -189,14 +210,9 @@
     global.SS_STORE.clearMemoryOnLogout();
   }
 
-  function getSession() {
-    return currentSession;
-  }
-
-  function isOfflineLocal() {
-    return isOfflineMode;
-  }
-
+  function getSession()      { return currentSession; }
+  function isOfflineLocal()  { return isOfflineMode; }
+  function isPinUnlocked()   { return pinUnlocked; }
   function getCurrentUdise() {
     if (isOfflineMode) return 'LOCAL';
     return currentSession ? extractUdiseFromUser(currentSession.user) : '';
@@ -211,11 +227,13 @@
   }
 
   function unlockPin() { pinUnlocked = true; }
-  function lockPin() { pinUnlocked = false; }
+  function lockPin()   { pinUnlocked = false; }
 
   global.SS_AUTH = {
     getClient,
     isValidUdise,
+    hashPin,
+    verifyPin,
     initSession,
     enterOfflineLocalMode,
     loginWithUdise,
@@ -223,6 +241,7 @@
     logout,
     getSession,
     isOfflineLocal,
+    isPinUnlocked,
     getCurrentUdise,
     isPinLockedFor,
     unlockPin,

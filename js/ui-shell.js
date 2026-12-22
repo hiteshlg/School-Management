@@ -69,6 +69,39 @@
     confirmCallback = null;
   }
 
+  function openModal(title, bodyHtml, footerHtml) {
+    const m = document.getElementById('app-modal');
+    if (!m) return;
+    document.getElementById('app-modal-title').textContent = title || '';
+    document.getElementById('app-modal-body').innerHTML = bodyHtml || '';
+    document.getElementById('app-modal-footer').innerHTML = footerHtml || '';
+    m.classList.remove('hidden');
+  }
+
+  function closeModal() {
+    const m = document.getElementById('app-modal');
+    if (m) m.classList.add('hidden');
+  }
+
+  let pendingPinCallback = null;
+  function requestPinUnlock(onUnlocked) {
+    const isGu = global.SS_I18N.getLang() === 'gu';
+    pendingPinCallback = onUnlocked;
+    const m = document.getElementById('pin-modal');
+    const inp = document.getElementById('pin-unlock-input');
+    const err = document.getElementById('pin-unlock-error');
+    document.getElementById('pin-modal-title').textContent = isGu ? '🔒 4-અંકનો આચાર્ય PIN દાખલ કરો' : '🔒 Enter 4-Digit Principal PIN';
+    if (inp) { inp.value = ''; setTimeout(function () { inp.focus(); }, 50); }
+    if (err) err.classList.add('hidden');
+    if (m) m.classList.remove('hidden');
+  }
+
+  function closePinModal() {
+    const m = document.getElementById('pin-modal');
+    if (m) m.classList.add('hidden');
+    pendingPinCallback = null;
+  }
+
   /* ---------- LANGUAGE & HEADER / DRAWER META SYNC ---------- */
   function syncLanguageUI() {
     const { getLang, t } = global.SS_I18N;
@@ -191,6 +224,10 @@
 
   function navigateTo(route, updateHash) {
     const safeRoute = CFG.ROUTES.includes(route) ? route : 'home';
+    if (global.SS_AUTH.isPinLockedFor(safeRoute)) {
+      requestPinUnlock(function () { navigateTo(safeRoute, updateHash); });
+      return;
+    }
     currentRoute = safeRoute;
 
     if (updateHash !== false) {
@@ -369,6 +406,11 @@
         return;
       }
 
+      if (e.target.closest('[data-close-modal]')) {
+        closeModal();
+        return;
+      }
+
       const actBtn = e.target.closest('[data-action]');
       if (actBtn) {
         const action = actBtn.getAttribute('data-action');
@@ -402,6 +444,40 @@
     }
 
     document.getElementById('confirm-cancel-btn').addEventListener('click', closeConfirm);
+
+    // Generic App Modal backdrop & close
+    const appModal = document.getElementById('app-modal');
+    if (appModal) {
+      appModal.addEventListener('click', function (e) { if (e.target === appModal) closeModal(); });
+    }
+
+    // 4-Digit PIN Modal form
+    const pinForm = document.getElementById('pin-unlock-form');
+    const pinInp = document.getElementById('pin-unlock-input');
+    const pinCancel = document.getElementById('pin-cancel-btn');
+    if (pinCancel) pinCancel.addEventListener('click', closePinModal);
+    if (pinInp) {
+      pinInp.addEventListener('input', function () { this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4); });
+    }
+    if (pinForm) {
+      pinForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const code = (pinInp && pinInp.value.trim()) || '';
+        const ok = await global.SS_AUTH.verifyPin(code);
+        if (ok) {
+          const cb = pendingPinCallback;
+          closePinModal();
+          showToast(global.SS_I18N.getLang() === 'gu' ? '🔓 PIN અનલોક થયો!' : '🔓 PIN unlocked!', 'success');
+          if (typeof cb === 'function') cb();
+        } else {
+          const err = document.getElementById('pin-unlock-error');
+          if (err) {
+            err.textContent = global.SS_I18N.getLang() === 'gu' ? 'ખોટો PIN. ફરી પ્રયાસ કરો.' : 'Incorrect PIN. Please try again.';
+            err.classList.remove('hidden');
+          }
+        }
+      });
+    }
     document.getElementById('confirm-ok-btn').addEventListener('click', function () {
       const fn = confirmCallback;
       closeConfirm();
@@ -476,6 +552,9 @@
     renderCurrentModule,
     showToast,
     openConfirm,
+    openModal,
+    closeModal,
+    requestPinUnlock,
     getEmblemSVG
   };
 })(window);
