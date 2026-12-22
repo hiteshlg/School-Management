@@ -1335,3 +1335,41 @@ tr.res-row-ab {
   font-weight: 700;
   white-space: nowrap;
 }
+
+
+/* ==========================================================================
+   PHASE 6 UI COMPONENTS — CENTRAL REPORTS & EXPORT HUB TILES
+   ========================================================================== */
+.rep-tile-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-main);
+  border-radius: 15px;
+  padding: 15px 16px;
+  box-shadow: var(--shadow-xs);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 13px;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
+}
+
+.rep-tile-card:hover {
+  border-color: var(--teal-700);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+
+.rep-tile-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.rep-tile-foot {
+  padding-top: 10px;
+  border-top: 1px solid var(--border-soft);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
