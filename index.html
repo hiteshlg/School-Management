@@ -5,12 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>શાળા સંચાલન — Secondary School Management &amp; Result Suite</title>
 
+  <!-- Crisp Inline SVG Favicon (matches Shala Pravas navy icon style) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231E3A5F'/%3E%3Cpath d='M32 16L50 25L32 34L14 25L32 16Z' fill='%230F766E' stroke='%23CCFBF1' stroke-width='2'/%3E%3Cpath d='M20 29V41C20 45 25.5 48 32 48C38.5 48 44 45 44 41V29' fill='none' stroke='%23FFFFFF' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
+
   <!-- Google Fonts: Anek Gujarati (Primary) + Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Anek+Gujarati:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
 
-  <!-- Pure Vanilla CSS (Zero Tailwind CDN, strictly relative paths for GitHub Pages) -->
+  <!-- Pure Vanilla CSS -->
   <link rel="stylesheet" href="./css/tokens.css" />
   <link rel="stylesheet" href="./css/layout.css" />
   <link rel="stylesheet" href="./css/components.css" />
@@ -30,10 +33,9 @@
     <div style="font-size:14.5px;font-weight:600;color:#1E3A5F;" data-i18n="loadingWorkspace">શાળા વર્કસ્પેસ લોડ થઈ રહ્યું છે...</div>
   </div>
 
-  <!-- ==================== 11-DIGIT UDISE AUTH SCREEN (SHALA PRAVAS STYLE) ==================== -->
+  <!-- ==================== 11-DIGIT UDISE AUTH SCREEN ==================== -->
   <section id="auth-screen" class="auth-screen hidden">
     <div class="auth-card">
-      <!-- Card Header: Emblem + Title on left, ગુજરાતી | EN Toggle neatly on right -->
       <div class="auth-card-head">
         <div class="auth-brand-row">
           <div data-emblem-slot="46"></div>
@@ -53,13 +55,11 @@
         તમારી શાળાનો 11-અંકનો UDISE કોડ અને પાસવર્ડથી લોગિન કરો — દરેક શાળાનો ડેટા સંપૂર્ણ અલગ અને સુરક્ષિત રહેશે.
       </p>
 
-      <!-- Mode Switcher Tabs -->
       <div class="auth-mode-tabs" role="tablist">
         <button type="button" class="auth-mode-btn active" data-auth-mode="login" data-i18n="authLoginTab">શાળા લોગિન</button>
         <button type="button" class="auth-mode-btn" data-auth-mode="register" data-i18n="authRegisterTab">નવું એકાઉન્ટ (Sign Up)</button>
       </div>
 
-      <!-- UDISE Login / Registration Form -->
       <form id="auth-form" class="stack-md" novalidate>
         <div class="field-group">
           <label for="auth-udise" class="field-label" data-i18n="udiseInputLabel">શાળાનો UDISE કોડ (11 અંક)</label>
@@ -98,7 +98,6 @@
         </button>
       </form>
 
-      <!-- OR Divider + Offline Local Mode -->
       <div class="auth-divider" data-i18n="authOrDivider">OR</div>
 
       <button type="button" class="btn btn-outline btn-block" data-action="enter-offline" data-i18n="btnOfflineMode">
@@ -109,7 +108,6 @@
         લોકલ મોડમાં ડેટા માત્ર આ જ ફોન/કોમ્પ્યુટરમાં રહેશે. ગમે ત્યાંથી ડેટા મેળવવા શાળા લોગિન વાપરો.
       </p>
 
-      <!-- Compact Centered RLS Security Pill -->
       <div class="auth-security-banner" data-i18n="authSecurityBanner">
         🔒 દરેક શાળાનો ડેટા Row-Level Security થી સુરક્ષિત છે — અન્ય કોઈ શાળા તમારો ડેટા જોઈ શકતી નથી.
       </div>
@@ -126,90 +124,125 @@
   <!-- ==================== AUTHENTICATED 7-MODULE APP SHELL ==================== -->
   <div id="app-shell" class="app-shell hidden">
 
-    <!-- Desktop Slim Left Sidebar (All 7 Menus) -->
+    <!-- Desktop Slim Left Sidebar (Shala Pravas Style: White Active Pill + Colourful Icons) -->
     <aside class="desktop-sidebar" aria-label="Main Navigation">
       <div class="sidebar-brand">
         <div data-emblem-slot="38"></div>
         <div style="min-width:0;">
           <div class="sidebar-brand-title title-shimmer" data-i18n="appTitle">શાળા સંચાલન</div>
-          <div class="sidebar-brand-sub" data-i18n="classesBadge">ધોરણ 9–12</div>
+          <div class="sidebar-brand-sub" data-i18n="sidebarSub">ઓફલાઇન શાળા અને પરિણામ પ્રણાલી</div>
         </div>
+      </div>
+
+      <div class="sidebar-track" aria-hidden="true">
+        <span class="sidebar-track-runner">🎓</span>
       </div>
 
       <nav class="sidebar-nav">
         <button type="button" class="nav-item active" data-nav="home">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
-          <span class="nav-item-label" data-i18n="navHome">હોમ</span>
+          <span class="nav-emoji">📊</span>
+          <span class="nav-item-label" data-i18n="navHome">ડેશબોર્ડ</span>
         </button>
 
         <button type="button" class="nav-item" data-nav="staff">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+          <span class="nav-emoji">👨‍🏫</span>
           <span class="nav-item-label" data-i18n="navStaff">સ્ટાફ અને વિષય</span>
         </button>
 
         <button type="button" class="nav-item" data-nav="gr">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span class="nav-emoji">🎒</span>
           <span class="nav-item-label" data-i18n="navGr">GR રજિસ્ટર</span>
         </button>
 
         <button type="button" class="nav-item" data-nav="exam">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          <span class="nav-emoji">📝</span>
           <span class="nav-item-label" data-i18n="navExam">પરીક્ષા</span>
         </button>
 
         <button type="button" class="nav-item" data-nav="result">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          <span class="nav-emoji">🏆</span>
           <span class="nav-item-label" data-i18n="navResult">પરિણામ</span>
         </button>
 
         <button type="button" class="nav-item" data-nav="reports">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          <span class="nav-emoji">📄</span>
           <span class="nav-item-label" data-i18n="navReports">રિપોર્ટ્સ</span>
         </button>
 
         <button type="button" class="nav-item" data-nav="setting">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span class="nav-emoji">⚙️</span>
           <span class="nav-item-label" data-i18n="navSetting">સેટિંગ</span>
         </button>
       </nav>
 
+      <!-- Sidebar Account & Quick Sync Card -->
       <div class="sidebar-footer-card">
         <div class="sidebar-udise-row">
-          <span data-i18n="udiseLabel">UDISE</span>
-          <span id="sidebar-udise-value" class="sidebar-udise-code">—</span>
+          <span class="sidebar-udise-left">
+            <span>🏫</span>
+            <span id="sidebar-udise-value">—</span>
+          </span>
+          <span class="sidebar-online-dot" aria-hidden="true"></span>
         </div>
-        <button type="button" class="sidebar-logout-btn" data-action="logout">
-          <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
-          <span data-i18n="btnLogout">UDISE લોગઆઉટ</span>
-        </button>
+        <div class="sidebar-action-grid">
+          <button type="button" class="sidebar-mini-btn sidebar-mini-sync" data-action="sync-now">
+            <span>🔄</span>
+            <span data-i18n="btnSyncShort">હમણાં સિંક કરો</span>
+          </button>
+          <button type="button" class="sidebar-mini-btn sidebar-mini-logout" data-action="logout">
+            <span>🚪</span>
+            <span data-i18n="btnLogoutShort">લોગઆઉટ કરો</span>
+          </button>
+        </div>
       </div>
+
+      <div id="sidebar-credit-line" class="sidebar-credit-line">Created by Hitesh L. Goswami</div>
     </aside>
 
     <!-- Main Right Workspace -->
     <div class="shell-main">
-      <header class="shell-topbar">
-        <div class="topbar-left">
-          <button type="button" class="mobile-menu-trigger" data-action="open-drawer" aria-label="Open School Menu">
-            <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
-          </button>
-          <div class="topbar-school-wrap">
-            <h1 id="topbar-school-name" class="topbar-school-name title-shimmer-dark">શાળા સંચાલન</h1>
-            <div id="topbar-meta-line" class="topbar-meta">UDISE: —</div>
-          </div>
-        </div>
-
-        <div class="topbar-right">
-          <div id="sync-status-pill" class="sync-pill" title="Cloud Sync Status">
-            <span class="sync-dot" aria-hidden="true"></span>
-            <span id="sync-status-text" class="sync-pill-text">ક્લાઉડ સિંક</span>
+      <div class="shell-header-wrap">
+        <header class="shell-topbar">
+          <div class="topbar-left">
+            <button type="button" class="mobile-menu-trigger" data-action="open-drawer" aria-label="Open School Menu">
+              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+            </button>
+            <h1 class="topbar-page-title">
+              <span id="topbar-page-icon">📊</span>
+              <span id="topbar-page-title-text" data-i18n="navHome">ડેશબોર્ડ</span>
+            </h1>
           </div>
 
-          <div class="lang-toggle" role="group" aria-label="Language">
-            <button type="button" class="lang-toggle-btn active" data-lang-btn="gu">ગુજરાતી</button>
-            <button type="button" class="lang-toggle-btn" data-lang-btn="en">EN</button>
+          <div class="topbar-right">
+            <button type="button" id="sync-status-pill" class="status-pill-online" data-action="sync-now" title="Click to Sync">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="sync-status-text" class="status-pill-text">ઓનલાઈન</span>
+            </button>
+
+            <span class="udise-pill-chip" title="School UDISE">
+              <span>🏫</span>
+              <span id="topbar-udise-value">—</span>
+            </span>
+
+            <div class="lang-toggle" role="group" aria-label="Language">
+              <button type="button" class="lang-toggle-btn active" data-lang-btn="gu">ગુજરાતી</button>
+              <button type="button" class="lang-toggle-btn" data-lang-btn="en">EN</button>
+            </div>
+          </div>
+        </header>
+
+        <!-- Smooth Uncropped Academic Runner Strip (Shala Pravas Signature Accent) -->
+        <div class="header-runner-track" aria-hidden="true">
+          <div class="runner-mover">
+            <svg width="28" height="16" viewBox="0 0 36 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M18 2L32 8L18 14L4 8L18 2Z" fill="#1E3A5F" stroke="#0F766E" stroke-width="1.4" stroke-linejoin="round"/>
+              <path d="M10 10.8V15.5C10 17.2 13.6 18.5 18 18.5C22.4 18.5 26 17.2 26 15.5V10.8" stroke="#0F766E" stroke-width="1.6" stroke-linecap="round"/>
+              <circle cx="31" cy="12" r="1.6" fill="#D97706"/>
+              <line x1="31" y1="8" x2="31" y2="12" stroke="#D97706" stroke-width="1.3"/>
+            </svg>
           </div>
         </div>
-      </header>
+      </div>
 
       <main id="module-viewport" class="shell-content"></main>
 
@@ -225,28 +258,28 @@
     <!-- Mobile Fixed 5-Tab Bottom Bar (< 768px: Home, GR, Exam, Result, Reports) -->
     <nav class="mobile-bottom-bar" aria-label="Mobile Navigation">
       <button type="button" class="bottom-tab-btn active" data-nav="home">
-        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+        <span class="bottom-tab-icon">📊</span>
         <span data-i18n="mobHome">હોમ</span>
       </button>
       <button type="button" class="bottom-tab-btn" data-nav="gr">
-        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        <span class="bottom-tab-icon">🎒</span>
         <span data-i18n="mobGr">GR</span>
       </button>
       <button type="button" class="bottom-tab-btn" data-nav="exam">
-        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+        <span class="bottom-tab-icon">📝</span>
         <span data-i18n="mobExam">પરીક્ષા</span>
       </button>
       <button type="button" class="bottom-tab-btn" data-nav="result">
-        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        <span class="bottom-tab-icon">🏆</span>
         <span data-i18n="mobResult">પરિણામ</span>
       </button>
       <button type="button" class="bottom-tab-btn" data-nav="reports">
-        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        <span class="bottom-tab-icon">📄</span>
         <span data-i18n="mobReports">રિપોર્ટ્સ</span>
       </button>
     </nav>
 
-    <!-- Mobile Drawer (Staff & Subject, Setting, Full Menu + Logout) -->
+    <!-- Mobile Drawer (Staff & Subject, Setting, Full Menu + Sync & Logout) -->
     <div id="mobile-drawer" class="mobile-drawer-backdrop hidden">
       <div class="mobile-drawer-panel">
         <div class="mobile-drawer-head">
@@ -259,29 +292,39 @@
 
         <nav class="sidebar-nav">
           <button type="button" class="nav-item" data-nav="staff">
-            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+            <span class="nav-emoji">👨‍🏫</span>
             <span class="nav-item-label" data-i18n="navStaff">સ્ટાફ અને વિષય</span>
           </button>
           <button type="button" class="nav-item" data-nav="setting">
-            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            <span class="nav-emoji">⚙️</span>
             <span class="nav-item-label" data-i18n="navSetting">સેટિંગ</span>
           </button>
-          <div style="height:1px;background:rgba(255,255,255,0.1);margin:6px 4px;"></div>
-          <button type="button" class="nav-item" data-nav="home"><span class="nav-item-label" data-i18n="navHome">હોમ</span></button>
-          <button type="button" class="nav-item" data-nav="gr"><span class="nav-item-label" data-i18n="navGr">GR રજિસ્ટર</span></button>
-          <button type="button" class="nav-item" data-nav="exam"><span class="nav-item-label" data-i18n="navExam">પરીક્ષા</span></button>
-          <button type="button" class="nav-item" data-nav="result"><span class="nav-item-label" data-i18n="navResult">પરિણામ</span></button>
-          <button type="button" class="nav-item" data-nav="reports"><span class="nav-item-label" data-i18n="navReports">રિપોર્ટ્સ</span></button>
+          <div style="height:1px;background:rgba(255,255,255,0.12);margin:6px 4px;"></div>
+          <button type="button" class="nav-item" data-nav="home"><span class="nav-emoji">📊</span><span class="nav-item-label" data-i18n="navHome">ડેશબોર્ડ</span></button>
+          <button type="button" class="nav-item" data-nav="gr"><span class="nav-emoji">🎒</span><span class="nav-item-label" data-i18n="navGr">GR રજિસ્ટર</span></button>
+          <button type="button" class="nav-item" data-nav="exam"><span class="nav-emoji">📝</span><span class="nav-item-label" data-i18n="navExam">પરીક્ષા</span></button>
+          <button type="button" class="nav-item" data-nav="result"><span class="nav-emoji">🏆</span><span class="nav-item-label" data-i18n="navResult">પરિણામ</span></button>
+          <button type="button" class="nav-item" data-nav="reports"><span class="nav-emoji">📄</span><span class="nav-item-label" data-i18n="navReports">રિપોર્ટ્સ</span></button>
         </nav>
 
         <div class="sidebar-footer-card">
           <div class="sidebar-udise-row">
-            <span data-i18n="udiseLabel">UDISE</span>
-            <span id="drawer-udise-value" class="sidebar-udise-code">—</span>
+            <span class="sidebar-udise-left">
+              <span>🏫</span>
+              <span id="drawer-udise-value">—</span>
+            </span>
+            <span class="sidebar-online-dot" aria-hidden="true"></span>
           </div>
-          <button type="button" class="sidebar-logout-btn" data-action="logout">
-            <span data-i18n="btnLogout">UDISE લોગઆઉટ</span>
-          </button>
+          <div class="sidebar-action-grid">
+            <button type="button" class="sidebar-mini-btn sidebar-mini-sync" data-action="sync-now">
+              <span>🔄</span>
+              <span data-i18n="btnSyncShort">હમણાં સિંક કરો</span>
+            </button>
+            <button type="button" class="sidebar-mini-btn sidebar-mini-logout" data-action="logout">
+              <span>🚪</span>
+              <span data-i18n="btnLogoutShort">લોગઆઉટ કરો</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
