@@ -1,5 +1,5 @@
 /* ==========================================================================
-   REUSABLE UI COMPONENTS — SHALA PRAVAS COLOURFUL DASHBOARD & CARDS
+   REUSABLE UI COMPONENTS — SHALA PRAVAS COLOURFUL DASHBOARD & BALANCED CARDS
    ========================================================================== */
 
 .card {
@@ -10,21 +10,21 @@
   overflow: hidden;
 }
 
-.card-pad { padding: 18px 20px; }
+.card-pad { padding: 16px 18px; }
 
 .card-head {
-  padding: 14px 18px;
+  padding: 13px 18px;
   border-bottom: 1px solid var(--border-soft);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .card-title {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--navy-800);
   display: flex;
@@ -34,7 +34,7 @@
 
 .card-subtitle {
   margin: 2px 0 0;
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -43,8 +43,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  padding: 10px 16px;
+  gap: 6px;
+  padding: 9px 15px;
   border-radius: 11px;
   font-size: 13.5px;
   font-weight: 600;
@@ -74,9 +74,11 @@
   background: #FFFFFF;
   color: var(--navy-800);
   font-weight: 700;
-  padding: 10px 18px;
-  border-radius: 12px;
+  padding: 9px 16px;
+  border-radius: 11px;
+  font-size: 13px;
   box-shadow: 0 4px 14px rgba(10, 25, 47, 0.18);
+  flex-shrink: 0;
 }
 .btn-white-hero:hover { background: #F0F5FB; transform: translateY(-1px); }
 
@@ -97,7 +99,7 @@
 }
 .btn-danger-soft:hover:not(:disabled) { background: var(--danger-100); }
 
-.btn-sm { padding: 7px 12px; font-size: 12.5px; border-radius: 9px; }
+.btn-sm { padding: 6px 11px; font-size: 12px; border-radius: 9px; }
 
 .btn-block {
   width: 100%;
@@ -153,7 +155,7 @@
   gap: 5px;
   padding: 3px 10px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -166,81 +168,138 @@
 .badge-muted   { background: #EDF2F7; color: var(--text-muted); }
 
 /* Dashboard Grids */
-.stack-lg { display: flex; flex-direction: column; gap: 18px; }
+.stack-lg { display: flex; flex-direction: column; gap: 16px; }
 .stack-md { display: flex; flex-direction: column; gap: 12px; }
 
 .grid-kpi {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 14px;
+  gap: 13px;
 }
 
 @media (min-width: 960px) {
   .grid-kpi { grid-template-columns: repeat(4, 1fr); }
 }
 
+/* align-items: start ensures NO card ever develops artificial blank space */
 .grid-2 {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 16px;
+  gap: 15px;
+  align-items: start;
 }
 
-@media (min-width: 820px) {
+@media (min-width: 860px) {
   .grid-2 { grid-template-columns: repeat(2, 1fr); }
 }
 
-/* Shala Pravas Style Hero Banner */
+/* Compact Shala Pravas Style Hero Banner with Subtle Animated Chart Watermark */
 .hero-banner {
-  background: linear-gradient(135deg, #1E3A5F 0%, #244775 62%, #155E63 100%);
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #1E3A5F 0%, #244775 62%, #136163 100%);
   color: #FFFFFF;
-  border-radius: 18px;
-  padding: 22px 24px;
+  border-radius: 17px;
+  padding: 18px 22px;
+  box-shadow: 0 8px 24px rgba(30, 58, 95, 0.16);
+}
+
+.hero-bg-art {
+  position: absolute;
+  right: 12px;
+  bottom: -6px;
+  opacity: 0.12;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hero-inner {
+  position: relative;
+  z-index: 1;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hero-top-row {
+  display: flex;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
-  box-shadow: 0 8px 24px rgba(30, 58, 95, 0.18);
+  gap: 12px;
 }
 
 .hero-banner-title {
   margin: 0;
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 700;
   line-height: 1.28;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
 }
 
 .hero-banner-sub {
-  margin: 5px 0 0;
-  font-size: 13.5px;
+  margin: 4px 0 0;
+  font-size: 13px;
   color: #D5E3F2;
   max-width: 640px;
+  line-height: 1.42;
 }
 
 .hero-pills-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 7px;
 }
 
 .hero-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 12px;
+  padding: 3.5px 11px;
   border-radius: 999px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   background: rgba(255, 255, 255, 0.15);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: #FFFFFF;
 }
 
-/* Colourful KPI Cards (Shala Pravas Style) */
+.hero-cta-desktop { display: inline-flex; }
+.hero-cta-mobile  { display: none; }
+
+@media (max-width: 767px) {
+  .hero-banner {
+    padding: 14px 15px;
+    border-radius: 15px;
+  }
+  .hero-banner-title {
+    font-size: 16px;
+    gap: 6px;
+  }
+  .hero-banner-sub {
+    font-size: 12px;
+    margin-top: 3px;
+  }
+  .hero-chip {
+    padding: 3px 9px;
+    font-size: 11px;
+  }
+  .hero-cta-desktop { display: none; }
+  .hero-cta-mobile {
+    display: inline-flex;
+    padding: 6px 10px;
+    border-radius: 9px;
+    font-size: 11.5px;
+    font-weight: 700;
+    background: #FFFFFF;
+    color: var(--navy-800);
+    box-shadow: 0 2px 8px rgba(10, 25, 47, 0.16);
+    flex-shrink: 0;
+  }
+}
+
+/* Colourful KPI Cards */
 .kpi-card {
   position: relative;
   width: 100%;
@@ -248,8 +307,8 @@
   background: var(--bg-surface);
   border: 1px solid var(--border-main);
   border-top: 3px solid var(--navy-800);
-  border-radius: 16px;
-  padding: 15px 17px;
+  border-radius: 15px;
+  padding: 14px 16px;
   box-shadow: var(--shadow-xs);
   display: flex;
   flex-direction: column;
@@ -274,20 +333,16 @@
   gap: 8px;
 }
 
-.kpi-label {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-muted);
-}
+.kpi-label { font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
 
 .kpi-emoji-badge {
-  width: 34px;
-  height: 34px;
+  width: 33px;
+  height: 33px;
   border-radius: 10px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 17px;
+  font-size: 16.5px;
   flex-shrink: 0;
 }
 
@@ -296,144 +351,135 @@
 .kpi-bg-blue   { background: #EFF6FF; }
 .kpi-bg-amber  { background: #FEF3C7; }
 
-.kpi-value {
-  font-size: 26px;
-  font-weight: 700;
-  color: var(--navy-800);
-  line-height: 1.15;
-}
+.kpi-value { font-size: 25px; font-weight: 700; color: var(--navy-800); line-height: 1.15; }
+.kpi-sub   { font-size: 11.5px; color: var(--text-muted); }
 
-.kpi-sub {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-/* Quick Actions Bar (ઝડપી કાર્યો — Shala Pravas Signature) */
+/* Quick Actions Bar (ઝડપી કાર્યો) */
 .quick-actions-wrap {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 9px;
 }
 
 .qa-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 16px;
+  gap: 7px;
+  padding: 9px 14px;
   border-radius: 11px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
   transition: transform 0.12s, box-shadow 0.15s, background 0.15s, border-color 0.15s;
 }
 
-.qa-btn:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-sm);
-}
-
-.qa-btn-navy {
-  background: var(--navy-800);
-  color: #FFFFFF;
-}
+.qa-btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+.qa-btn-navy { background: var(--navy-800); color: #FFFFFF; }
 .qa-btn-navy:hover { background: var(--navy-700); }
-
-.qa-btn-teal {
-  background: var(--teal-700);
-  color: #FFFFFF;
-}
+.qa-btn-teal { background: var(--teal-700); color: #FFFFFF; }
 .qa-btn-teal:hover { background: var(--teal-800); }
+.qa-btn-soft { background: #FFFFFF; color: var(--navy-800); border: 1px solid #CBD5E1; }
+.qa-btn-soft:hover { background: var(--navy-50); border-color: var(--navy-800); }
 
-.qa-btn-soft {
-  background: #FFFFFF;
+/* Category & Class Mini Grids */
+.cat-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+@media (min-width: 520px) {
+  .cat-mini-grid { grid-template-columns: repeat(4, 1fr); }
+}
+
+.cat-mini-box {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cat-mini-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
   color: var(--navy-800);
-  border: 1px solid #CBD5E1;
-}
-.qa-btn-soft:hover {
-  background: var(--navy-50);
-  border-color: var(--navy-800);
 }
 
-/* Setup Checklist */
-.progress-track {
-  width: 100%;
-  height: 9px;
-  border-radius: 999px;
-  background: var(--navy-100);
-  overflow: hidden;
-}
+.cat-mini-val { font-size: 21px; font-weight: 700; color: var(--text-main); line-height: 1.15; }
+.cat-mini-split { font-size: 11px; color: var(--text-muted); }
 
-.progress-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--navy-800), var(--teal-700));
-  transition: width 0.3s var(--ease);
-}
-
-.checklist-list {
+/* Useful Bottom Summary Strip inside Category & Class Cards */
+.card-summary-strip {
+  margin-top: 12px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-soft);
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.checklist-item {
-  width: 100%;
+.ratio-meta-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 11px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--border-main);
-  background: var(--bg-subtle);
-  text-align: left;
-  transition: border-color 0.15s, background 0.15s;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-body);
 }
 
-.checklist-item:hover {
-  border-color: var(--teal-700);
+.ratio-bar-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #E2E8F0;
+  overflow: hidden;
+  display: flex;
+}
+
+.ratio-bar-boys  { background: #1E3A5F; height: 100%; transition: width 0.3s; }
+.ratio-bar-girls { background: #0F766E; height: 100%; transition: width 0.3s; }
+
+.term-status-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.term-status-chip {
+  padding: 7px 8px;
+  border-radius: 10px;
   background: #FFFFFF;
+  border: 1px solid var(--border-main);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.checklist-item.done {
+.term-status-chip.ready {
   background: var(--success-50);
   border-color: #BBF7D0;
 }
 
-.checklist-left {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-width: 0;
-}
+.term-status-name { font-size: 11.5px; font-weight: 700; color: var(--navy-800); }
+.term-status-val  { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+.term-status-chip.ready .term-status-val { color: var(--success-700); }
 
-.checklist-num {
-  width: 28px;
-  height: 28px;
-  border-radius: 999px;
-  background: var(--navy-100);
-  color: var(--navy-800);
-  font-size: 12.5px;
-  font-weight: 700;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.checklist-item.done .checklist-num {
-  background: var(--success-600);
-  color: #FFFFFF;
-}
-
-.checklist-title { font-size: 13.5px; font-weight: 600; color: var(--text-main); }
-.checklist-desc  { font-size: 12px; color: var(--text-muted); margin-top: 1px; }
-
-/* App Main Sections Grid (એપના મુખ્ય વિભાગો — Shala Pravas Style) */
+/* App Main Sections Grid (એપના મુખ્ય વિભાગો) */
 .module-cards-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 12px;
+  gap: 11px;
 }
 
 @media (min-width: 600px) {
@@ -450,7 +496,7 @@
   background: #FFFFFF;
   border: 1px solid var(--border-main);
   border-radius: 14px;
-  padding: 14px 16px;
+  padding: 13px 15px;
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -474,52 +520,8 @@
   flex-shrink: 0;
 }
 
-.module-hub-title {
-  font-size: 14.5px;
-  font-weight: 700;
-  color: var(--navy-800);
-  line-height: 1.25;
-}
-
-.module-hub-desc {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin-top: 3px;
-  line-height: 1.4;
-}
-
-/* Category Summary Grid */
-.cat-mini-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-}
-
-@media (min-width: 560px) {
-  .cat-mini-grid { grid-template-columns: repeat(4, 1fr); }
-}
-
-.cat-mini-box {
-  background: var(--bg-subtle);
-  border: 1px solid var(--border-soft);
-  border-radius: 12px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.cat-mini-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--navy-800);
-}
-
-.cat-mini-val { font-size: 21px; font-weight: 700; color: var(--text-main); }
-.cat-mini-split { font-size: 11.5px; color: var(--text-muted); }
+.module-hub-title { font-size: 14px; font-weight: 700; color: var(--navy-800); line-height: 1.25; }
+.module-hub-desc  { font-size: 12px; color: var(--text-muted); margin-top: 2px; line-height: 1.4; }
 
 /* Phase Placeholder Card */
 .phase-placeholder {
