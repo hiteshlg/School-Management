@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>શાળા સંચાલન — Secondary School Management &amp; Result Suite</title>
 
-  <!-- Crisp Inline SVG Favicon (matches Shala Pravas navy icon style) -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231E3A5F'/%3E%3Cpath d='M32 16L50 25L32 34L14 25L32 16Z' fill='%230F766E' stroke='%23CCFBF1' stroke-width='2'/%3E%3Cpath d='M20 29V41C20 45 25.5 48 32 48C38.5 48 44 45 44 41V29' fill='none' stroke='%23FFFFFF' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <!-- Crisp Inline SVG Favicon (School Ledger + Rising Result Bars) -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231E3A5F'/%3E%3Crect x='17' y='30' width='8' height='14' rx='2.5' fill='%235EEAD4'/%3E%3Crect x='28' y='21' width='8' height='23' rx='2.5' fill='%23FFFFFF'/%3E%3Crect x='39' y='14' width='8' height='30' rx='2.5' fill='%23FBBF24'/%3E%3Cpath d='M13 48C22 45 42 45 51 48' stroke='%2399F6E4' stroke-width='3' stroke-linecap='round' fill='none'/%3E%3C/svg%3E" />
 
   <!-- Google Fonts: Anek Gujarati (Primary) + Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -124,7 +124,7 @@
   <!-- ==================== AUTHENTICATED 7-MODULE APP SHELL ==================== -->
   <div id="app-shell" class="app-shell hidden">
 
-    <!-- Desktop Slim Left Sidebar (Shala Pravas Style: White Active Pill + Colourful Icons) -->
+    <!-- Desktop Slim Left Sidebar (All 7 Menus) -->
     <aside class="desktop-sidebar" aria-label="Main Navigation">
       <div class="sidebar-brand">
         <div data-emblem-slot="38"></div>
@@ -134,9 +134,7 @@
         </div>
       </div>
 
-      <div class="sidebar-track" aria-hidden="true">
-        <span class="sidebar-track-runner">🎓</span>
-      </div>
+      <div class="sidebar-spectrum-line" aria-hidden="true"></div>
 
       <nav class="sidebar-nav">
         <button type="button" class="nav-item active" data-nav="home">
@@ -150,7 +148,7 @@
         </button>
 
         <button type="button" class="nav-item" data-nav="gr">
-          <span class="nav-emoji">🎒</span>
+          <span class="nav-emoji">🗂️</span>
           <span class="nav-item-label" data-i18n="navGr">GR રજિસ્ટર</span>
         </button>
 
@@ -231,17 +229,8 @@
           </div>
         </header>
 
-        <!-- Smooth Uncropped Academic Runner Strip (Shala Pravas Signature Accent) -->
-        <div class="header-runner-track" aria-hidden="true">
-          <div class="runner-mover">
-            <svg width="28" height="16" viewBox="0 0 36 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M18 2L32 8L18 14L4 8L18 2Z" fill="#1E3A5F" stroke="#0F766E" stroke-width="1.4" stroke-linejoin="round"/>
-              <path d="M10 10.8V15.5C10 17.2 13.6 18.5 18 18.5C22.4 18.5 26 17.2 26 15.5V10.8" stroke="#0F766E" stroke-width="1.6" stroke-linecap="round"/>
-              <circle cx="31" cy="12" r="1.6" fill="#D97706"/>
-              <line x1="31" y1="8" x2="31" y2="12" stroke="#D97706" stroke-width="1.3"/>
-            </svg>
-          </div>
-        </div>
+        <!-- Sleek Animated Academic Spectrum Ribbon -->
+        <div class="header-spectrum-bar" aria-hidden="true"></div>
       </div>
 
       <main id="module-viewport" class="shell-content"></main>
@@ -262,7 +251,7 @@
         <span data-i18n="mobHome">હોમ</span>
       </button>
       <button type="button" class="bottom-tab-btn" data-nav="gr">
-        <span class="bottom-tab-icon">🎒</span>
+        <span class="bottom-tab-icon">🗂️</span>
         <span data-i18n="mobGr">GR</span>
       </button>
       <button type="button" class="bottom-tab-btn" data-nav="exam">
@@ -279,13 +268,16 @@
       </button>
     </nav>
 
-    <!-- Mobile Drawer (Staff & Subject, Setting, Full Menu + Sync & Logout) -->
+    <!-- Mobile Drawer (Shows Actual School Name at Top) -->
     <div id="mobile-drawer" class="mobile-drawer-backdrop hidden">
       <div class="mobile-drawer-panel">
         <div class="mobile-drawer-head">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <div data-emblem-slot="34"></div>
-            <strong style="font-size:15px;" data-i18n="moreMenuTitle">શાળા મેનુ</strong>
+          <div class="drawer-school-brand">
+            <div data-emblem-slot="36"></div>
+            <div class="drawer-school-text">
+              <strong id="drawer-school-name" class="drawer-school-name">શાળા સંચાલન</strong>
+              <span id="drawer-school-sub" class="drawer-school-sub">UDISE: —</span>
+            </div>
           </div>
           <button type="button" class="drawer-close-btn" data-action="close-drawer" aria-label="Close">&times;</button>
         </div>
@@ -301,7 +293,7 @@
           </button>
           <div style="height:1px;background:rgba(255,255,255,0.12);margin:6px 4px;"></div>
           <button type="button" class="nav-item" data-nav="home"><span class="nav-emoji">📊</span><span class="nav-item-label" data-i18n="navHome">ડેશબોર્ડ</span></button>
-          <button type="button" class="nav-item" data-nav="gr"><span class="nav-emoji">🎒</span><span class="nav-item-label" data-i18n="navGr">GR રજિસ્ટર</span></button>
+          <button type="button" class="nav-item" data-nav="gr"><span class="nav-emoji">🗂️</span><span class="nav-item-label" data-i18n="navGr">GR રજિસ્ટર</span></button>
           <button type="button" class="nav-item" data-nav="exam"><span class="nav-emoji">📝</span><span class="nav-item-label" data-i18n="navExam">પરીક્ષા</span></button>
           <button type="button" class="nav-item" data-nav="result"><span class="nav-emoji">🏆</span><span class="nav-item-label" data-i18n="navResult">પરિણામ</span></button>
           <button type="button" class="nav-item" data-nav="reports"><span class="nav-emoji">📄</span><span class="nav-item-label" data-i18n="navReports">રિપોર્ટ્સ</span></button>
