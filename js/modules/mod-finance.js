@@ -1271,10 +1271,12 @@
       const accCode = dType === 'CASH' ? document.getElementById('fd-acc').value : '';
       const grantId = dType === 'CASH' ? (document.getElementById('fd-grant').value || null) : null;
 
-      let linkedTxId = null;
-      let linkedAssetId = null;
+      const willPostTx = (dType === 'CASH' && amtP > 0 && document.getElementById('fd-post-ledger').checked);
+      const willPostAsset = (dType === 'IN_KIND' && document.getElementById('fd-post-asset').checked);
+      const linkedTxId = willPostTx ? global.SS_STORE.genUuid() : null;
+      const linkedAssetId = willPostAsset ? global.SS_STORE.genUuid() : null;
 
-      // 1. Save Donor row first
+      // 1. Save Donor row ONCE first (strictly before child FK rows so Supabase sync never hits FK errors)
       global.SS_STORE.upsertRow('fin_donors', {
         id: donorId,
         financial_year: fy,
@@ -1289,16 +1291,17 @@
         occasion: (document.getElementById('fd-occ').value || '').trim(),
         account_code: accCode,
         grant_id: grantId,
-        linked_tx_id: null,
-        linked_asset_id: null,
+        linked_tx_id: linkedTxId,
+        linked_asset_id: linkedAssetId,
         drive_url: '',
         remarks: ''
       });
 
-      // 2. Auto-bridge: Cash -> Ledger Receipt OR In-Kind -> Dead Stock
-      if (dType === 'CASH' && amtP > 0 && document.getElementById('fd-post-ledger').checked) {
+      // 2. Auto-bridge: Cash -> Ledger Receipt OR In-Kind -> Dead Stock (parent fin_donors is already queued ahead)
+      if (willPostTx) {
         const vNo = calc.nextVoucherNo(st.fin_transactions, fy, accCode);
-        const tx = global.SS_STORE.upsertRow('fin_transactions', {
+        global.SS_STORE.upsertRow('fin_transactions', {
+          id: linkedTxId,
           financial_year: fy,
           tx_date: dDate,
           tx_type: 'RECEIPT',
@@ -1315,9 +1318,9 @@
           amount_paise: amtP,
           reversal_of_id: null
         });
-        linkedTxId = tx ? tx.id : null;
-      } else if (dType === 'IN_KIND' && document.getElementById('fd-post-asset').checked) {
-        const asset = global.SS_STORE.upsertRow('fin_assets', {
+      } else if (willPostAsset) {
+        global.SS_STORE.upsertRow('fin_assets', {
+          id: linkedAssetId,
           register_page: '',
           asset_code: recNo,
           item_name: itemDesc || (gu ? 'દાતા ભેટ વસ્તુ' : 'Donated Item'),
@@ -1338,12 +1341,6 @@
           verify_status: '',
           remarks: recNo
         });
-        linkedAssetId = asset ? asset.id : null;
-      }
-
-      if (linkedTxId || linkedAssetId) {
-        const dRow = (st.fin_donors || []).find(function (x) { return x.id === donorId; });
-        if (dRow) global.SS_STORE.upsertRow('fin_donors', Object.assign({}, dRow, { linked_tx_id: linkedTxId, linked_asset_id: linkedAssetId }));
       }
 
       global.SS_UI.closeModal();

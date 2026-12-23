@@ -657,9 +657,21 @@
             'A4 Portrait',
             '<button type="button" id="btn-rep-ops-brief-pdf" class="btn btn-teal btn-sm">⬇️ PDF</button>'
           ) +
+          reportTile('⭐', '#FEF3C7',
+            isGu ? 'વર્ગ પરફોર્મન્સ & ગ્રેડિંગ પત્રક PDF' : 'Class Overall Performance & Grading PDF',
+            isGu ? 'પરિણામ સરેરાશ, હાજરી, સ્વચ્છતા, શિસ્ત/વર્તન અને વિદ્યાર્થી સિદ્ધિઓ સાથે વર્ગ ગ્રેડ.' : 'Academic result avg, attendance, cleanliness, behaviour & achievements card.',
+            'A4 Portrait',
+            '<button type="button" id="btn-rep-ops-perf-pdf" class="btn btn-primary btn-sm">⬇️ PDF</button>'
+          ) +
+          reportTile('🧾', '#E6FAF7',
+            isGu ? 'મુલાકાતી & સ્ટાફ મૂવમેન્ટ રજીસ્ટર PDF' : 'Visitor & Staff Movement Registers PDF',
+            isGu ? 'શાળા મુલાકાતી રજીસ્ટર અને સ્ટાફ મૂવમેન્ટ રજીસ્ટરના સત્તાવાર A4 લેન્ડસ્કેપ PDF.' : 'Official A4 Landscape Visitor Register and Staff Movement Register PDFs.',
+            'A4 Landscape',
+            '<div class="btn-row"><button type="button" id="btn-rep-ops-vis-pdf" class="btn btn-primary btn-sm">🧾 ' + (isGu ? 'મુલાકાતી' : 'Visitors') + '</button><button type="button" id="btn-rep-ops-mov-pdf" class="btn btn-teal btn-sm">🚶 ' + (isGu ? 'મૂવમેન્ટ' : 'Movement') + '</button></div>'
+          ) +
           reportTile('📨', '#F5F3FF',
             isGu ? 'આવક–જાવક પત્ર રજીસ્ટર & આચાર્ય Excel' : 'Circular Register PDF & Principal Excel',
-            isGu ? 'આવક–જાવક પત્રોનું A4 રજીસ્ટર અને સભા-લોગબુકની 3-શીટ Excel વર્કબુક.' : 'Inward/Outward A4 register PDF plus 3-sheet Principal Excel workbook.',
+            isGu ? 'આવક–જાવક, નોટિસ, મુલાકાતી, મૂવમેન્ટ, સભા અને લોગબુકની 6-શીટ Excel વર્કબુક.' : 'Inward/Outward A4 register PDF plus 6-sheet Principal Excel workbook.',
             'PDF + XLSX',
             '<div class="btn-row"><button type="button" id="btn-rep-ops-circ-pdf" class="btn btn-primary btn-sm">⬇️ PDF</button><button type="button" id="btn-rep-ops-prn-xl" class="btn btn-teal btn-sm">📊 Excel</button></div>'
           ) +
@@ -1118,6 +1130,17 @@
     });
     bindOpsBtn('btn-rep-ops-circ-pdf', function () {
       global.SS_OPS_PDF.exportCircularRegisterPdf(st.prn_circulars || [], 'ALL', st.school, lang);
+    });
+    bindOpsBtn('btn-rep-ops-perf-pdf', function () {
+      const cls = getOpsCls(); if (!cls) { global.SS_UI.showToast(isGu ? 'પહેલા ધોરણ ઉમેરો.' : 'Add a class first.', 'error'); return; }
+      const pf = global.SS_OPS_CALC.computeClassPerformanceSummary(st, cls.id);
+      global.SS_OPS_PDF.exportClassPerformancePdf(pf, st.school, lang);
+    });
+    bindOpsBtn('btn-rep-ops-vis-pdf', function () {
+      global.SS_OPS_PDF.exportVisitorRegisterPdf(st.prn_visitors || [], st.school, lang);
+    });
+    bindOpsBtn('btn-rep-ops-mov-pdf', function () {
+      global.SS_OPS_PDF.exportMovementRegisterPdf(st.prn_movements || [], st.school, lang);
     });
     bindOpsBtn('btn-rep-ops-prn-xl', function () {
       global.SS_EXCEL.exportPrincipalWorkbook(st, lang);

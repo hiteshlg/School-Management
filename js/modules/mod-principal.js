@@ -1,18 +1,22 @@
-// Phase 8 v1.2.0
+// Phase 8.5 v1.2.1
 /* ==========================================================================
    MODULE 10: PRINCIPAL DESK (#17 — આચાર્ય વિભાગ)
-   5 Sub-Tabs:
+   6 Sub-Tabs:
      1. Executive Brief (Cross-module live pulse + Inspection Brief PDF + 8 Self-Tests)
-     2. Inward / Outward Circulars (Letters register + PDF + Excel)
-     3. Meetings & Resolutions (Staff / SMC / PTA minutes + Official Resolution PDF)
-     4. Daily Logbook & Inspections (DEO/TPEO/CRC visits, observations, tasks)
-     5. Quick Notice Drafts (School-profile-filled Gujarati/English copy-paste drafts)
+     2. Official Notices (4 Types: Teacher / School / Class / Student-Parent + A4 Notice PDF + WhatsApp Copy)
+     3. Inward / Outward Circulars (Letters register + PDF + Excel)
+     4. Visitor & Movement Registers (મુલાકાતી રજીસ્ટર + સ્ટાફ મૂવમેન્ટ રજીસ્ટર + 1-Tap Out/Return + PDF)
+     5. Staff & General Meetings (Minutes & Official Resolution PDF)
+     6. Daily Logbook & Inspections (DEO/TPEO/CRC visits, observations, tasks)
+   All delete actions guarded with SS_UI.openConfirm.
    ========================================================================== */
 (function (global) {
   'use strict';
 
-  let activeTab = 'brief'; // brief | circulars | meetings | logs | drafts
+  let activeTab = 'brief'; // brief | notices | circulars | registers | meetings | logs
+  let noticeTypeFilter = 'ALL'; // ALL | TEACHER | SCHOOL | CLASS | PARENT
   let dirFilter = 'ALL'; // ALL | INWARD | OUTWARD
+  let regSubTab = 'visitors'; // visitors | movements
   let logFilter = 'ALL'; // ALL | DAILY | INSPECTION | OBSERVATION | TASK
   let lastOpsDiag = null;
   let hostEl = null;
@@ -36,18 +40,20 @@
 
     const tabs = [
       { id: 'brief',     icon: '📊', label: gu ? 'શાળા સારાંશ' : 'Executive Brief' },
-      { id: 'circulars', icon: '📨', label: gu ? 'આવક–જાવક પત્રો' : 'Circulars', count: snap.pendingInward.length + snap.pendingOutward.length },
-      { id: 'meetings',  icon: '🤝', label: gu ? 'સભા & ઠરાવ' : 'Meetings', count: snap.meetings.length },
-      { id: 'logs',      icon: '📔', label: gu ? 'લોગબુક & નિરીક્ષણ' : 'Logbook & Visits', count: snap.openLogs.length },
-      { id: 'drafts',    icon: '📝', label: gu ? 'ઝડપી સૂચના ડ્રાફ્ટ' : 'Notice Drafts' }
+      { id: 'notices',   icon: '📢', label: gu ? 'નોટિસ (4 પ્રકાર)' : 'Notices', count: snap.notices.length },
+      { id: 'circulars', icon: '📨', label: gu ? 'આવક–જાવક' : 'Inward–Outward', count: snap.pendingInward.length + snap.pendingOutward.length },
+      { id: 'registers', icon: '🧾', label: gu ? 'મુલાકાતી / મૂવમેન્ટ' : 'Visitor / Movement', count: snap.currentlyOutStaff.length + snap.todayVisitors.length },
+      { id: 'meetings',  icon: '🤝', label: gu ? 'સ્ટાફ સભા & ઠરાવ' : 'Staff Meetings', count: snap.meetings.length },
+      { id: 'logs',      icon: '📔', label: gu ? 'લોગબુક & નિરીક્ષણ' : 'Logbook & Visits', count: snap.openLogs.length }
     ];
 
     let body = '';
     if (activeTab === 'brief') body = buildBriefHtml(st, snap, gu);
+    else if (activeTab === 'notices') body = buildNoticesHtml(st, snap, gu);
     else if (activeTab === 'circulars') body = buildCircularsHtml(st, gu);
+    else if (activeTab === 'registers') body = buildRegistersHtml(st, snap, gu);
     else if (activeTab === 'meetings') body = buildMeetingsHtml(st, gu);
-    else if (activeTab === 'logs') body = buildLogsHtml(st, gu);
-    else body = buildDraftsHtml(st, gu);
+    else body = buildLogsHtml(st, gu);
 
     container.innerHTML =
       '<div class="stack-lg">' +
@@ -56,14 +62,16 @@
             '<div class="hero-top-row">' +
               '<div style="min-width:0;flex:1;">' +
                 '<h2 class="hero-banner-title"><span>🎖️</span><span>' + (gu ? 'આચાર્ય વિભાગ અને વહીવટી ડેસ્ક' : 'Principal Administrative Desk') + '</span></h2>' +
-                '<p class="hero-banner-sub">' + (gu ? 'સમગ્ર શાળાની એક-નજરે સ્થિતિ, આવક–જાવક પત્રવ્યવહાર, SMC/સ્ટાફ ઠરાવો અને નિરીક્ષણ લોગબુક.' : 'One-glance school pulse, inward/outward letters, SMC/staff resolutions & inspection logbook.') + '</p>' +
+                '<p class="hero-banner-sub">' + (gu ? 'શિક્ષક/શાળા/વર્ગ/વાલી નોટિસ, આવક–જાવક, લોગબુક, મુલાકાતી રજીસ્ટર અને સ્ટાફ મૂવમેન્ટ રજીસ્ટર.' : '4-type official notices, inward/outward letters, logbook, visitor & staff movement registers.') + '</p>' +
               '</div>' +
               '<button type="button" class="btn btn-white-hero" data-prn-act="pdf-brief">📄 ' + (gu ? 'નિરીક્ષણ બ્રીફ PDF' : 'Inspection Brief PDF') + '</button>' +
             '</div>' +
             '<div class="hero-pills-row">' +
+              '<button type="button" class="hero-chip" data-prn-act="open-notice" style="cursor:pointer;background:rgba(20,145,135,0.4);">📢 ' + (gu ? 'નવી નોટિસ' : 'New Notice') + '</button>' +
               '<button type="button" class="hero-chip" data-prn-act="open-circ" style="cursor:pointer;">📨 ' + (gu ? 'પત્ર નોંધો' : 'Add Letter') + '</button>' +
-              '<button type="button" class="hero-chip" data-prn-act="open-meet" style="cursor:pointer;">🤝 ' + (gu ? 'સભા / ઠરાવ' : 'New Meeting') + '</button>' +
-              '<button type="button" class="hero-chip" data-prn-act="open-log" style="cursor:pointer;">📔 ' + (gu ? 'લોગ / મુલાકાત' : 'Log Entry') + '</button>' +
+              '<button type="button" class="hero-chip" data-prn-act="open-visitor" style="cursor:pointer;">🧾 ' + (gu ? 'મુલાકાતી' : 'Add Visitor') + '</button>' +
+              '<button type="button" class="hero-chip" data-prn-act="open-move" style="cursor:pointer;">🚶 ' + (gu ? 'મૂવમેન્ટ' : 'Staff Movement') + '</button>' +
+              '<button type="button" class="hero-chip" data-prn-act="open-log" style="cursor:pointer;">📔 ' + (gu ? 'લોગબુક' : 'Log Entry') + '</button>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -74,15 +82,15 @@
             '<div class="kpi-value fin-num">' + (snap.schoolAtt.pct !== null ? (snap.schoolAtt.pct + '%') : '—') + '</div>' +
             '<div class="kpi-sub">' + snap.schoolAtt.P + ' / ' + snap.schoolAtt.marked + ' • GR: ' + snap.activeTotal + '</div>' +
           '</button>' +
-          '<button type="button" class="kpi-card accent-teal" data-nav="attendance">' +
-            '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'સ્ટાફ હાજર આજે' : 'Staff Present') + '</span><span class="kpi-emoji-badge kpi-bg-teal">👨‍🏫</span></div>' +
+          '<button type="button" class="kpi-card accent-teal" data-prn-act="tab" data-val="registers">' +
+            '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'સ્ટાફ હાજર / બહાર' : 'Staff Present / Out') + '</span><span class="kpi-emoji-badge kpi-bg-teal">👨‍🏫</span></div>' +
             '<div class="kpi-value fin-num">' + snap.staffPresent + ' / ' + snap.staffCount + '</div>' +
-            '<div class="kpi-sub">' + (gu ? 'રજા પર: ' : 'Leave: ') + snap.staffOnLeave + '</div>' +
+            '<div class="kpi-sub">' + (gu ? 'રજા: ' : 'Leave: ') + snap.staffOnLeave + ' • ' + (gu ? 'મૂવમેન્ટ: ' : 'Out: ') + snap.currentlyOutStaff.length + '</div>' +
           '</button>' +
           '<button type="button" class="kpi-card accent-blue" data-prn-act="tab" data-val="circulars">' +
-            '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'બાકી પત્રવ્યવહાર' : 'Pending Letters') + '</span><span class="kpi-emoji-badge kpi-bg-blue">📨</span></div>' +
+            '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'બાકી પત્રો / નોટિસ' : 'Pending Letters') + '</span><span class="kpi-emoji-badge kpi-bg-blue">📨</span></div>' +
             '<div class="kpi-value fin-num">' + (snap.pendingInward.length + snap.pendingOutward.length) + '</div>' +
-            '<div class="kpi-sub">' + (gu ? 'આવક: ' : 'In: ') + snap.pendingInward.length + ' • ' + (gu ? 'જાવક: ' : 'Out: ') + snap.pendingOutward.length + '</div>' +
+            '<div class="kpi-sub">' + (gu ? 'નોટિસ: ' : 'Notices: ') + snap.notices.length + ' • ' + (gu ? 'મુલાકાતી આજે: ' : 'Visitors: ') + snap.todayVisitors.length + '</div>' +
           '</button>' +
           '<button type="button" class="kpi-card accent-amber" data-nav="finance">' +
             '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'કુલ શાળા ભંડોળ' : 'School Balance') + '</span><span class="kpi-emoji-badge kpi-bg-amber">💰</span></div>' +
@@ -144,14 +152,17 @@
             '<div class="card-head"><div><h3 class="card-title"><span>📌</span><span>' + (gu ? 'વહીવટી સારાંશ અને નિકાસ' : 'Administrative Actions & Export') + '</span></h3></div></div>' +
             '<div class="card-pad stack-md">' +
               '<div class="sub-box" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;font-size:13px;">' +
-                '<span>📨 ' + (gu ? 'કુલ પત્રો: ' : 'Total Letters: ') + '<strong>' + snap.totalCirculars + '</strong></span>' +
-                '<span>🤝 ' + (gu ? 'સભાઓ: ' : 'Meetings: ') + '<strong>' + snap.meetings.length + '</strong></span>' +
-                '<span>☑️ ' + (gu ? 'બાકી વર્ગ કાર્યો: ' : 'Open Class Tasks: ') + '<strong>' + snap.openClassTasks.length + '</strong></span>' +
+                '<span>📢 ' + (gu ? 'નોટિસ: ' : 'Notices: ') + '<strong>' + snap.notices.length + '</strong></span>' +
+                '<span>📨 ' + (gu ? 'પત્રો: ' : 'Letters: ') + '<strong>' + snap.totalCirculars + '</strong></span>' +
+                '<span>🧾 ' + (gu ? 'મુલાકાતી: ' : 'Visitors: ') + '<strong>' + snap.visitors.length + '</strong></span>' +
+                '<span>🚶 ' + (gu ? 'મૂવમેન્ટ: ' : 'Movements: ') + '<strong>' + snap.movements.length + '</strong></span>' +
               '</div>' +
               '<div class="quick-actions-wrap">' +
                 '<button type="button" class="qa-btn qa-btn-navy" data-prn-act="pdf-brief">📄 ' + (gu ? 'નિરીક્ષણ બ્રીફ PDF' : 'Inspection Brief PDF') + '</button>' +
                 '<button type="button" class="qa-btn qa-btn-teal" data-prn-act="xl-all">📊 ' + (gu ? 'સંપૂર્ણ Excel વર્કબુક' : 'Principal Excel (.xlsx)') + '</button>' +
-                '<button type="button" class="qa-btn qa-btn-soft" data-prn-act="pdf-circ">📨 ' + (gu ? 'આવક-જાવક PDF' : 'Circular Register PDF') + '</button>' +
+                '<button type="button" class="qa-btn qa-btn-soft" data-prn-act="pdf-circ">📨 ' + (gu ? 'આવક-જાવક PDF' : 'Circulars PDF') + '</button>' +
+                '<button type="button" class="qa-btn qa-btn-soft" data-prn-act="pdf-visitors">🧾 ' + (gu ? 'મુલાકાતી PDF' : 'Visitors PDF') + '</button>' +
+                '<button type="button" class="qa-btn qa-btn-soft" data-prn-act="pdf-moves">🚶 ' + (gu ? 'મૂવમેન્ટ PDF' : 'Movements PDF') + '</button>' +
               '</div>' +
             '</div>' +
           '</div>' +
@@ -166,7 +177,62 @@
     );
   }
 
-  /* ---------- SUB-TAB 2: INWARD / OUTWARD CIRCULARS ---------- */
+  /* ---------- SUB-TAB 2: 4-TYPE SAVED & PRINTABLE OFFICIAL NOTICES ---------- */
+  function buildNoticesHtml(st, snap, gu) {
+    const calc = global.SS_OPS_CALC;
+    const typeLabel = {
+      TEACHER: gu ? 'શિક્ષક નોટિસ' : 'Teacher',
+      SCHOOL:  gu ? 'શાળા નોટિસ' : 'School',
+      CLASS:   gu ? 'વર્ગ નોટિસ' : 'Class',
+      PARENT:  gu ? 'વિદ્યાર્થી–વાલી' : 'Student–Parent'
+    };
+    const typeBadge = { TEACHER: 'badge-navy', SCHOOL: 'badge-teal', CLASS: 'badge-warn', PARENT: 'badge-success' };
+
+    const list = snap.notices.filter(function (n) {
+      return noticeTypeFilter === 'ALL' || n.notice_type === noticeTypeFilter;
+    });
+
+    const cards = list.length ? list.map(function (n) {
+      return '<div class="ops-alert-card">' +
+        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">' +
+          '<div style="flex:1;min-width:220px;">' +
+            '<div class="btn-row">' +
+              '<span class="badge ' + (typeBadge[n.notice_type] || 'badge-navy') + '">' + esc(typeLabel[n.notice_type] || n.notice_type) + '</span>' +
+              '<strong>' + esc(n.notice_no || '—') + '</strong>' +
+              '<span class="field-hint">📅 ' + esc(calc.fmtDate(n.notice_date)) + (n.target_label ? (' • 👤 ' + esc(n.target_label)) : '') + '</span>' +
+            '</div>' +
+            '<div style="font-size:14px;font-weight:700;color:var(--navy-800);margin-top:5px;">' + esc(n.subject) + '</div>' +
+            '<div style="font-size:13px;color:var(--text-body);margin-top:4px;white-space:pre-wrap;">' + esc(n.body_text) + '</div>' +
+          '</div>' +
+          '<div class="btn-row">' +
+            '<button type="button" class="btn btn-outline btn-sm" data-prn-act="copy-notice" data-id="' + esc(n.id) + '">📋 ' + (gu ? 'કોપી' : 'Copy') + '</button>' +
+            '<button type="button" class="btn btn-teal btn-sm" data-prn-act="pdf-notice" data-id="' + esc(n.id) + '">📄 PDF</button>' +
+            '<button type="button" class="btn btn-danger-soft btn-sm" data-prn-act="del-notice" data-id="' + esc(n.id) + '">🗑️</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('') : '<div class="empty-inline-box"><div style="font-size:28px;">📢</div><strong>' + (gu ? 'હજુ કોઈ નોટિસ બનાવેલ નથી' : 'No official notices created yet') + '</strong><span class="field-hint">' + (gu ? 'શિક્ષક નોટિસ, શાળા નોટિસ, વર્ગ નોટિસ અથવા વિદ્યાર્થી–વાલી નોટિસ બનાવીને સીધી A4 PDF અથવા WhatsApp પર મોકલો.' : 'Create Teacher, School, Class or Student–Parent notices with 1-click A4 PDF & WhatsApp copy.') + '</span></div>';
+
+    return (
+      '<div class="card">' +
+        '<div class="card-head">' +
+          '<div><h3 class="card-title"><span>📢</span><span>' + (gu ? 'સત્તાવાર નોટિસ રજીસ્ટર (શિક્ષક / શાળા / વર્ગ / વાલી)' : 'Official Notice Register (Teacher / School / Class / Parent)') + '</span></h3></div>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-prn-act="open-notice">➕ ' + (gu ? 'નવી નોટિસ બનાવો' : 'Create Notice') + '</button>' +
+        '</div>' +
+        '<div class="card-pad stack-md">' +
+          '<div class="btn-row">' +
+            ['ALL', 'TEACHER', 'SCHOOL', 'CLASS', 'PARENT'].map(function (tp) {
+              const lbl = tp === 'ALL' ? (gu ? 'બધી' : 'All') : typeLabel[tp];
+              return '<button type="button" class="filter-chip' + (noticeTypeFilter === tp ? ' active' : '') + '" data-prn-act="filter-notice" data-val="' + tp + '">' + esc(lbl) + '</button>';
+            }).join('') +
+          '</div>' +
+          '<div class="stack-sm">' + cards + '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  /* ---------- SUB-TAB 3: INWARD / OUTWARD CIRCULARS ---------- */
   function buildCircularsHtml(st, gu) {
     const calc = global.SS_OPS_CALC;
     const list = (st.prn_circulars || []).filter(function (c) {
@@ -212,7 +278,80 @@
     );
   }
 
-  /* ---------- SUB-TAB 3: MEETINGS & RESOLUTIONS ---------- */
+  /* ---------- SUB-TAB 4: VISITOR REGISTER & STAFF MOVEMENT REGISTER ---------- */
+  function buildRegistersHtml(st, snap, gu) {
+    const calc = global.SS_OPS_CALC;
+    const toggleRow = '<div class="btn-row" style="margin-bottom:10px;">' +
+      '<button type="button" class="filter-chip' + (regSubTab === 'visitors' ? ' active' : '') + '" data-prn-act="reg-sub" data-val="visitors">🧾 ' + (gu ? 'મુલાકાતી રજીસ્ટર (' + snap.visitors.length + ')' : 'Visitor Register (' + snap.visitors.length + ')') + '</button>' +
+      '<button type="button" class="filter-chip' + (regSubTab === 'movements' ? ' active' : '') + '" data-prn-act="reg-sub" data-val="movements">🚶 ' + (gu ? 'સ્ટાફ મૂવમેન્ટ રજીસ્ટર (' + snap.movements.length + ')' : 'Staff Movement (' + snap.movements.length + ')') + '</button>' +
+    '</div>';
+
+    if (regSubTab === 'movements') {
+      const mRows = snap.movements.map(function (m) {
+        const isOut = m.status !== 'RETURNED';
+        return '<tr class="' + (isOut ? 'res-row-ab' : '') + '">' +
+          '<td>' + esc(calc.fmtDate(m.move_date)) + '</td>' +
+          '<td><strong>' + esc(m.staff_name || '—') + '</strong></td>' +
+          '<td>' + esc(m.reason || '—') + (m.remarks ? ('<div class="field-hint">' + esc(m.remarks) + '</div>') : '') + '</td>' +
+          '<td class="text-center fin-num" style="font-weight:700;color:var(--danger-700);">' + esc(m.out_time || '—') + '</td>' +
+          '<td class="text-center fin-num" style="font-weight:700;color:var(--success-700);">' + esc(m.in_time || '—') + '</td>' +
+          '<td class="text-center"><span class="badge ' + (isOut ? 'badge-warn' : 'badge-success') + '">' + (isOut ? (gu ? 'બહાર છે' : 'OUT') : (gu ? 'પરત' : 'RETURNED')) + '</span></td>' +
+          '<td><div class="btn-row">' +
+            (isOut ? '<button type="button" class="btn btn-teal btn-sm" data-prn-act="mark-move-in" data-id="' + esc(m.id) + '">↩ ' + (gu ? 'પરત સમય' : 'Returned') + '</button>' : '') +
+            '<button type="button" class="btn btn-danger-soft btn-sm" data-prn-act="del-move" data-id="' + esc(m.id) + '">🗑️</button>' +
+          '</div></td>' +
+        '</tr>';
+      }).join('');
+
+      return '<div class="card">' +
+        '<div class="card-head">' +
+          '<div><h3 class="card-title"><span>🚶</span><span>' + (gu ? 'સ્ટાફ મૂવમેન્ટ રજીસ્ટર (Staff Movement)' : 'Staff Movement Register') + '</span></h3>' +
+          '<p class="card-subtitle">' + (gu ? 'શાળા સમય દરમિયાન સરકારી/ખાનગી કામ માટે બહાર જનાર સ્ટાફનો સમય અને પરત નોંધ.' : 'Track staff leaving school during working hours with out/return timestamps.') + '</p></div>' +
+          '<div class="btn-row">' +
+            '<button type="button" class="btn btn-soft btn-sm" data-prn-act="pdf-moves">📄 PDF</button>' +
+            '<button type="button" class="btn btn-primary btn-sm" data-prn-act="open-move">➕ ' + (gu ? 'મૂવમેન્ટ નોંધો' : 'Log Movement') + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card-pad">' + toggleRow +
+          (snap.movements.length
+            ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'તારીખ' : 'Date') + '</th><th>' + (gu ? 'શિક્ષક / કર્મચારી' : 'Staff') + '</th><th>' + (gu ? 'કારણ / સ્થળ' : 'Reason') + '</th><th class="text-center">' + (gu ? 'જવા સમય' : 'Out') + '</th><th class="text-center">' + (gu ? 'પરત સમય' : 'In') + '</th><th class="text-center">' + (gu ? 'સ્થિતિ' : 'Status') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + mRows + '</tbody></table></div>')
+            : '<div class="empty-inline-box"><div style="font-size:28px;">🚶</div><strong>' + (gu ? 'હજુ કોઈ મૂવમેન્ટ નોંધાયેલ નથી' : 'No staff movements logged yet') + '</strong></div>') +
+        '</div>' +
+      '</div>';
+    }
+
+    const vRows = snap.visitors.map(function (v) {
+      return '<tr>' +
+        '<td>' + esc(calc.fmtDate(v.visit_date)) + '</td>' +
+        '<td><strong>' + esc(v.visitor_name) + '</strong><div class="field-hint">' + esc([v.org_desig, v.mobile].filter(Boolean).join(' • ')) + '</div></td>' +
+        '<td>' + esc(v.purpose || '—') + (v.remarks ? ('<div class="field-hint">' + esc(v.remarks) + '</div>') : '') + '</td>' +
+        '<td class="text-center fin-num" style="font-weight:700;color:var(--success-700);">' + esc(v.in_time || '—') + '</td>' +
+        '<td class="text-center fin-num" style="font-weight:700;color:var(--navy-800);">' + esc(v.out_time || '—') + '</td>' +
+        '<td><div class="btn-row">' +
+          (!v.out_time ? '<button type="button" class="btn btn-teal btn-sm" data-prn-act="mark-vis-out" data-id="' + esc(v.id) + '">✓ ' + (gu ? 'ગયા સમય' : 'Mark Out') + '</button>' : '') +
+          '<button type="button" class="btn btn-danger-soft btn-sm" data-prn-act="del-visitor" data-id="' + esc(v.id) + '">🗑️</button>' +
+        '</div></td>' +
+      '</tr>';
+    }).join('');
+
+    return '<div class="card">' +
+      '<div class="card-head">' +
+        '<div><h3 class="card-title"><span>🧾</span><span>' + (gu ? 'શાળા મુલાકાતી રજીસ્ટર (Visitor Register)' : 'School Visitor Register') + '</span></h3>' +
+        '<p class="card-subtitle">' + (gu ? 'શાળામાં આવનાર અધિકારીઓ, વાલીઓ અને મહેમાનોની આવવા–જવાના સમય સાથે નોંધ.' : 'Record visiting officers, parents & guests with in/out timestamps.') + '</p></div>' +
+        '<div class="btn-row">' +
+          '<button type="button" class="btn btn-soft btn-sm" data-prn-act="pdf-visitors">📄 PDF</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-prn-act="open-visitor">➕ ' + (gu ? 'મુલાકાતી નોંધો' : 'Add Visitor') + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card-pad">' + toggleRow +
+        (snap.visitors.length
+          ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'તારીખ' : 'Date') + '</th><th>' + (gu ? 'મુલાકાતી / સંસ્થા' : 'Visitor / Org') + '</th><th>' + (gu ? 'મુલાકાતનું કારણ' : 'Purpose') + '</th><th class="text-center">' + (gu ? 'આવ્યા' : 'In') + '</th><th class="text-center">' + (gu ? 'ગયા' : 'Out') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + vRows + '</tbody></table></div>')
+          : '<div class="empty-inline-box"><div style="font-size:28px;">🧾</div><strong>' + (gu ? 'હજુ કોઈ મુલાકાતી નોંધાયેલ નથી' : 'No visitors logged yet') + '</strong></div>') +
+      '</div>' +
+    '</div>';
+  }
+
+  /* ---------- SUB-TAB 5: STAFF & GENERAL MEETINGS ---------- */
   function buildMeetingsHtml(st, gu) {
     const calc = global.SS_OPS_CALC;
     const list = (st.prn_meetings || []).slice().sort(function (a, b) {
@@ -237,7 +376,7 @@
     return (
       '<div class="card">' +
         '<div class="card-head">' +
-          '<div><h3 class="card-title"><span>🤝</span><span>' + (gu ? 'સ્ટાફ, SMC અને PTA સભા & ઠરાવ નોંધવહી' : 'Staff, SMC & PTA Meetings & Resolutions') + '</span></h3></div>' +
+          '<div><h3 class="card-title"><span>🤝</span><span>' + (gu ? 'સ્ટાફ સભા અને ઠરાવ નોંધવહી' : 'Staff & General Meetings & Resolutions') + '</span></h3></div>' +
           '<button type="button" class="btn btn-primary btn-sm" data-prn-act="open-meet">➕ ' + (gu ? 'નવી સભા નોંધો' : 'Add Meeting') + '</button>' +
         '</div>' +
         '<div class="card-pad">' +
@@ -247,7 +386,7 @@
     );
   }
 
-  /* ---------- SUB-TAB 4: DAILY LOGBOOK & INSPECTIONS ---------- */
+  /* ---------- SUB-TAB 6: DAILY LOGBOOK & INSPECTIONS ---------- */
   function buildLogsHtml(st, gu) {
     const calc = global.SS_OPS_CALC;
     const list = (st.prn_logs || []).filter(function (l) {
@@ -273,7 +412,7 @@
     return (
       '<div class="card">' +
         '<div class="card-head">' +
-          '<div><h3 class="card-title"><span>📔</span><span>' + (gu ? 'રોજિંદી લોગબુક, DEO/TPEO/CRC મુલાકાત અને નિરીક્ષણ' : 'Daily Logbook & Inspection Visits') + '</span></h3></div>' +
+          '<div><h3 class="card-title"><span>📔</span><span>' + (gu ? 'આચાર્ય લોગબુક, DEO/TPEO/CRC મુલાકાત અને નિરીક્ષણ' : 'Principal Logbook & Inspection Visits') + '</span></h3></div>' +
           '<button type="button" class="btn btn-primary btn-sm" data-prn-act="open-log">➕ ' + (gu ? 'નવી લોગ નોંધ' : 'Add Log Entry') + '</button>' +
         '</div>' +
         '<div class="card-pad stack-md">' +
@@ -288,51 +427,197 @@
     );
   }
 
-  /* ---------- SUB-TAB 5: QUICK NOTICE & WHATSAPP DRAFTS ---------- */
-  function buildDraftsHtml(st, gu) {
-    const s = st.school || {};
+  /* ---------- MODALS ---------- */
+  function openNoticeModal() {
+    const st = global.SS_STORE.getState();
     const calc = global.SS_OPS_CALC;
-    const schoolNm = pickBi(s.school_name_en, s.school_name_gu, gu ? 'શાળા' : 'School');
-    const udise = s.udise_code || '—';
-    const prn = pickBi(s.principal_name_en, s.principal_name_gu, gu ? 'આચાર્યશ્રી' : 'Principal');
-    const dt = calc.fmtDate(calc.todayIso());
+    const gu = isGu();
+    const ay = (st.school && st.school.academic_year) || '2026-27';
+    const nextNo = calc.nextNoticeNo(st.prn_notices, ay);
 
-    const drafts = [
-      {
-        id: 'staff-meet',
-        title: gu ? 'સ્ટાફ સભાની સૂચના (WhatsApp / નોટિસ)' : 'Staff Meeting Notice',
-        text: gu
-          ? (schoolNm + ' (UDISE: ' + udise + ')\nતારીખ: ' + dt + '\n\nસર્વ શિક્ષક મિત્રોને જણાવવાનું કે આજે બપોરે રિસેસ બાદ/શાળા છૂટ્યે મહત્વપૂર્ણ સ્ટાફ સભાનું આયોજન કરવામાં આવેલ છે. સર્વેએ સમયસર હાજર રહેવા વિનંતી.\n\n— ' + prn)
-          : (schoolNm + ' (UDISE: ' + udise + ')\nDate: ' + dt + '\n\nAll teaching staff members are requested to attend a brief staff meeting after school hours today to discuss academics and upcoming activities.\n\n— ' + prn)
+    const templates = {
+      TEACHER: {
+        target: gu ? 'સર્વે શિક્ષકશ્રીઓ' : 'All Teaching Staff',
+        subj:   gu ? 'સ્ટાફ સભામાં હાજર રહેવા બાબત' : 'Staff Meeting Notice',
+        body:   gu ? 'સર્વે શિક્ષક મિત્રોને જણાવવાનું કે આજે શાળા સમય બાદ મહત્વપૂર્ણ સ્ટાફ સભાનું આયોજન કરવામાં આવેલ છે. શૈક્ષણિક આયોજન તથા પરીક્ષા અંગે ચર્ચા કરવા સર્વેએ સમયસર હાજર રહેવા વિનંતી.' : 'All teaching staff members are requested to attend a brief staff meeting after school hours today to discuss academic planning and upcoming assessments.'
       },
-      {
-        id: 'smc-call',
-        title: gu ? 'SMC બેઠક આમંત્રણ સંદેશ' : 'SMC Meeting Invitation',
-        text: gu
-          ? ('નમસ્તે,\n' + schoolNm + ' (UDISE: ' + udise + ')\nતારીખ: ' + dt + '\n\nઆપશ્રી SMC સભ્યશ્રીને સવિનય જણાવવાનું કે શાળા વિકાસ, હાજરી અને ગ્રાન્ટ વપરાશ અંગે ચર્ચા કરવા આગામી SMC બેઠકમાં સમયસર ઉપસ્થિત રહેવા નમ્ર વિનંતી.\n\n— ' + prn)
-          : ('Dear SMC Member,\nYou are cordially invited to attend the upcoming SMC meeting at ' + schoolNm + ' (UDISE: ' + udise + ') to review school progress, attendance, and grant utilization.\n\nRegards,\n' + prn)
+      SCHOOL: {
+        target: gu ? 'તમામ વિદ્યાર્થીઓ અને સ્ટાફ' : 'All Students & Staff',
+        subj:   gu ? 'શાળાના સમય / રજા અંગે અગત્યની સૂચના' : 'General School Notice',
+        body:   gu ? 'શાળાના તમામ વિદ્યાર્થીઓ તથા સ્ટાફ મિત્રોને જણાવવાનું કે શાળામાં આગામી કાર્યક્રમ / જાહેર રજા મુજબ સમયપત્રકનું પાલન કરવાનું રહેશે. સર્વેએ નિયમિત અને સમયસર હાજર રહેવું.' : 'All students and staff are informed to follow the updated school schedule and attend regularly on time.'
       },
-      {
-        id: 'low-att',
-        title: gu ? 'વાલીઓને નિયમિત હાજરી માટે સૂચના' : 'Parent Regular Attendance Appeal',
-        text: gu
-          ? ('નમસ્તે વાલીશ્રી,\n' + schoolNm + ' તરફથી નમ્ર વિનંતી છે કે આપના બાળકને દરરોજ સમયસર અને નિયમિત શાળાએ મોકલો. સતત ગેરહાજરીથી અભ્યાસ અને પરીક્ષા પરિણામ પર અસર થાય છે. કોઈ સમસ્યા હોય તો શાળાએ રૂબરૂ મળવા વિનંતી.\n\n— ' + prn)
-          : ('Dear Parent,\nGreetings from ' + schoolNm + '. Please ensure your child attends school regularly and on time. Continuous absence impacts exam preparation and results. Kindly contact the school for any support.\n\n— ' + prn)
+      CLASS: {
+        target: gu ? 'ધોરણ 9 / 10 ના વિદ્યાર્થીઓ' : 'Class 9 / 10 Students',
+        subj:   gu ? 'વર્ગ અભ્યાસ અને એકમ કસોટી અંગે સૂચના' : 'Class Academic & Test Notice',
+        body:   gu ? 'સંબંધિત ધોરણના તમામ વિદ્યાર્થીઓને જણાવવાનું કે આગામી એકમ કસોટી / પ્રોજેક્ટ કાર્ય સમયસર પૂર્ણ કરીને વર્ગ શિક્ષકશ્રી પાસે ચકાસાવવાનું રહેશે.' : 'All students of the class are instructed to complete their upcoming unit test preparation and notebooks on time.'
+      },
+      PARENT: {
+        target: gu ? 'સર્વે વાલીશ્રીઓ' : 'All Parents / Guardians',
+        subj:   gu ? 'વિદ્યાર્થીની નિયમિત હાજરી અને વાલી મિટિંગ બાબત' : 'Student Attendance & Parent Notice',
+        body:   gu ? 'સવિનય જણાવવાનું કે આપના બાળકને દરરોજ સમયસર શાળાએ મોકલવા નમ્ર વિનંતી છે. નિયમિત હાજરીથી અભ્યાસ અને બોર્ડ/વાર્ષિક પરિણામમાં ઉત્તમ સુધારો થાય છે.' : 'Dear Parents, kindly ensure your ward attends school regularly and punctually to maintain strong academic performance.'
       }
-    ];
+    };
 
-    return (
-      '<div class="stack-md">' +
-        drafts.map(function (dr) {
-          return '<div class="card"><div class="card-head"><div><h4 class="card-title">📝 ' + esc(dr.title) + '</h4></div>' +
-            '<button type="button" class="btn btn-teal btn-sm" data-prn-act="copy-draft" data-id="' + dr.id + '">📋 ' + (gu ? 'કોપી કરો' : 'Copy Text') + '</button></div>' +
-            '<div class="card-pad"><pre id="prn-draft-' + dr.id + '" class="ops-copy-box">' + esc(dr.text) + '</pre></div></div>';
-        }).join('') +
-      '</div>'
-    );
+    const body = '<form class="stack-md">' +
+      '<div class="form-grid-3">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'નોટિસ પ્રકાર' : 'Notice Type') + '</label><select id="fpn-type" class="select-control">' +
+          '<option value="TEACHER">' + (gu ? 'શિક્ષક નોટિસ' : 'Teacher Notice') + '</option>' +
+          '<option value="SCHOOL">' + (gu ? 'શાળા નોટિસ' : 'School Notice') + '</option>' +
+          '<option value="CLASS">' + (gu ? 'વર્ગ નોટિસ' : 'Class Notice') + '</option>' +
+          '<option value="PARENT">' + (gu ? 'વિદ્યાર્થી–વાલી નોટિસ' : 'Student–Parent Notice') + '</option>' +
+        '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'નોટિસ નં.' : 'Notice No.') + '</label><input type="text" id="fpn-no" class="input-control" value="' + esc(nextNo) + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ' : 'Date') + '</label><input type="date" id="fpn-date" class="input-control" value="' + calc.todayIso() + '" /></div>' +
+      '</div>' +
+      '<div class="btn-row"><button type="button" id="fpn-fill-tpl" class="chip-preset">✨ ' + (gu ? 'પસંદ કરેલ પ્રકારનો નમૂનો ભરો' : 'Auto-Fill Template') + '</button></div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રતિ (કોને સંબોધીને)' : 'To / Recipient') + '</label><input type="text" id="fpn-target" class="input-control" value="' + esc(templates.TEACHER.target) + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'વિષય*' : 'Subject*') + '</label><input type="text" id="fpn-subj" class="input-control" /></div>' +
+      '</div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'નોટિસની સંપૂર્ણ વિગત*' : 'Notice Text*') + '</label><textarea id="fpn-body" rows="4" class="textarea-control"></textarea></div>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="fpn-save" class="btn btn-primary btn-sm">💾 ' + (gu ? 'નોટિસ સેવ કરો' : 'Save Notice') + '</button>';
+    global.SS_UI.openModal(gu ? '📢 નવી સત્તાવાર નોટિસ બનાવો' : '📢 Create Official Notice', body, foot);
+
+    const fillTpl = function () {
+      const tp = document.getElementById('fpn-type').value;
+      const t = templates[tp] || templates.SCHOOL;
+      document.getElementById('fpn-target').value = t.target;
+      document.getElementById('fpn-subj').value = t.subj;
+      document.getElementById('fpn-body').value = t.body;
+    };
+    document.getElementById('fpn-fill-tpl').addEventListener('click', fillTpl);
+    document.getElementById('fpn-type').addEventListener('change', function () {
+      const t = templates[this.value];
+      if (t && !document.getElementById('fpn-subj').value.trim()) {
+        document.getElementById('fpn-target').value = t.target;
+      }
+    });
+
+    document.getElementById('fpn-save').addEventListener('click', function () {
+      const subj = (document.getElementById('fpn-subj').value || '').trim();
+      const bodyTxt = (document.getElementById('fpn-body').value || '').trim();
+      if (!subj || !bodyTxt) { global.SS_UI.showToast(gu ? 'વિષય અને નોટિસ વિગત દાખલ કરો.' : 'Enter subject and body.', 'error'); return; }
+      global.SS_STORE.upsertRow('prn_notices', {
+        academic_year: ay,
+        notice_no: (document.getElementById('fpn-no').value || '').trim() || nextNo,
+        notice_date: document.getElementById('fpn-date').value || calc.todayIso(),
+        notice_type: document.getElementById('fpn-type').value,
+        target_label: (document.getElementById('fpn-target').value || '').trim(),
+        subject: subj,
+        body_text: bodyTxt,
+        issued_by: pickBi(st.school.principal_name_en, st.school.principal_name_gu, '')
+      });
+      global.SS_UI.closeModal();
+      global.SS_UI.showToast(gu ? 'નોટિસ સેવ થઈ! હવે PDF ડાઉનલોડ કરી શકો છો.' : 'Notice saved!', 'success');
+      activeTab = 'notices';
+      refresh();
+    });
   }
 
-  /* ---------- MODALS ---------- */
+  function openVisitorModal() {
+    const st = global.SS_STORE.getState();
+    const calc = global.SS_OPS_CALC;
+    const gu = isGu();
+    const body = '<form class="stack-md">' +
+      '<div class="form-grid-3">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ' : 'Date') + '</label><input type="date" id="fpv-date" class="input-control" value="' + calc.todayIso() + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'આવ્યા સમય' : 'In Time') + '</label><input type="time" id="fpv-in" class="input-control" value="' + calc.currentTimeHHMM() + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'ગયા સમય (વૈકલ્પિક)' : 'Out Time (Optional)') + '</label><input type="time" id="fpv-out" class="input-control" /></div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'મુલાકાતીનું નામ*' : 'Visitor Name*') + '</label><input type="text" id="fpv-name" class="input-control" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'મોબાઇલ નં.' : 'Mobile No.') + '</label><input type="tel" id="fpv-mob" maxlength="10" class="input-control" /></div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'હોદ્દો / સંસ્થા / ગામ' : 'Org / Designation') + '</label><input type="text" id="fpv-org" class="input-control" placeholder="દા.ત., CRC / વાલી / ગ્રામ આગેવાન" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'મુલાકાતનું કારણ*' : 'Purpose*') + '</label><input type="text" id="fpv-purp" class="input-control" placeholder="દા.ત., પ્રવેશ તપાસ / શાળા મુલાકાત" /></div>' +
+      '</div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'નોંધ' : 'Remarks') + '</label><input type="text" id="fpv-rem" class="input-control" /></div>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="fpv-save" class="btn btn-primary btn-sm">💾 ' + (gu ? 'મુલાકાતી નોંધો' : 'Save Visitor') + '</button>';
+    global.SS_UI.openModal(gu ? '🧾 મુલાકાતી રજીસ્ટર નોંધ' : '🧾 Add Visitor Entry', body, foot);
+
+    document.getElementById('fpv-save').addEventListener('click', function () {
+      const nm = (document.getElementById('fpv-name').value || '').trim();
+      const purp = (document.getElementById('fpv-purp').value || '').trim();
+      if (!nm || !purp) { global.SS_UI.showToast(gu ? 'મુલાકાતીનું નામ અને કારણ લખો.' : 'Enter visitor name and purpose.', 'error'); return; }
+      global.SS_STORE.upsertRow('prn_visitors', {
+        academic_year: (st.school && st.school.academic_year) || '2026-27',
+        visit_date: document.getElementById('fpv-date').value || calc.todayIso(),
+        visitor_name: nm,
+        mobile: (document.getElementById('fpv-mob').value || '').trim(),
+        org_desig: (document.getElementById('fpv-org').value || '').trim(),
+        purpose: purp,
+        in_time: document.getElementById('fpv-in').value || calc.currentTimeHHMM(),
+        out_time: document.getElementById('fpv-out').value || '',
+        remarks: (document.getElementById('fpv-rem').value || '').trim()
+      });
+      global.SS_UI.closeModal();
+      global.SS_UI.showToast(gu ? 'મુલાકાતી નોંધાયા!' : 'Visitor recorded!', 'success');
+      activeTab = 'registers';
+      regSubTab = 'visitors';
+      refresh();
+    });
+  }
+
+  function openMovementModal() {
+    const st = global.SS_STORE.getState();
+    const calc = global.SS_OPS_CALC;
+    const gu = isGu();
+    const staff = (st.staff || []).filter(function (t) { return t.is_active !== false; });
+    const staffOpts = '<option value="">' + (gu ? '— સ્ટાફ પસંદ કરો —' : '— Select Staff —') + '</option>' +
+      staff.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(pickBi(t.name_en, t.name_gu)) + '</option>'; }).join('');
+
+    const body = '<form class="stack-md">' +
+      '<div class="form-grid-3">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ' : 'Date') + '</label><input type="date" id="fpmv-date" class="input-control" value="' + calc.todayIso() + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'જવા સમય' : 'Out Time') + '</label><input type="time" id="fpmv-out" class="input-control" value="' + calc.currentTimeHHMM() + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'પરત સમય (વૈકલ્પિક)' : 'Return Time') + '</label><input type="time" id="fpmv-in" class="input-control" /></div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'સ્ટાફ સભ્ય' : 'Staff Member') + '</label><select id="fpmv-staff" class="select-control">' + staffOpts + '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'અથવા નામ લખો*' : 'Or Staff Name*') + '</label><input type="text" id="fpmv-name" class="input-control" /></div>' +
+      '</div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'જવાનું કારણ / કચેરી*' : 'Reason / Destination*') + '</label><input type="text" id="fpmv-reason" class="input-control" placeholder="દા.ત., બેંક કામ / તાલુકા પંચાયત / DEO કચેરી" /></div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'નોંધ' : 'Remarks') + '</label><input type="text" id="fpmv-rem" class="input-control" /></div>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="fpmv-save" class="btn btn-primary btn-sm">💾 ' + (gu ? 'મૂવમેન્ટ નોંધો' : 'Save Movement') + '</button>';
+    global.SS_UI.openModal(gu ? '🚶 સ્ટાફ મૂવમેન્ટ રજીસ્ટર' : '🚶 Log Staff Movement', body, foot);
+
+    document.getElementById('fpmv-staff').addEventListener('change', function () {
+      const tr = staff.find(function (t) { return t.id === document.getElementById('fpmv-staff').value; });
+      if (tr) document.getElementById('fpmv-name').value = pickBi(tr.name_en, tr.name_gu);
+    });
+
+    document.getElementById('fpmv-save').addEventListener('click', function () {
+      const sId = document.getElementById('fpmv-staff').value || null;
+      const sName = (document.getElementById('fpmv-name').value || '').trim();
+      const reason = (document.getElementById('fpmv-reason').value || '').trim();
+      if (!sName || !reason) { global.SS_UI.showToast(gu ? 'સ્ટાફનું નામ અને કારણ દાખલ કરો.' : 'Enter staff name and reason.', 'error'); return; }
+      const inT = document.getElementById('fpmv-in').value || '';
+      global.SS_STORE.upsertRow('prn_movements', {
+        academic_year: (st.school && st.school.academic_year) || '2026-27',
+        move_date: document.getElementById('fpmv-date').value || calc.todayIso(),
+        staff_id: sId,
+        staff_name: sName,
+        reason: reason,
+        out_time: document.getElementById('fpmv-out').value || calc.currentTimeHHMM(),
+        in_time: inT,
+        status: inT ? 'RETURNED' : 'OUT',
+        remarks: (document.getElementById('fpmv-rem').value || '').trim()
+      });
+      global.SS_UI.closeModal();
+      global.SS_UI.showToast(gu ? 'મૂવમેન્ટ નોંધાઈ!' : 'Movement logged!', 'success');
+      activeTab = 'registers';
+      regSubTab = 'movements';
+      refresh();
+    });
+  }
+
   function openCircularModal() {
     const st = global.SS_STORE.getState();
     const calc = global.SS_OPS_CALC;
@@ -384,7 +669,7 @@
     const gu = isGu();
     const body = '<form class="stack-md">' +
       '<div class="form-grid-3">' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'સભા પ્રકાર' : 'Type') + '</label><select id="fpm-type" class="select-control"><option value="STAFF">STAFF</option><option value="SMC">SMC</option><option value="PTA">PTA</option><option value="OTHER">OTHER</option></select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'સભા પ્રકાર' : 'Type') + '</label><select id="fpm-type" class="select-control"><option value="STAFF">' + (gu ? 'સ્ટાફ સભા (STAFF)' : 'STAFF') + '</option><option value="OTHER">' + (gu ? 'અન્ય સભા (OTHER)' : 'OTHER') + '</option></select></div>' +
         '<div class="field-group"><label class="field-label">' + (gu ? 'સભા / ઠરાવ નં.' : 'Meeting No.') + '</label><input type="text" id="fpm-no" class="input-control" placeholder="ઠરાવ-01" /></div>' +
         '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ' : 'Date') + '</label><input type="date" id="fpm-date" class="input-control" value="' + calc.todayIso() + '" /></div>' +
       '</div>' +
@@ -397,7 +682,7 @@
     '</form>';
     const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
       '<button type="button" id="fpm-save" class="btn btn-primary btn-sm">💾 ' + (gu ? 'સભા સેવ કરો' : 'Save Meeting') + '</button>';
-    global.SS_UI.openModal(gu ? '🤝 નવી સભા અને ઠરાવ નોંધ' : '🤝 Add Meeting & Resolutions', body, foot);
+    global.SS_UI.openModal(gu ? '🤝 નવી સ્ટાફ સભા અને ઠરાવ નોંધ' : '🤝 Add Staff Meeting & Resolutions', body, foot);
 
     document.getElementById('fpm-save').addEventListener('click', function () {
       const resTxt = (document.getElementById('fpm-res').value || '').trim();
@@ -460,7 +745,7 @@
     });
   }
 
-  /* ---------- DELEGATED EVENTS ---------- */
+  /* ---------- DELEGATED EVENTS (WITH SAFE DELETE CONFIRMATIONS) ---------- */
   function bindEvents(container) {
     if (container.dataset.prnBound === '1') return;
     container.dataset.prnBound = '1';
@@ -477,8 +762,13 @@
       const gu = lang === 'gu';
 
       if (act === 'tab') { activeTab = val; refresh(); }
+      else if (act === 'filter-notice') { noticeTypeFilter = val; refresh(); }
       else if (act === 'filter-dir') { dirFilter = val; refresh(); }
+      else if (act === 'reg-sub') { regSubTab = val; refresh(); }
       else if (act === 'filter-log') { logFilter = val; refresh(); }
+      else if (act === 'open-notice') { openNoticeModal(); }
+      else if (act === 'open-visitor') { openVisitorModal(); }
+      else if (act === 'open-move') { openMovementModal(); }
       else if (act === 'open-circ') { openCircularModal(); }
       else if (act === 'open-meet') { openMeetingModal(); }
       else if (act === 'open-log') { openLogModal(); }
@@ -490,9 +780,64 @@
           refresh();
         }
       }
-      else if (act === 'del-circ') { global.SS_STORE.deleteRow('prn_circulars', id); refresh(); }
-      else if (act === 'del-meet') { global.SS_STORE.deleteRow('prn_meetings', id); refresh(); }
-      else if (act === 'del-log') { global.SS_STORE.deleteRow('prn_logs', id); refresh(); }
+      else if (act === 'mark-vis-out') {
+        const v = (st.prn_visitors || []).find(function (x) { return x.id === id; });
+        if (v) {
+          global.SS_STORE.upsertRow('prn_visitors', Object.assign({}, v, { out_time: calc.currentTimeHHMM() }));
+          global.SS_UI.showToast(gu ? 'મુલાકાતી ગયા સમય નોંધાયો!' : 'Out time stamped!', 'success');
+          refresh();
+        }
+      }
+      else if (act === 'mark-move-in') {
+        const m = (st.prn_movements || []).find(function (x) { return x.id === id; });
+        if (m) {
+          global.SS_STORE.upsertRow('prn_movements', Object.assign({}, m, { in_time: calc.currentTimeHHMM(), status: 'RETURNED' }));
+          global.SS_UI.showToast(gu ? 'સ્ટાફ પરત સમય નોંધાયો!' : 'Return time stamped!', 'success');
+          refresh();
+        }
+      }
+      else if (act === 'del-notice') {
+        global.SS_UI.openConfirm(gu ? 'નોટિસ દૂર કરવી છે?' : 'Delete Notice?', gu ? 'આ સત્તાવાર નોટિસ કાયમ માટે દૂર થશે.' : 'Permanently delete this notice?', function () {
+          global.SS_STORE.deleteRow('prn_notices', id);
+          global.SS_UI.showToast(gu ? 'નોટિસ દૂર થઈ.' : 'Notice deleted.', 'info');
+          refresh();
+        });
+      }
+      else if (act === 'del-circ') {
+        global.SS_UI.openConfirm(gu ? 'પત્ર નોંધ દૂર કરવી છે?' : 'Delete Letter?', gu ? 'આ આવક/જાવક પત્ર નોંધ કાયમ માટે દૂર થશે.' : 'Permanently delete this letter entry?', function () {
+          global.SS_STORE.deleteRow('prn_circulars', id);
+          global.SS_UI.showToast(gu ? 'પત્ર નોંધ દૂર થઈ.' : 'Letter deleted.', 'info');
+          refresh();
+        });
+      }
+      else if (act === 'del-visitor') {
+        global.SS_UI.openConfirm(gu ? 'મુલાકાતી નોંધ દૂર કરવી છે?' : 'Delete Visitor?', gu ? 'આ મુલાકાતી નોંધ દૂર થશે.' : 'Remove this visitor entry?', function () {
+          global.SS_STORE.deleteRow('prn_visitors', id);
+          global.SS_UI.showToast(gu ? 'મુલાકાતી નોંધ દૂર થઈ.' : 'Visitor deleted.', 'info');
+          refresh();
+        });
+      }
+      else if (act === 'del-move') {
+        global.SS_UI.openConfirm(gu ? 'મૂવમેન્ટ નોંધ દૂર કરવી છે?' : 'Delete Movement?', gu ? 'આ મૂવમેન્ટ નોંધ દૂર થશે.' : 'Remove this movement entry?', function () {
+          global.SS_STORE.deleteRow('prn_movements', id);
+          global.SS_UI.showToast(gu ? 'મૂવમેન્ટ નોંધ દૂર થઈ.' : 'Movement deleted.', 'info');
+          refresh();
+        });
+      }
+      else if (act === 'del-meet') {
+        global.SS_UI.openConfirm(gu ? 'સભા નોંધ દૂર કરવી છે?' : 'Delete Meeting?', gu ? 'આ સભા અને ઠરાવ નોંધ કાયમ માટે દૂર થશે.' : 'Permanently delete this meeting record?', function () {
+          global.SS_STORE.deleteRow('prn_meetings', id);
+          global.SS_UI.showToast(gu ? 'સભા નોંધ દૂર થઈ.' : 'Meeting deleted.', 'info');
+          refresh();
+        });
+      }
+      else if (act === 'del-log') {
+        global.SS_UI.openConfirm(gu ? 'લોગબુક નોંધ દૂર કરવી છે?' : 'Delete Log Entry?', gu ? 'આ લોગબુક નોંધ કાયમ માટે દૂર થશે.' : 'Permanently delete this log entry?', function () {
+          global.SS_STORE.deleteRow('prn_logs', id);
+          global.SS_UI.showToast(gu ? 'લોગબુક નોંધ દૂર થઈ.' : 'Log deleted.', 'info');
+          refresh();
+        });
+      }
       else if (act === 'toggle-log') {
         const l = (st.prn_logs || []).find(function (x) { return x.id === id; });
         if (l) {
@@ -512,8 +857,31 @@
         const snap = calc.computePrincipalSnapshot(st, calc.todayIso());
         await global.SS_OPS_PDF.exportPrincipalBriefPdf(snap, st.school, lang);
       }
+      else if (act === 'pdf-notice') {
+        const n = (st.prn_notices || []).find(function (x) { return x.id === id; });
+        if (n) await global.SS_OPS_PDF.exportOfficialNoticePdf(n, st.school, lang);
+      }
+      else if (act === 'copy-notice') {
+        const n = (st.prn_notices || []).find(function (x) { return x.id === id; });
+        if (n && navigator.clipboard) {
+          const schoolNm = pickBi(st.school.school_name_en, st.school.school_name_gu, '');
+          const txt = schoolNm + '\n' + (n.notice_no ? (n.notice_no + ' | ') : '') + calc.fmtDate(n.notice_date) + '\n' + (gu ? 'વિષય: ' : 'Subject: ') + n.subject + '\n\n' + n.body_text;
+          try {
+            await navigator.clipboard.writeText(txt);
+            global.SS_UI.showToast(gu ? '📋 નોટિસ કોપી થઈ (WhatsApp માટે તૈયાર)!' : '📋 Notice copied!', 'success');
+          } catch (err) {
+            global.SS_UI.showToast(gu ? 'કોપી કરવામાં મુશ્કેલી આવી.' : 'Copy failed.', 'error');
+          }
+        }
+      }
       else if (act === 'pdf-circ') {
         await global.SS_OPS_PDF.exportCircularRegisterPdf(st.prn_circulars || [], dirFilter, st.school, lang);
+      }
+      else if (act === 'pdf-visitors') {
+        await global.SS_OPS_PDF.exportVisitorRegisterPdf(st.prn_visitors || [], st.school, lang);
+      }
+      else if (act === 'pdf-moves') {
+        await global.SS_OPS_PDF.exportMovementRegisterPdf(st.prn_movements || [], st.school, lang);
       }
       else if (act === 'pdf-meet') {
         const m = (st.prn_meetings || []).find(function (x) { return x.id === id; });
@@ -522,17 +890,6 @@
       else if (act === 'xl-all') {
         if (global.SS_EXCEL && global.SS_EXCEL.exportPrincipalWorkbook) {
           global.SS_EXCEL.exportPrincipalWorkbook(st, lang);
-        }
-      }
-      else if (act === 'copy-draft') {
-        const pre = document.getElementById('prn-draft-' + id);
-        if (pre && navigator.clipboard) {
-          try {
-            await navigator.clipboard.writeText(pre.textContent);
-            global.SS_UI.showToast(gu ? '📋 સૂચના કોપી થઈ ગઈ!' : '📋 Draft copied!', 'success');
-          } catch (err) {
-            global.SS_UI.showToast(gu ? 'કોપી કરવામાં મુશ્કેલી આવી.' : 'Copy failed.', 'error');
-          }
         }
       }
     });
