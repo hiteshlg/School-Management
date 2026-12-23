@@ -76,6 +76,7 @@
       { id: 'gr',      icon: '🗂️',  bg: '#EFF6FF', title: t('navGr'),      desc: t('modGrDesc') },
       { id: 'exam',    icon: '📝',  bg: '#FEF3C7', title: t('navExam'),    desc: t('modExamDesc') },
       { id: 'result',  icon: '🏆',  bg: '#F0FDF4', title: t('navResult'),  desc: t('modResultDesc') },
+      { id: 'finance', icon: '💰',  bg: '#ECFDF5', title: t('navFinance'), desc: t('modFinanceDesc') },
       { id: 'reports', icon: '📄',  bg: '#F5F3FF', title: t('navReports'), desc: t('modReportsDesc') },
       { id: 'setting', icon: '⚙️',  bg: '#EEF4FA', title: t('navSetting'), desc: t('modSettingDesc') }
     ];
@@ -144,6 +145,7 @@
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="exam"><span>📝</span><span>' + esc(t('qaExamPlan')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="staff"><span>👨‍🏫</span><span>' + esc(t('qaStaffSubject')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="staff"><span>📅</span><span>' + esc(t('qaTimetable')) + '</span></button>' +
+              '<button type="button" class="qa-btn qa-btn-soft" data-nav="finance"><span>💰</span><span>' + esc(t('qaFinance')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="reports"><span>📄</span><span>' + esc(t('qaReports')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="setting"><span>🏫</span><span>' + esc(t('qaSettings')) + '</span></button>' +
             '</div>' +

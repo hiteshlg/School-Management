@@ -33,6 +33,8 @@
   let ttClassId = '';
   let ttTeacherId = '';
 
+  let finFy = '';
+
   function openForStudent(studentId) {
     activeTab = 'gr';
     grStudentId = studentId || '';
@@ -72,14 +74,16 @@
       { id: 'result',    icon: '🏆', label: isGu ? 'પરિણામ અને ગુણપત્રક' : 'Result & Marksheets' },
       { id: 'exam',      icon: '📝', label: isGu ? 'પરીક્ષા આયોજન' : 'Exam Planning' },
       { id: 'gr',        icon: '🗂️', label: isGu ? 'GR અને પ્રમાણપત્રો' : 'GR & Certificates' },
-      { id: 'timetable', icon: '📅', label: isGu ? 'સ્ટાફ અને ટાઇમટેબલ' : 'Staff & Time Table' }
+      { id: 'timetable', icon: '📅', label: isGu ? 'સ્ટાફ અને ટાઇમટેબલ' : 'Staff & Time Table' },
+      { id: 'finance',   icon: '💰', label: isGu ? 'હિસાબ અને બિલ' : 'Accounts & Bills' }
     ];
 
     let bodyHtml = '';
     if (activeTab === 'result') bodyHtml = renderResultReports(st, isGu, esc);
     else if (activeTab === 'exam') bodyHtml = renderExamReports(st, isGu, esc);
     else if (activeTab === 'gr') bodyHtml = renderGrReports(st, isGu, esc);
-    else bodyHtml = renderTimetableReports(st, isGu, esc);
+    else if (activeTab === 'timetable') bodyHtml = renderTimetableReports(st, isGu, esc);
+    else bodyHtml = renderFinanceReports(st, isGu, esc);
 
     container.innerHTML =
       '<div class="stack-lg">' +
@@ -513,6 +517,83 @@
     );
   }
 
+
+  /* ========================================================================
+     TAB 5: FINANCE, ACCOUNTS, GRANTS, BILLS & DEAD STOCK REPORTS
+     ======================================================================== */
+  function renderFinanceReports(st, isGu, esc) {
+    const calc = global.SS_FIN_CALC;
+    if (!calc) return '';
+    if (!finFy) finFy = calc.getDefaultFY();
+    const fyOpts = calc.getFYOptions(st);
+    const snap = calc.computeFinanceSnapshot(st, finFy);
+
+    return (
+      '<div class="stack-lg">' +
+        '<div class="card"><div class="card-pad" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">' +
+          '<div class="btn-row">' +
+            '<label class="field-label" style="margin:0;">' + (isGu ? 'નાણાકીય વર્ષ (FY):' : 'Financial Year:') + '</label>' +
+            '<select id="rep-fin-fy" class="select-control" style="height:40px;width:auto;min-width:130px;">' +
+              fyOpts.map(function (y) { return '<option value="' + esc(y) + '"' + (y === finFy ? ' selected' : '') + '>FY ' + esc(y) + '</option>'; }).join('') +
+            '</select>' +
+          '</div>' +
+          '<span class="badge badge-navy">' + (isGu ? 'સંકલિત બેલેન્સ: ' : 'Combined Balance: ') + esc(calc.fmtRs(snap.totals.closing)) + '</span>' +
+        '</div></div>' +
+
+        '<div class="grid-2">' +
+          reportTile('📑', '#EEF4FA',
+            isGu ? 'સંકલિત 3-ખાતા હિસાબ સારાંશ PDF' : 'Combined 3-Account Summary PDF',
+            isGu ? 'રોકડ, આચાર્ય ખાતું, SMC ખાતું, ગ્રાન્ટ બેલેન્સ અને ઓડિટ પેરિટી રિપોર્ટ.' : 'Cash, Principal & SMC closings, Grant balances & Audit health summary.',
+            'A4 Portrait',
+            '<button type="button" id="btn-rep-fin-summary" class="btn btn-primary btn-sm">⬇️ PDF</button>'
+          ) +
+          reportTile('💵', '#E6FAF7',
+            isGu ? 'રોકડ રોજમેળ (Cash Book) PDF' : 'School Cash Book PDF',
+            isGu ? 'તમામ રોકડ આવક, ખર્ચ, કોન્ટ્રા અને ચાલુ સિલક સાથે A4 લેન્ડસ્કેપ રોજમેળ.' : 'Complete Cash account ledger with running balance.',
+            'A4 Landscape',
+            '<button type="button" id="btn-rep-fin-cash" class="btn btn-teal btn-sm">⬇️ PDF</button>'
+          ) +
+          reportTile('🏛️', '#EFF6FF',
+            isGu ? 'આચાર્ય ખાતાવહી (Principal Book) PDF' : 'Principal Account Book PDF',
+            isGu ? 'આચાર્ય બેંક ખાતાની વાઉચરવાર ખાતાવહી અને બંધ સિલક પત્રક.' : 'Voucher-by-voucher Principal bank account ledger.',
+            'A4 Landscape',
+            '<button type="button" id="btn-rep-fin-prn" class="btn btn-primary btn-sm">⬇️ PDF</button>'
+          ) +
+          reportTile('🤝', '#F0FDFA',
+            isGu ? 'SMC ખાતાવહી (SMC Account Book) PDF' : 'SMC Account Book PDF',
+            isGu ? 'SMC ઠરાવ નંબર, ગ્રાન્ટ અને ખર્ચ સાથે SMC ખાતાની સત્તાવાર ખાતાવહી.' : 'Official SMC bank ledger with resolution numbers & grants.',
+            'A4 Landscape',
+            '<button type="button" id="btn-rep-fin-smc" class="btn btn-teal btn-sm">⬇️ PDF</button>'
+          ) +
+          reportTile('🧾', '#FEF3C7',
+            isGu ? 'બિલ ફાઈલ ઇન્ડેક્સ પત્રક PDF' : 'Bill Vault Box-File Index PDF',
+            isGu ? 'ફાઈલ નં., બિલ નં., વેપારી, કુલ રકમ અને ચૂકવણી સ્થિતિનો ઇન્ડેક્સ.' : 'Box-file cover index with bill numbers, vendors & payment status.',
+            snap.bills.length + ' Bills',
+            '<button type="button" id="btn-rep-fin-bills" class="btn btn-primary btn-sm">⬇️ PDF</button>'
+          ) +
+          reportTile('🎁', '#F5F3FF',
+            isGu ? 'શાળા દાતા રજીસ્ટર PDF' : 'School Donor Register PDF',
+            isGu ? 'રોકડ અને વસ્તુ દાન આપનાર તમામ દાતાઓનું નાણાકીય વર્ષવાર રજીસ્ટર.' : 'Complete Cash & In-Kind Donor register for FY ' + finFy + '.',
+            snap.donors.length + ' Donors',
+            '<button type="button" id="btn-rep-fin-donors" class="btn btn-primary btn-sm">⬇️ PDF</button>'
+          ) +
+          reportTile('🪑', '#FFF1F2',
+            isGu ? 'કાયમી ડેડસ્ટોક રજીસ્ટર PDF' : 'Permanent Dead Stock Register PDF',
+            isGu ? 'રૂમ, જથ્થો, કિંમત, સ્રોત અને રાઇટ-ઓફ ઠરાવ નંબર સાથે ડેડસ્ટોક.' : 'Full asset register with room, qty, value, source & condition.',
+            snap.assets.length + ' Items',
+            '<button type="button" id="btn-rep-fin-assets" class="btn btn-primary btn-sm">⬇️ PDF</button>'
+          ) +
+          reportTile('📗', '#DCFCE7',
+            isGu ? 'સંપૂર્ણ હિસાબ Excel વર્કબુક (.xlsx)' : 'Complete Finance Excel Workbook (.xlsx)',
+            isGu ? '6 શીટ્સ: 3-ખાતા સારાંશ, રોજમેળ, ગ્રાન્ટ, બિલ વોલ્ટ, દાતા અને ડેડસ્ટોક.' : '6 Sheets: Summary, Cashbook, Grants, Bills, Donors & Dead Stock.',
+            '6-Sheet XLSX',
+            '<button type="button" id="btn-rep-fin-xl" class="btn btn-teal btn-sm">📊 Excel (.xlsx)</button>'
+          ) +
+        '</div>' +
+      '</div>'
+    );
+  }
+
   /* ========================================================================
      BIND ALL CENTRAL REPORT DOWNLOAD EVENTS
      ======================================================================== */
@@ -892,6 +973,27 @@
       });
       global.SS_EXCEL.exportSheets([{ name: 'Staff & Workload', rows: rows }], 'Staff_Workload_' + ay);
     });
+
+    /* --- TAB 5: FINANCE REPORTS EVENTS --- */
+    const fFySel = document.getElementById('rep-fin-fy');
+    if (fFySel) fFySel.addEventListener('change', function () { finFy = fFySel.value; render(container); });
+
+    const getFinSnap = function () {
+      const fy = finFy || global.SS_FIN_CALC.getDefaultFY();
+      return global.SS_FIN_CALC.computeFinanceSnapshot(st, fy);
+    };
+    const bindFinBtn = function (id, fn) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', fn);
+    };
+    bindFinBtn('btn-rep-fin-summary', function () { global.SS_FIN_PDF.exportCombinedSummaryPdf(getFinSnap(), st.school, lang); });
+    bindFinBtn('btn-rep-fin-cash',    function () { global.SS_FIN_PDF.exportAccountBookPdf(getFinSnap(), 'CASH', st.school, lang); });
+    bindFinBtn('btn-rep-fin-prn',     function () { global.SS_FIN_PDF.exportAccountBookPdf(getFinSnap(), 'PRINCIPAL', st.school, lang); });
+    bindFinBtn('btn-rep-fin-smc',     function () { global.SS_FIN_PDF.exportAccountBookPdf(getFinSnap(), 'SMC', st.school, lang); });
+    bindFinBtn('btn-rep-fin-bills',   function () { global.SS_FIN_PDF.exportBillIndexPdf(getFinSnap(), st.school, lang); });
+    bindFinBtn('btn-rep-fin-donors',  function () { global.SS_FIN_PDF.exportDonorRegisterPdf(getFinSnap(), st.school, lang); });
+    bindFinBtn('btn-rep-fin-assets',  function () { global.SS_FIN_PDF.exportDeadStockPdf(getFinSnap(), st.school, lang, ''); });
+    bindFinBtn('btn-rep-fin-xl',      function () { global.SS_EXCEL.exportFinanceWorkbook(getFinSnap(), lang); });
   }
 
   global.SS_MOD_REPORTS = { render, openForStudent };
