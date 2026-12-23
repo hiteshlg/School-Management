@@ -104,7 +104,7 @@
 
     const tabs = [
       { id: 'staff',     icon: '👨‍🏫', label: isGu ? 'સ્ટાફ પ્રોફાઈલ' : 'Staff Profiles', count: (st.staff || []).length },
-      { id: 'leaves',    icon: '📝',  label: isGu ? 'રજા અરજી & CL' : 'Leave & CL', count: (st.staff_leaves || []).length },
+      { id: 'leaves',    icon: '📝',  label: isGu ? 'રજા & વળતર રજા' : 'Leaves & Comp-Off', count: (st.staff_leaves || []).length },
       { id: 'trainings', icon: '🎓',  label: isGu ? 'તાલીમ રજીસ્ટર' : 'Trainings', count: (st.staff_trainings || []).length },
       { id: 'classes',   icon: '🏫',  label: isGu ? 'ધોરણ અને ગુણ' : 'Classes & Marks', count: (st.classes || []).length },
       { id: 'subjects',  icon: '📚',  label: isGu ? 'વિષયો & A–E' : 'Subjects & A–E', count: (st.subjects || []).length },
@@ -168,7 +168,7 @@
               '<div style="font-size:11.5px;color:var(--text-muted);">' +
                 [tr.qualification, tr.mobile ? ('📞 ' + tr.mobile) : '', tr.gpf_cpf_no ? ('GPF/CPF: ' + tr.gpf_cpf_no) : ''].filter(Boolean).map(esc).join(' • ') +
               '</div>' +
-              '<div style="font-size:11px;color:var(--teal-700);font-weight:600;margin-top:2px;">CL: ' + computeClUsed(st, tr.id) + ' / ' + (tr.cl_quota || 12) + (tr.joining_date ? (' • ' + (isGu ? 'દાખલ: ' : 'Joined: ') + esc(tr.joining_date)) : '') + '</div>' +
+              '<div style="font-size:11px;color:var(--teal-700);font-weight:600;margin-top:2px;">CL: ' + computeClUsed(st, tr.id) + ' / ' + (tr.cl_quota || 12) + ' • ' + (isGu ? 'વળતર બાકી: ' : 'CO Bal: ') + computeCompOffStats(st, tr.id).balance + (tr.joining_date ? (' • ' + (isGu ? 'દાખલ: ' : 'Joined: ') + esc(tr.joining_date)) : '') + '</div>' +
             '</td>' +
             '<td class="text-center">' +
               '<div class="sign-mini-cell" id="staff-sign-box-' + esc(tr.id) + '">' + (tr.signature_path ? '...' : '<span style="font-size:11px;color:var(--text-faint);">—</span>') + '</div>' +
@@ -863,6 +863,26 @@
     return Math.round(total * 10) / 10;
   }
 
+  function computeCompOffStats(st, staffId) {
+    const ay = (st.school && st.school.academic_year) || '2026-27';
+    let earned = 0;
+    let used = 0;
+    (st.staff_comp_offs || []).forEach(function (c) {
+      if (c.staff_id === staffId && c.academic_year === ay) {
+        earned += Number(c.days_earned || 0);
+      }
+    });
+    (st.staff_leaves || []).forEach(function (lv) {
+      if (lv.staff_id === staffId && lv.leave_type === 'CO' && lv.status !== 'REJECTED' && lv.academic_year === ay) {
+        used += Number(lv.days_count || 0);
+      }
+    });
+    earned = Math.round(earned * 10) / 10;
+    used = Math.round(used * 10) / 10;
+    const balance = Math.round((earned - used) * 10) / 10;
+    return { earned: earned, used: used, balance: balance };
+  }
+
   function calcWorkingDaysBetween(fromIso, toIso, isHalf) {
     if (isHalf) return 0.5;
     if (!fromIso || !toIso) return 1;
@@ -886,7 +906,7 @@
     const p2 = String(lv.to_date).slice(0, 10).split('-').map(Number);
     const d1 = new Date(Date.UTC(p1[0], p1[1] - 1, p1[2]));
     const d2 = new Date(Date.UTC(p2[0], p2[1] - 1, p2[2]));
-    const code = lv.is_half_day ? 'HD' : (['CL', 'ML', 'EL', 'OD'].includes(lv.leave_type) ? lv.leave_type : 'CL');
+    const code = lv.is_half_day ? 'HD' : (['CL', 'CO', 'ML', 'EL', 'OD'].includes(lv.leave_type) ? lv.leave_type : 'CL');
     const cur = new Date(d1.getTime());
     let syncedDays = 0;
     while (cur <= d2 && syncedDays < 31) {
@@ -908,7 +928,7 @@
     return syncedDays;
   }
 
-  /* ---------- SUB-TAB 5: STAFF LEAVE APPLICATION & REGISTER ---------- */
+  /* ---------- SUB-TAB 5: STAFF LEAVE APPLICATION, CL & વળતર રજા (COMP-OFF) ---------- */
   function renderLeavesTab(st, isGu, esc) {
     const { pickBi } = global.SS_I18N;
     const staff = (st.staff || []).filter(function (t) { return t.is_active !== false; });
@@ -921,20 +941,32 @@
       return String(b.from_date || '').localeCompare(String(a.from_date || ''));
     });
 
+    const compList = (st.staff_comp_offs || []).filter(function (c) {
+      return leaveStaffFilter === 'ALL' || c.staff_id === leaveStaffFilter;
+    }).sort(function (a, b) {
+      return String(b.work_date || '').localeCompare(String(a.work_date || ''));
+    });
+
     const clSummaryChips = staff.map(function (t) {
       const used = computeClUsed(st, t.id);
       const q = Number(t.cl_quota || 12);
       const rem = Math.max(0, Math.round((q - used) * 10) / 10);
-      return '<span class="badge ' + (rem <= 2 ? 'badge-warn' : 'badge-navy') + '">' + esc(pickBi(t.name_en, t.name_gu)) + ': CL ' + used + '/' + q + '</span>';
+      const co = computeCompOffStats(st, t.id);
+      return '<span class="badge ' + (rem <= 2 ? 'badge-warn' : 'badge-navy') + '">' +
+        esc(pickBi(t.name_en, t.name_gu)) + ': CL ' + used + '/' + q +
+        ' • ' + (isGu ? 'વળતર: ' : 'CO: ') + co.balance + '/' + co.earned +
+      '</span>';
     }).join('');
 
     const rows = list.map(function (lv) {
       const t = staffMap[lv.staff_id];
       const inc = lv.incharge_staff_id ? staffMap[lv.incharge_staff_id] : null;
       const stCls = lv.status === 'APPROVED' ? 'badge-success' : lv.status === 'REJECTED' ? 'badge-danger' : 'badge-warn';
+      const tpBadge = lv.leave_type === 'CO' ? 'badge-teal' : 'badge-navy';
+      const tpTxt = lv.leave_type === 'CO' ? (isGu ? 'વળતર (CO)' : 'CO') : lv.leave_type;
       return '<tr>' +
         '<td><strong>' + esc(t ? pickBi(t.name_en, t.name_gu) : '—') + '</strong><div class="field-hint">' + (inc ? ((isGu ? 'ચાર્જ: ' : 'Incharge: ') + esc(pickBi(inc.name_en, inc.name_gu))) : '') + '</div></td>' +
-        '<td><span class="badge badge-navy">' + esc(lv.leave_type) + '</span>' + (lv.is_half_day ? ' <span class="badge badge-muted">0.5</span>' : '') + '</td>' +
+        '<td><span class="badge ' + tpBadge + '">' + esc(tpTxt) + '</span>' + (lv.is_half_day ? ' <span class="badge badge-muted">0.5</span>' : '') + '</td>' +
         '<td><strong>' + esc(lv.from_date) + '</strong> → ' + esc(lv.to_date) + '<div class="field-hint">' + lv.days_count + ' ' + (isGu ? 'દિવસ' : 'Day(s)') + '</div></td>' +
         '<td>' + esc(lv.reason || '—') + '</td>' +
         '<td class="text-center"><span class="badge ' + stCls + '">' + esc(lv.status) + '</span></td>' +
@@ -946,15 +978,31 @@
       '</tr>';
     }).join('');
 
+    const compRows = compList.map(function (c) {
+      const t = staffMap[c.staff_id];
+      const co = computeCompOffStats(st, c.staff_id);
+      return '<tr>' +
+        '<td><strong>' + esc(c.work_date) + '</strong></td>' +
+        '<td><strong>' + esc(t ? pickBi(t.name_en, t.name_gu) : '—') + '</strong><div class="field-hint">' + (isGu ? 'બાકી વળતર: ' : 'Avail CO: ') + '<strong>' + co.balance + '</strong></div></td>' +
+        '<td class="text-center"><span class="badge badge-success">+' + c.days_earned + '</span></td>' +
+        '<td>' + esc(c.reason || '—') + (c.order_ref ? ('<div class="field-hint">' + (isGu ? 'આદેશ: ' : 'Order: ') + esc(c.order_ref) + '</div>') : '') + '</td>' +
+        '<td><div class="btn-row">' +
+          (co.balance > 0 ? '<button type="button" class="btn btn-teal btn-sm" data-co-use="' + esc(c.staff_id) + '">✅ ' + (isGu ? 'વળતર ભોગવો' : 'Use CO') + '</button>' : '') +
+          '<button type="button" class="btn btn-danger-soft btn-sm" data-co-del="' + esc(c.id) + '">🗑️</button>' +
+        '</div></td>' +
+      '</tr>';
+    }).join('');
+
     return (
       '<div class="stack-lg">' +
         '<div class="card">' +
           '<div class="card-head">' +
-            '<div><h3 class="card-title"><span>📝</span><span>' + (isGu ? 'સ્ટાફ રજા અરજી અને CL રજીસ્ટર' : 'Staff Leave Applications & CL Register') + '</span></h3>' +
-            '<p class="card-subtitle">' + (isGu ? 'ગુજરાત સરકારી નમૂનાની પ્રિન્ટેબલ રજા અરજી PDF અને સ્ટાફ મસ્ટર સાથે સીધું સિંક.' : 'Printable Gujarat-format Leave Application PDFs synced with Staff Attendance Muster.') + '</p></div>' +
+            '<div><h3 class="card-title"><span>📝</span><span>' + (isGu ? 'સ્ટાફ રજા અરજી, CL અને વળતર રજા રજીસ્ટર' : 'Staff Leave Applications, CL & Comp-Off Register') + '</span></h3>' +
+            '<p class="card-subtitle">' + (isGu ? 'ગુજરાત સરકારી નમૂનાની પ્રિન્ટેબલ રજા અરજી PDF, વળતર રજા જમા/વપરાશ અને સ્ટાફ મસ્ટર સિંક.' : 'Printable Gujarat-format Leave PDFs, Compensatory Off (વળતર રજા) earn/use & Staff Muster sync.') + '</p></div>' +
             '<div class="btn-row">' +
+              '<button type="button" id="btn-co-add" class="btn btn-teal btn-sm">➕ ' + (isGu ? 'વળતર રજા જમા કરો' : 'Add Comp-Off') + '</button>' +
+              '<button type="button" id="btn-lv-add" class="btn btn-primary btn-sm">➕ ' + (isGu ? 'નવી રજા / વળતર અરજી' : 'New Leave / CO') + '</button>' +
               '<button type="button" id="btn-lv-reg-pdf" class="btn btn-soft btn-sm">📄 ' + (isGu ? 'રજા રજીસ્ટર PDF' : 'Register PDF') + '</button>' +
-              '<button type="button" id="btn-lv-add" class="btn btn-primary btn-sm">➕ ' + (isGu ? 'નવી રજા અરજી' : 'New Leave Application') + '</button>' +
             '</div>' +
           '</div>' +
           '<div class="card-pad stack-md">' +
@@ -970,11 +1018,25 @@
               : '<div class="empty-inline-box"><div style="font-size:28px;">📝</div><strong>' + (isGu ? 'હજુ કોઈ રજા અરજી નોંધાયેલ નથી' : 'No leave applications yet') + '</strong></div>') +
           '</div>' +
         '</div>' +
+
+        // Earned Comp-Off (વળતર રજા જમા રજીસ્ટર) Card
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>🎁</span><span>' + (isGu ? 'વળતર રજા જમા રજીસ્ટર (Earned Comp-Off Credits)' : 'Compensatory Off (વળતર રજા) Earned Credits') + '</span></h3>' +
+            '<p class="card-subtitle">' + (isGu ? 'રવિવાર, જાહેર રજા કે વેકેશનમાં કરેલ સરકારી ફરજ બદલ જમા થયેલ વળતર રજા — અહીંથી સીધી "વળતર ભોગવો" કરી શકાશે.' : 'Credits earned for official duty on Sundays/Holidays — click Use CO to apply directly.') + '</p></div>' +
+            '<button type="button" id="btn-co-add-2" class="btn btn-teal btn-sm">➕ ' + (isGu ? 'વળતર રજા જમા કરો' : 'Earn Comp-Off') + '</button>' +
+          '</div>' +
+          '<div class="card-pad">' +
+            (compList.length
+              ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (isGu ? 'ફરજ તારીખ' : 'Duty Date') + '</th><th>' + (isGu ? 'શિક્ષક (બાકી વળતર)' : 'Staff (Avail CO)') + '</th><th class="text-center">' + (isGu ? 'જમા દિવસ' : 'Earned') + '</th><th>' + (isGu ? 'રજાના દિવસે કરેલ ફરજ વિગત' : 'Holiday Duty Reason') + '</th><th>' + (isGu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + compRows + '</tbody></table></div>')
+              : '<div class="empty-inline-box"><div style="font-size:26px;">🎁</div><strong>' + (isGu ? 'હજુ કોઈ વળતર રજા જમા કરેલ નથી' : 'No Compensatory Off credits logged yet') + '</strong></div>') +
+          '</div>' +
+        '</div>' +
       '</div>'
     );
   }
 
-  function openLeaveModal(st, isGu, rootContainer) {
+  function openCompOffModal(st, isGu, rootContainer) {
     const { esc, pickBi } = global.SS_I18N;
     const staff = (st.staff || []).filter(function (t) { return t.is_active !== false; });
     if (!staff.length) { global.SS_UI.showToast(isGu ? 'પહેલા સ્ટાફ સભ્ય ઉમેરો.' : 'Add staff first.', 'error'); return; }
@@ -983,9 +1045,53 @@
 
     const body = '<form class="stack-md">' +
       '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'શિક્ષક / કર્મચારી*' : 'Staff Member*') + '</label><select id="fco-staff" class="select-control">' + staffOpts + '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'રજાના દિવસે ફરજ બજાવી તારીખ*' : 'Holiday Duty Date*') + '</label><input type="date" id="fco-date" class="input-control" value="' + today + '" /></div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'જમા વળતર રજા (દિવસ)' : 'Comp-Off Days Earned') + '</label><select id="fco-days" class="select-control"><option value="1">1 ' + (isGu ? 'પૂરો દિવસ' : 'Full Day') + '</option><option value="0.5">0.5 ' + (isGu ? 'અડધો દિવસ' : 'Half Day') + '</option><option value="2">2 ' + (isGu ? 'દિવસ' : 'Days') + '</option></select></div>' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'હુકમ / આદેશ નં. (વૈકલ્પિક)' : 'Order Ref (Optional)') + '</label><input type="text" id="fco-order" class="input-control" placeholder="દા.ત., DEO / ચૂંટણી / બોર્ડ આદેશ" /></div>' +
+      '</div>' +
+      '<div class="field-group"><label class="field-label">' + (isGu ? 'ફરજનું કારણ / કામગીરી વિગત*' : 'Reason / Holiday Duty Description*') + '</label><input type="text" id="fco-reason" class="input-control" placeholder="' + (isGu ? 'દા.ત., રવિવાર બોર્ડ પરીક્ષા ફરજ / ચૂંટણી કામગીરી / તાલીમ' : 'e.g., Sunday Board Exam Duty / Election Duty') + '" /></div>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (isGu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="fco-save" class="btn btn-teal btn-sm">💾 ' + (isGu ? 'વળતર રજા જમા કરો' : 'Credit Comp-Off') + '</button>';
+    global.SS_UI.openModal(isGu ? '🎁 વળતર રજા જમા કરો (Earn Comp-Off)' : '🎁 Credit Compensatory Off (વળતર રજા)', body, foot);
+
+    document.getElementById('fco-save').addEventListener('click', function () {
+      const reason = (document.getElementById('fco-reason').value || '').trim();
+      if (!reason) { global.SS_UI.showToast(isGu ? 'ફરજનું કારણ દાખલ કરો.' : 'Enter holiday duty reason.', 'error'); return; }
+      global.SS_STORE.upsertRow('staff_comp_offs', {
+        academic_year: (st.school && st.school.academic_year) || '2026-27',
+        staff_id: document.getElementById('fco-staff').value,
+        work_date: document.getElementById('fco-date').value || today,
+        days_earned: Math.max(0.5, Number(document.getElementById('fco-days').value) || 1),
+        reason: reason,
+        order_ref: (document.getElementById('fco-order').value || '').trim(),
+        remarks: ''
+      });
+      global.SS_UI.closeModal();
+      global.SS_UI.showToast(isGu ? 'વળતર રજા ખાતામાં જમા થઈ!' : 'Comp-Off credited!', 'success');
+      render(rootContainer);
+    });
+  }
+
+  function openLeaveModal(st, isGu, rootContainer, preStaffId, preLeaveType) {
+    const { esc, pickBi } = global.SS_I18N;
+    const staff = (st.staff || []).filter(function (t) { return t.is_active !== false; });
+    if (!staff.length) { global.SS_UI.showToast(isGu ? 'પહેલા સ્ટાફ સભ્ય ઉમેરો.' : 'Add staff first.', 'error'); return; }
+    const today = global.SS_OPS_CALC ? global.SS_OPS_CALC.todayIso() : new Date().toISOString().slice(0, 10);
+    const staffOpts = staff.map(function (t) {
+      return '<option value="' + esc(t.id) + '"' + (preStaffId && t.id === preStaffId ? ' selected' : '') + '>' + esc(pickBi(t.name_en, t.name_gu)) + '</option>';
+    }).join('');
+    const initType = preLeaveType || 'CL';
+
+    const body = '<form class="stack-md">' +
+      '<div class="form-grid-2">' +
         '<div class="field-group"><label class="field-label">' + (isGu ? 'અરજદાર શિક્ષક*' : 'Staff Member*') + '</label><select id="flv-staff" class="select-control">' + staffOpts + '</select></div>' +
         '<div class="field-group"><label class="field-label">' + (isGu ? 'રજા પ્રકાર' : 'Leave Type') + '</label><select id="flv-type" class="select-control">' +
-          '<option value="CL">CL — ' + (isGu ? 'પરચૂરણ રજા' : 'Casual Leave') + '</option>' +
+          '<option value="CL"' + (initType === 'CL' ? ' selected' : '') + '>CL — ' + (isGu ? 'પરચૂરણ રજા' : 'Casual Leave') + '</option>' +
+          '<option value="CO"' + (initType === 'CO' ? ' selected' : '') + '>CO — ' + (isGu ? 'વળતર રજા (Comp-Off)' : 'Compensatory Off (વળતર રજા)') + '</option>' +
           '<option value="HPL">HPL — ' + (isGu ? 'અર્ધ પગારી રજા' : 'Half Pay Leave') + '</option>' +
           '<option value="ML">ML — ' + (isGu ? 'મેડિકલ રજા' : 'Medical Leave') + '</option>' +
           '<option value="EL">EL — ' + (isGu ? 'પ્રાપ્ત રજા' : 'Earned Leave') + '</option>' +
@@ -995,25 +1101,47 @@
           '<option value="LWP">LWP — ' + (isGu ? 'બિનપગારી રજા' : 'Leave Without Pay') + '</option>' +
         '</select></div>' +
       '</div>' +
+      '<div id="flv-bal-banner" class="sub-box" style="font-size:12.5px;font-weight:600;color:var(--navy-800);"></div>' +
       '<div class="form-grid-3">' +
         '<div class="field-group"><label class="field-label">' + (isGu ? 'તારીખથી*' : 'From Date*') + '</label><input type="date" id="flv-from" class="input-control" value="' + today + '" /></div>' +
         '<div class="field-group"><label class="field-label">' + (isGu ? 'તારીખ સુધી*' : 'To Date*') + '</label><input type="date" id="flv-to" class="input-control" value="' + today + '" /></div>' +
         '<div class="field-group"><label class="field-label">' + (isGu ? 'દિવસો' : 'Days') + '</label><input type="number" step="0.5" min="0.5" id="flv-days" class="input-control text-center fin-num" value="1" /></div>' +
       '</div>' +
       '<div class="btn-row">' +
-        '<label class="check-pill"><input type="checkbox" id="flv-half" /> ' + (isGu ? 'અડધો દિવસ (0.5 CL)' : 'Half Day (0.5)') + '</label>' +
+        '<label class="check-pill"><input type="checkbox" id="flv-half" /> ' + (isGu ? 'અડધો દિવસ (0.5)' : 'Half Day (0.5)') + '</label>' +
         '<label class="check-pill"><input type="checkbox" id="flv-sync-muster" checked /> 🔄 ' + (isGu ? 'સ્ટાફ હાજરી મસ્ટરમાં આપમેળે નોંધો' : 'Auto-Sync to Staff Muster') + '</label>' +
       '</div>' +
       '<div class="form-grid-2">' +
         '<div class="field-group"><label class="field-label">' + (isGu ? 'ચાર્જ સંભાળનાર શિક્ષક' : 'Incharge Teacher') + '</label><select id="flv-inc" class="select-control"><option value="">—</option>' + staffOpts + '</select></div>' +
         '<div class="field-group"><label class="field-label">' + (isGu ? 'મંજૂરી સ્થિતિ' : 'Status') + '</label><select id="flv-status" class="select-control"><option value="APPROVED">' + (isGu ? 'મંજૂર (APPROVED)' : 'APPROVED') + '</option><option value="PENDING">' + (isGu ? 'બાકી (PENDING)' : 'PENDING') + '</option><option value="REJECTED">' + (isGu ? 'નામંજૂર (REJECTED)' : 'REJECTED') + '</option></select></div>' +
       '</div>' +
-      '<div class="field-group"><label class="field-label">' + (isGu ? 'રજાનું કારણ*' : 'Reason*') + '</label><input type="text" id="flv-reason" class="input-control" placeholder="' + (isGu ? 'દા.ત., ઘરગથ્થુ અગત્યનું કામ / આરોગ્ય કારણસર' : 'e.g., Urgent personal work') + '" /></div>' +
+      '<div class="field-group"><label class="field-label">' + (isGu ? 'રજાનું કારણ*' : 'Reason*') + '</label><input type="text" id="flv-reason" class="input-control" placeholder="' + (isGu ? 'દા.ત., ઘરગથ્થુ અગત્યનું કામ / રવિવારની ફરજ બદલ વળતર રજા' : 'e.g., Personal work / Availing earned Comp-Off') + '" /></div>' +
       '<div class="field-group"><label class="field-label">' + (isGu ? 'રજા દરમિયાન સરનામું (વૈકલ્પિક)' : 'Address during Leave') + '</label><input type="text" id="flv-addr" class="input-control" /></div>' +
     '</form>';
     const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (isGu ? 'રદ કરો' : 'Cancel') + '</button>' +
       '<button type="button" id="flv-save" class="btn btn-teal btn-sm">💾 ' + (isGu ? 'રજા અરજી સેવ કરો' : 'Save Leave') + '</button>';
-    global.SS_UI.openModal(isGu ? '📝 નવી સ્ટાફ રજા અરજી' : '📝 New Staff Leave Application', body, foot);
+    global.SS_UI.openModal(isGu ? '📝 નવી સ્ટાફ રજા / વળતર રજા અરજી' : '📝 New Staff Leave / Comp-Off Application', body, foot);
+
+    const updateBalBanner = function () {
+      const sid = document.getElementById('flv-staff').value;
+      const tp = document.getElementById('flv-type').value;
+      const tr = staff.find(function (x) { return x.id === sid; });
+      const clU = computeClUsed(st, sid);
+      const clQ = Number((tr && tr.cl_quota) || 12);
+      const co = computeCompOffStats(st, sid);
+      const bEl = document.getElementById('flv-bal-banner');
+      if (tp === 'CO') {
+        bEl.innerHTML = '🎁 ' + (isGu ? 'વળતર રજા (CO) સ્થિતિ — કુલ જમા: ' : 'Comp-Off Status — Earned: ') + '<strong>' + co.earned + '</strong> • ' +
+          (isGu ? 'ભોગવેલ: ' : 'Used: ') + '<strong>' + co.used + '</strong> • ' +
+          (isGu ? 'ઉપલબ્ધ બાકી: ' : 'Available: ') + '<strong style="color:' + (co.balance > 0 ? 'var(--success-700)' : 'var(--danger-700)') + ';">' + co.balance + '</strong>';
+      } else {
+        bEl.innerHTML = '📊 ' + (isGu ? 'ચાલુ વર્ષ CL: ' : 'Annual CL: ') + '<strong>' + clU + ' / ' + clQ + '</strong> • ' +
+          (isGu ? 'ઉપલબ્ધ વળતર રજા (CO): ' : 'Available Comp-Off: ') + '<strong>' + co.balance + '</strong>';
+      }
+    };
+    updateBalBanner();
+    document.getElementById('flv-staff').addEventListener('change', updateBalBanner);
+    document.getElementById('flv-type').addEventListener('change', updateBalBanner);
 
     const recalcDays = function () {
       const fr = document.getElementById('flv-from').value;
@@ -1029,15 +1157,28 @@
     document.getElementById('flv-half').addEventListener('change', recalcDays);
 
     document.getElementById('flv-save').addEventListener('click', function () {
+      const sid = document.getElementById('flv-staff').value;
+      const lType = document.getElementById('flv-type').value;
+      const daysVal = Math.max(0.5, Number(document.getElementById('flv-days').value) || 1);
       const reason = (document.getElementById('flv-reason').value || '').trim();
       if (!reason) { global.SS_UI.showToast(isGu ? 'રજાનું કારણ દાખલ કરો.' : 'Enter reason for leave.', 'error'); return; }
+
+      // Guard: Cannot use more વળતર રજા than available balance
+      if (lType === 'CO' && document.getElementById('flv-status').value !== 'REJECTED') {
+        const co = computeCompOffStats(st, sid);
+        if (daysVal > co.balance) {
+          global.SS_UI.showToast(isGu ? ('ઉપલબ્ધ વળતર રજા માત્ર ' + co.balance + ' દિવસ છે. પહેલા "વળતર રજા જમા કરો".') : ('Only ' + co.balance + ' Comp-Off day(s) available. Credit Comp-Off first.'), 'error');
+          return;
+        }
+      }
+
       const row = {
         academic_year: (st.school && st.school.academic_year) || '2026-27',
-        staff_id: document.getElementById('flv-staff').value,
-        leave_type: document.getElementById('flv-type').value,
+        staff_id: sid,
+        leave_type: lType,
         from_date: document.getElementById('flv-from').value || today,
         to_date: document.getElementById('flv-to').value || today,
-        days_count: Math.max(0.5, Number(document.getElementById('flv-days').value) || 1),
+        days_count: daysVal,
         is_half_day: document.getElementById('flv-half').checked,
         reason: reason,
         leave_address: (document.getElementById('flv-addr').value || '').trim(),
@@ -1758,9 +1899,26 @@
       if (global.SS_EXCEL && global.SS_EXCEL.exportStaffMasterWorkbook) global.SS_EXCEL.exportStaffMasterWorkbook(st, isGu ? 'gu' : 'en');
     });
 
-    // Leaves Tab Events
+    // Leaves & Comp-Off (વળતર રજા) Tab Events
     const btnLvAdd = document.getElementById('btn-lv-add');
     if (btnLvAdd) btnLvAdd.addEventListener('click', function () { openLeaveModal(st, isGu, container); });
+    ['btn-co-add', 'btn-co-add-2'].forEach(function (cid) {
+      const el = document.getElementById(cid);
+      if (el) el.addEventListener('click', function () { openCompOffModal(st, isGu, container); });
+    });
+    container.querySelectorAll('[data-co-use]').forEach(function (b) {
+      b.addEventListener('click', function () { openLeaveModal(st, isGu, container, b.getAttribute('data-co-use'), 'CO'); });
+    });
+    container.querySelectorAll('[data-co-del]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const coId = b.getAttribute('data-co-del');
+        global.SS_UI.openConfirm(isGu ? 'વળતર રજા જમા નોંધ દૂર કરવી છે?' : 'Delete Comp-Off Credit?', isGu ? 'આ જમા વળતર રજાની નોંધ દૂર થશે.' : 'Remove this earned Comp-Off credit?', function () {
+          global.SS_STORE.deleteRow('staff_comp_offs', coId);
+          global.SS_UI.showToast(isGu ? 'વળતર રજા નોંધ દૂર થઈ.' : 'Comp-Off removed.', 'info');
+          render(container);
+        });
+      });
+    });
     const lvFlt = document.getElementById('lv-staff-flt');
     if (lvFlt) lvFlt.addEventListener('change', function () { leaveStaffFilter = lvFlt.value; render(container); });
     const btnLvRegPdf = document.getElementById('btn-lv-reg-pdf');
@@ -1775,7 +1933,12 @@
         const t = (st.staff || []).find(function (x) { return x.id === lv.staff_id; });
         const inc = lv.incharge_staff_id ? (st.staff || []).find(function (x) { return x.id === lv.incharge_staff_id; }) : null;
         const usedBefore = Math.max(0, computeClUsed(st, lv.staff_id) - (lv.leave_type === 'CL' ? Number(lv.days_count || 0) : 0));
-        if (global.SS_V2_PDF) global.SS_V2_PDF.exportLeaveApplicationPdf(lv, t, inc, usedBefore, st.school, isGu ? 'gu' : 'en');
+        const coCur = computeCompOffStats(st, lv.staff_id);
+        const coStats = {
+          earned: coCur.earned,
+          usedBefore: Math.max(0, Math.round((coCur.used - (lv.leave_type === 'CO' ? Number(lv.days_count || 0) : 0)) * 10) / 10)
+        };
+        if (global.SS_V2_PDF) global.SS_V2_PDF.exportLeaveApplicationPdf(lv, t, inc, usedBefore, st.school, isGu ? 'gu' : 'en', coStats);
       });
     });
     container.querySelectorAll('[data-lv-sync]').forEach(function (b) {

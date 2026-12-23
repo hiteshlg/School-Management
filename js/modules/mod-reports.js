@@ -79,7 +79,8 @@
       { id: 'gr',        icon: '🗂️', label: isGu ? 'GR અને પ્રમાણપત્રો' : 'GR & Certificates' },
       { id: 'timetable', icon: '📅', label: isGu ? 'સ્ટાફ અને ટાઇમટેબલ' : 'Staff & Time Table' },
       { id: 'finance',   icon: '💰', label: isGu ? 'હિસાબ અને બિલ' : 'Accounts & Bills' },
-      { id: 'ops',       icon: '✅', label: isGu ? 'હાજરી, ક્લાસ & આચાર્ય' : 'Attendance, Class & Principal' }
+      { id: 'ops',       icon: '✅', label: isGu ? 'હાજરી, ક્લાસ & આચાર્ય' : 'Attendance, Class & Principal' },
+      { id: 'comm',      icon: '🤝', label: isGu ? 'સમિતિ & સભા' : 'Committees & SMC' }
     ];
 
     let bodyHtml = '';
@@ -88,7 +89,8 @@
     else if (activeTab === 'gr') bodyHtml = renderGrReports(st, isGu, esc);
     else if (activeTab === 'timetable') bodyHtml = renderTimetableReports(st, isGu, esc);
     else if (activeTab === 'finance') bodyHtml = renderFinanceReports(st, isGu, esc);
-    else bodyHtml = renderOpsReports(st, isGu, esc);
+    else if (activeTab === 'ops') bodyHtml = renderOpsReports(st, isGu, esc);
+    else bodyHtml = renderCommitteesReports(st, isGu, esc);
 
     container.innerHTML =
       '<div class="stack-lg">' +
@@ -713,6 +715,52 @@
   }
 
   /* ========================================================================
+     TAB 7: COMMITTEES & MEETINGS REPORTS (SMC, BAL SAMITI & PTA)
+     ======================================================================== */
+  function renderCommitteesReports(st, isGu, esc) {
+    return (
+      '<div class="grid-2">' +
+        reportTile('🤝', '#EEF4FA',
+          isGu ? 'SMC સભ્ય રજીસ્ટર PDF' : 'SMC Member Register PDF',
+          isGu ? 'અધ્યક્ષ, ઉપાધ્યક્ષ, સભ્ય સચિવ, વાલી સભ્યો, જાતિ, મોબાઇલ અને મુદત સાથે A4 લેન્ડસ્કેપ.' : 'A4 Landscape SMC member directory with roles, gender, category, mobile & term dates.',
+          (st.smc_members || []).length + ' ' + (isGu ? 'સભ્યો' : 'Members'),
+          '<button type="button" id="btn-rep-comm-smc-mem" class="btn btn-primary btn-sm">⬇️ PDF</button>'
+        ) +
+        reportTile('📜', '#E6FAF7',
+          isGu ? 'સત્તાવાર SMC ઠરાવ બુક (Resolution Book) PDF' : 'Official SMC ઠરાવ બુક (Resolution Book) PDF',
+          isGu ? 'દરેક ઠરાવ માટે અલગ A4 પાનું, હાજર SMC સભ્યોની સહી ખાના અને અમલીકરણ નોંધ સાથે.' : 'One A4 page per resolution with attending SMC member signature blocks.',
+          (st.smc_resolutions || []).length + ' ' + (isGu ? 'ઠરાવ' : 'Res.'),
+          '<button type="button" id="btn-rep-comm-smc-res" class="btn btn-teal btn-sm">📖 ' + (isGu ? 'ઠરાવ બુક PDF' : 'Resolution Book') + '</button>'
+        ) +
+        reportTile('📋', '#EFF6FF',
+          isGu ? 'SMC વાર્ષિક કાર્ય આયોજન / SDP PDF' : 'SMC Annual Work Plan (SDP) PDF',
+          isGu ? 'ત્રિમાસિક આયોજન, અંદાજિત બજેટ ₹ અને કાર્ય સ્થિતિ સાથે શાળા વિકાસ યોજના.' : 'School Development Plan with quarters, estimated budget & completion status.',
+          (st.smc_work_plan || []).length + ' ' + (isGu ? 'કાર્યો' : 'Items'),
+          '<button type="button" id="btn-rep-comm-smc-plan" class="btn btn-primary btn-sm">⬇️ PDF</button>'
+        ) +
+        reportTile('🧒', '#FEF3C7',
+          isGu ? 'બાળ સમિતિઓ / બાળ સંસદ પત્રક PDF' : 'Bal Samiti / Bal Sansad Roster PDF',
+          isGu ? 'દરેક બાળ સમિતિના વિદ્યાર્થી પ્રમુખ, GR સભ્યો અને માર્ગદર્શક શિક્ષકનું A4 પત્રક.' : 'Student committees linked with GR student presidents, members & guide teachers.',
+          (st.bal_samitis || []).length + ' ' + (isGu ? 'સમિતિ' : 'Comm.'),
+          '<button type="button" id="btn-rep-comm-bal" class="btn btn-primary btn-sm">⬇️ PDF</button>'
+        ) +
+        reportTile('👨‍👩‍👧', '#FFF1F2',
+          isGu ? 'તાજેતરની વાલી સભા (PTA) હાજરી & મિનિટ્સ PDF' : 'Latest Parent Meeting (PTA) Attendance & Minutes PDF',
+          isGu ? 'છેલ્લી વાલી સભાની વિદ્યાર્થી–વાલી સહી શીટ તથા સભા મિનિટ્સ PDF.' : 'Auto-populated Parent Signature Attendance Sheet and Minutes PDF for latest PTA.',
+          (st.pta_meetings || []).length + ' PTA',
+          '<div class="btn-row"><button type="button" id="btn-rep-comm-pta-att" class="btn btn-teal btn-sm">✍️ ' + (isGu ? 'હાજરી PDF' : 'Sign Sheet') + '</button><button type="button" id="btn-rep-comm-pta-min" class="btn btn-primary btn-sm">📄 ' + (isGu ? 'મિનિટ્સ' : 'Minutes') + '</button></div>'
+        ) +
+        reportTile('📗', '#DCFCE7',
+          isGu ? 'સમિતિ અને સભા માસ્ટર Excel (5-Sheet .xlsx)' : 'Committees & Meetings Master Excel (5-Sheet .xlsx)',
+          isGu ? '5 શીટ્સ: SMC સભ્યો, ઠરાવ બુક, વાર્ષિક આયોજન, બાળ સમિતિઓ અને વાલી સભા.' : '5 Sheets: SMC Members, Resolutions, Work Plan, Bal Samitis & Parent Meetings.',
+          '5-Sheet XLSX',
+          '<button type="button" id="btn-rep-comm-xl" class="btn btn-teal btn-sm">📊 Excel (.xlsx)</button>'
+        ) +
+      '</div>'
+    );
+  }
+
+  /* ========================================================================
      BIND ALL CENTRAL REPORT DOWNLOAD EVENTS
      ======================================================================== */
   function bindEvents(container, st, isGu) {
@@ -1235,6 +1283,50 @@
     });
     bindOpsBtn('btn-rep-ops-prn-xl', function () {
       global.SS_EXCEL.exportPrincipalWorkbook(st, lang);
+    });
+
+    /* --- TAB 7: COMMITTEES & MEETINGS REPORT EVENTS --- */
+    const bindCommBtn = function (id, fn) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', fn);
+    };
+    bindCommBtn('btn-rep-comm-smc-mem', function () {
+      if (global.SS_COMM_PDF) global.SS_COMM_PDF.exportSmcMembersPdf(st.smc_members || [], st.school, lang);
+    });
+    bindCommBtn('btn-rep-comm-smc-res', function () {
+      const sorted = (st.smc_resolutions || []).slice().sort(function (a, b) {
+        return String(a.resolution_date || '').localeCompare(String(b.resolution_date || ''));
+      });
+      if (global.SS_COMM_PDF) global.SS_COMM_PDF.exportSmcResolutionBookPdf(sorted, st.smc_members || [], st.school, lang);
+    });
+    bindCommBtn('btn-rep-comm-smc-plan', function () {
+      if (global.SS_COMM_PDF) global.SS_COMM_PDF.exportSmcWorkPlanPdf(st.smc_work_plan || [], st.school, lang);
+    });
+    bindCommBtn('btn-rep-comm-bal', function () {
+      const stuMap = {}; (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+      const staffMap = {}; (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
+      if (global.SS_COMM_PDF) global.SS_COMM_PDF.exportBalSamitiPdf(st.bal_samitis || [], stuMap, staffMap, st.school, lang);
+    });
+    const runLatestPta = function (mode) {
+      const sorted = (st.pta_meetings || []).slice().sort(function (a, b) { return String(b.meeting_date || '').localeCompare(String(a.meeting_date || '')); });
+      if (!sorted.length) {
+        global.SS_UI.showToast(isGu ? 'હજુ કોઈ વાલી સભા નોંધાયેલ નથી.' : 'No Parent Meetings logged yet.', 'error');
+        return;
+      }
+      const pt = sorted[0];
+      let targetStus = [];
+      if (pt.class_id && global.SS_OPS_CALC) {
+        const cls = (st.classes || []).find(function (c) { return c.id === pt.class_id; });
+        targetStus = cls ? global.SS_OPS_CALC.getClassStudents(st, cls) : [];
+      } else {
+        targetStus = (st.students || []).filter(function (s) { return s.status === 'active'; });
+      }
+      if (global.SS_COMM_PDF) global.SS_COMM_PDF.exportPtaMeetingPdf(pt, targetStus, st.school, lang, mode);
+    };
+    bindCommBtn('btn-rep-comm-pta-att', function () { runLatestPta('attendance'); });
+    bindCommBtn('btn-rep-comm-pta-min', function () { runLatestPta('minutes'); });
+    bindCommBtn('btn-rep-comm-xl', function () {
+      if (global.SS_EXCEL && global.SS_EXCEL.exportCommitteesWorkbook) global.SS_EXCEL.exportCommitteesWorkbook(st, lang);
     });
   }
 

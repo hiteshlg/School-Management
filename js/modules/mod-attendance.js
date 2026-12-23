@@ -456,7 +456,7 @@
     return '<div class="card">' + headBar + '<div class="card-pad stack-md">' +
       '<div class="btn-row" style="justify-content:space-between;"><span class="badge badge-navy">📅 ' + esc(calc.fmtDate(selectedDate)) + '</span><button type="button" class="btn btn-teal btn-sm" data-att-act="staff-all-p">✅ ' + (gu ? 'બધા સ્ટાફ હાજર (All P)' : 'Mark All Staff P') + '</button></div>' +
       '<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'શિક્ષક / કર્મચારી' : 'Staff Member') + '</th><th>' + (gu ? 'હાજરી / રજા પ્રકાર' : 'Status / Leave') + '</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
-      '<p class="field-hint">' + (gu ? 'P = હાજર • CL = પરચૂરણ રજા • ML = મેડિકલ • EL = પ્રાપ્ત • OD = ફરજ પર/તાલીમ • HD = અડધો દિવસ (0.5 CL) • AB = ગેરહાજર' : 'P = Present • CL = Casual Leave • ML = Medical • EL = Earned • OD = On Duty • HD = Half Day (0.5 CL) • AB = Absent') + '</p>' +
+      '<p class="field-hint">' + (gu ? 'P = હાજર • CL = પરચૂરણ રજા • CO = વળતર રજા • ML = મેડિકલ • EL = પ્રાપ્ત • OD = ફરજ પર/તાલીમ • HD = અડધો દિવસ (0.5 CL) • AB = ગેરહાજર' : 'P = Present • CL = Casual Leave • CO = Comp Off • ML = Medical • EL = Earned • OD = On Duty • HD = Half Day (0.5 CL) • AB = Absent') + '</p>' +
     '</div></div>';
   }
 
