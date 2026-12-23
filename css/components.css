@@ -1438,3 +1438,144 @@ tr.res-row-ab {
   border-color: #FECDD3;
   color: var(--danger-700);
 }
+
+
+/* ==========================================================================
+   PHASE 8 UI COMPONENTS — ATTENDANCE PILLS, MONTHLY MATRIX & OPS CARDS
+   ========================================================================== */
+.att-toggle-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.att-pill-btn {
+  padding: 5px 10px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  border: 1.4px solid var(--border-main);
+  transition: all 0.14s var(--ease);
+}
+
+.att-pill-btn:hover {
+  border-color: var(--navy-800);
+  color: var(--navy-800);
+}
+
+.att-pill-btn.is-p {
+  background: var(--success-100);
+  border-color: var(--success-600);
+  color: var(--success-700);
+}
+
+.att-pill-btn.is-a {
+  background: var(--danger-100);
+  border-color: var(--danger-600);
+  color: var(--danger-700);
+}
+
+.att-pill-btn.is-l {
+  background: var(--warn-100);
+  border-color: var(--warn-600);
+  color: var(--warn-800);
+}
+
+.att-pill-btn.is-staff-on {
+  font-weight: 700;
+  box-shadow: var(--shadow-xs);
+}
+
+.att-matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 920px;
+  font-size: 12px;
+}
+
+.att-matrix-table th,
+.att-matrix-table td {
+  border: 1px solid var(--border-soft);
+  padding: 4px 2px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.att-matrix-table thead th {
+  background: var(--bg-subtle);
+  color: var(--navy-800);
+  font-weight: 700;
+  font-size: 11px;
+  padding: 7px 3px;
+}
+
+.att-sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #FFFFFF;
+  text-align: left !important;
+  padding: 6px 9px !important;
+  min-width: 165px;
+  max-width: 210px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-right: 1.5px solid var(--border-main) !important;
+}
+
+.att-matrix-table thead th.att-sticky-col {
+  background: var(--bg-subtle);
+  z-index: 3;
+}
+
+.att-col-off {
+  background: #F1F5F9 !important;
+  color: #94A3B8 !important;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.att-cell-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-faint);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s;
+}
+
+.att-cell-btn:hover { transform: scale(1.08); }
+.att-m-p { background: #DCFCE7; color: #15803D !important; }
+.att-m-a { background: #FFE4E6; color: #BE123C !important; }
+.att-m-l { background: #FEF3C7; color: #92400E !important; }
+
+.ops-alert-card {
+  background: #FFFFFF;
+  border: 1px solid var(--border-main);
+  border-radius: 13px;
+  padding: 12px 14px;
+  box-shadow: var(--shadow-xs);
+}
+
+.ops-copy-box {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-soft);
+  font-family: var(--font-main);
+  font-size: 13.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: var(--text-main);
+}
