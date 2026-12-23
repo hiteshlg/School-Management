@@ -124,7 +124,7 @@
     const diagHtml = lastOpsDiag ? (
       '<div class="stack-sm">' +
         '<div class="tt-banner ' + (lastOpsDiag.allPassed ? 'tt-banner-ok' : 'tt-banner-err') + '">' +
-          '<span>' + (lastOpsDiag.allPassed ? '✅ ' : '❌ ') + (gu ? ('ફેઝ 8: ' + lastOpsDiag.passedCount + ' / ' + lastOpsDiag.totalCount + ' ટેસ્ટ પાસ!') : ('Phase 8: ' + lastOpsDiag.passedCount + ' / ' + lastOpsDiag.totalCount + ' Self-Tests Passed!')) + '</span>' +
+          '<span>' + (lastOpsDiag.allPassed ? '✅ ' : '❌ ') + (gu ? ('સિસ્ટમ ટેસ્ટ: ' + lastOpsDiag.passedCount + ' / ' + lastOpsDiag.totalCount + ' ટેસ્ટ પાસ!') : ('System Check: ' + lastOpsDiag.passedCount + ' / ' + lastOpsDiag.totalCount + ' Self-Tests Passed!')) + '</span>' +
           '<span class="badge badge-navy">RAM-Isolated</span>' +
         '</div>' +
         '<div class="table-wrap"><table class="data-table"><thead><tr><th>#</th><th>' + (gu ? 'ટેસ્ટ' : 'Test') + '</th><th>' + (gu ? 'વિગત' : 'Detail') + '</th><th>' + (gu ? 'સ્થિતિ' : 'Status') + '</th></tr></thead><tbody>' +
@@ -133,7 +133,7 @@
           }).join('') +
         '</tbody></table></div>' +
       '</div>'
-    ) : '<div class="empty-inline-box"><div style="font-size:24px;">🧪</div><strong>' + (gu ? 'ફેઝ 8 ના 8 સ્વચાલિત ટેસ્ટ ચલાવો' : 'Run Phase 8 Automated Diagnostics') + '</strong><span class="field-hint">' + (gu ? 'હાજરી, રજા, રોલ નંબર, ગુણપત્રક સિંક અને આચાર્ય સારાંશ ચકાસો (તમારો અસલ ડેટા બદલાતો નથી).' : 'Verifies attendance, holidays, roll numbers, marksheet bridge & principal rollup in isolated RAM.') + '</span></div>';
+    ) : '<div class="empty-inline-box"><div style="font-size:24px;">🧪</div><strong>' + (gu ? '8 સ્વચાલિત સિસ્ટમ ચોકસાઈ ટેસ્ટ ચલાવો' : 'Run Automated System Diagnostics') + '</strong><span class="field-hint">' + (gu ? 'હાજરી, રજા, રોલ નંબર, ગુણપત્રક સિંક અને આચાર્ય સારાંશ ચકાસો (તમારો અસલ ડેટા બદલાતો નથી).' : 'Verifies attendance, holidays, roll numbers, marksheet bridge & principal rollup in isolated RAM.') + '</span></div>';
 
     return (
       '<div class="stack-lg">' +
@@ -169,7 +169,7 @@
         '</div>' +
 
         '<div class="card">' +
-          '<div class="card-head"><div><h3 class="card-title"><span>🧪</span><span>' + (gu ? 'ફેઝ 8 સ્વચાલિત ચોકસાઈ ટેસ્ટ (Diagnostics)' : 'Phase 8 Automated Diagnostics') + '</span></h3></div>' +
+          '<div class="card-head"><div><h3 class="card-title"><span>🧪</span><span>' + (gu ? 'સ્વચાલિત સિસ્ટમ ચોકસાઈ ટેસ્ટ (Diagnostics)' : 'Automated System Diagnostics') + '</span></h3></div>' +
           '<button type="button" class="btn btn-teal btn-sm" data-prn-act="run-diag">▶ ' + (gu ? '8 ઓટો-ટેસ્ટ ચલાવો' : 'Run 8 Self-Tests') + '</button></div>' +
           '<div class="card-pad">' + diagHtml + '</div>' +
         '</div>' +
@@ -848,7 +848,7 @@
       else if (act === 'run-diag') {
         lastOpsDiag = calc.runOpsSelfDiagnostics();
         global.SS_UI.showToast(
-          lastOpsDiag.allPassed ? (gu ? '✅ ફેઝ 8 ના તમામ 8 ટેસ્ટ પાસ!' : '✅ All 8 Phase 8 Tests Passed!') : (gu ? '⚠️ ટેસ્ટમાં ખામી મળી' : '⚠️ Some tests failed'),
+          lastOpsDiag.allPassed ? (gu ? '✅ તમામ 8 સિસ્ટમ ટેસ્ટ પાસ!' : '✅ All 8 System Tests Passed!') : (gu ? '⚠️ ટેસ્ટમાં ખામી મળી' : '⚠️ Some tests failed'),
           lastOpsDiag.allPassed ? 'success' : 'error'
         );
         refresh();

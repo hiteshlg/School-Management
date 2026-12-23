@@ -8,7 +8,8 @@
 (function (global) {
   'use strict';
 
-  let activeSubTab = 'register'; // 'register' | 'form' | 'io' | 'tarij'
+  let activeSubTab = 'register'; // 'register' | 'form' | 'divyang' | 'io' | 'tarij'
+  let divyangFilter = 'active'; // 'active' | 'left' | 'all'
   let statusFilter = 'active';
   let searchQuery = '';
   let stdFilter = 'all';
@@ -52,14 +53,17 @@
     const ovRow = (st.tarij_overrides || []).find(function (o) { return o.academic_year === ay; });
     const liveTj = getCalc().computeTarij(students, ay, ovRow);
 
+    const divCnt = (st.gr_divyang || []).length;
     const tabs = [
       { id: 'register', icon: '🗂️', label: isGu ? 'વિદ્યાર્થી રજિસ્ટર' : 'Student Register', count: activeCnt },
+      { id: 'divyang',  icon: '♿', label: isGu ? 'દિવ્યાંગ (CWSN)' : 'Divyang (CWSN)', count: divCnt },
       { id: 'io',       icon: '🔄', label: isGu ? 'આવક-જાવક' : 'Inward–Outward', count: null },
       { id: 'tarij',    icon: '📋', label: isGu ? 'તારીજ અને વિશ્લેષણ' : 'GR Tarij & Analytics', count: null }
     ];
 
     let bodyHtml = '';
     if (activeSubTab === 'register') bodyHtml = renderRegisterView(st, ay, isGu, esc);
+    else if (activeSubTab === 'divyang') bodyHtml = renderDivyangView(st, isGu, esc);
     else if (activeSubTab === 'io') bodyHtml = renderInwardOutwardView(st, isGu, esc);
     else bodyHtml = renderTarijView(st, isGu, esc);
 
@@ -517,6 +521,176 @@
   }
 
   /* ========================================================================
+     SUB-TAB 2: DIVYANG (CWSN) STUDENT REGISTRY (#3 — LINKED TO GR)
+     ======================================================================== */
+  const DISABILITY_TYPES = [
+    { v: 'Locomotor Disability',   gu: 'અસ્થિવિષયક દિવ્યાંગતા (Locomotor)' },
+    { v: 'Visual Impairment',      gu: 'દ્રષ્ટિ ક્ષતિ / અલ્પ દ્રષ્ટિ (Visual)' },
+    { v: 'Hearing Impairment',     gu: 'શ્રવણ ક્ષતિ (Hearing Impairment)' },
+    { v: 'Speech & Language',      gu: 'વાણી અને ભાષા ક્ષતિ (Speech)' },
+    { v: 'Intellectual Disability',gu: 'બૌદ્ધિક દિવ્યાંગતા (Intellectual)' },
+    { v: 'Specific Learning',      gu: 'અધ્યયન અક્ષમતા (Learning Disability)' },
+    { v: 'Autism Spectrum',        gu: 'ઓટિઝમ (Autism Spectrum)' },
+    { v: 'Cerebral Palsy',         gu: 'સેરેબ્રલ પાલ્સી (Cerebral Palsy)' },
+    { v: 'Multiple Disabilities',  gu: 'બહુવિધ દિવ્યાંગતા (Multiple)' },
+    { v: 'Other (RPwD 2016)',      gu: 'અન્ય (RPwD Act 2016)' }
+  ];
+
+  function getDivyangJoinedRows(st, filterMode) {
+    const stuMap = {};
+    (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+    return (st.gr_divyang || []).map(function (d) {
+      return { divyang: d, student: stuMap[d.student_id] || null };
+    }).filter(function (x) {
+      if (!x.student) return false;
+      if (filterMode === 'active') return x.student.status === 'active';
+      if (filterMode === 'left') return x.student.status !== 'active';
+      return true;
+    }).sort(function (a, b) {
+      return (parseInt(a.student.gr_no, 10) || 0) - (parseInt(b.student.gr_no, 10) || 0);
+    });
+  }
+
+  function renderDivyangView(st, isGu, esc) {
+    const allJoined = getDivyangJoinedRows(st, 'all');
+    const actCount = allJoined.filter(function (x) { return x.student.status === 'active'; }).length;
+    const leftCount = allJoined.length - actCount;
+    const writerCount = allJoined.filter(function (x) { return x.student.status === 'active' && x.divyang.reader_writer_needed; }).length;
+    const schApproved = allJoined.filter(function (x) { return x.divyang.scholarship_status === 'APPROVED'; }).length;
+
+    const rows = getDivyangJoinedRows(st, divyangFilter);
+
+    const trHtml = rows.map(function (item) {
+      const s = item.student;
+      const d = item.divyang;
+      const nm = isGu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu);
+      const schCls = d.scholarship_status === 'APPROVED' ? 'badge-success' : d.scholarship_status === 'APPLIED' ? 'badge-teal' : d.scholarship_status === 'PENDING' ? 'badge-warn' : 'badge-muted';
+      return '<tr>' +
+        '<td><strong>GR ' + esc(s.gr_no) + '</strong><div class="field-hint">' + (isGu ? 'ધો. ' : 'Std ') + esc(s.standard + '-' + (s.division || 'A')) + '</div></td>' +
+        '<td><strong>' + esc(nm) + '</strong><div class="field-hint">' + (s.status === 'active' ? (isGu ? '🟢 ચાલુ' : '🟢 Active') : (isGu ? '🔴 LC / ગયેલ' : '🔴 Left')) + (s.contact_no ? (' • 📞 ' + esc(s.contact_no)) : '') + '</div></td>' +
+        '<td><strong>' + esc(d.disability_type) + '</strong><div class="field-hint">' + (isGu ? 'ટકાવારી: ' : 'Pct: ') + '<strong>' + (d.disability_pct || 0) + '%</strong>' + (d.udid_no ? (' • UDID: ' + esc(d.udid_no)) : '') + '</div></td>' +
+        '<td>' +
+          (d.assistive_aids ? ('<div style="font-size:12.5px;">🩼 ' + esc(d.assistive_aids) + '</div>') : '') +
+          '<div class="btn-row" style="margin-top:3px;">' +
+            (d.reader_writer_needed ? '<span class="badge badge-navy" style="font-size:10.5px;">✍️ ' + (isGu ? 'લહિયા / વધુ સમય' : 'Writer/Extra Time') + '</span>' : '') +
+            (d.escort_allowance ? '<span class="badge badge-teal" style="font-size:10.5px;">🚌 ' + (isGu ? 'એસ્કોર્ટ ભથ્થું' : 'Escort') + '</span>' : '') +
+          '</div>' +
+        '</td>' +
+        '<td class="text-center"><span class="badge ' + schCls + '">' + esc(d.scholarship_status) + '</span></td>' +
+        '<td><div class="btn-row">' +
+          '<button type="button" class="btn btn-outline btn-sm" data-div-edit="' + esc(d.id) + '">✏️</button>' +
+          '<button type="button" class="btn btn-danger-soft btn-sm" data-div-del="' + esc(d.id) + '">🗑️</button>' +
+        '</div></td>' +
+      '</tr>';
+    }).join('');
+
+    return (
+      '<div class="stack-lg">' +
+        '<div class="grid-kpi">' +
+          '<div class="kpi-card accent-navy"><div class="kpi-top"><span class="kpi-label">' + (isGu ? 'ચાલુ દિવ્યાંગ વિદ્યાર્થી' : 'Active CWSN') + '</span><span class="kpi-emoji-badge kpi-bg-navy">♿</span></div><div class="kpi-value fin-num">' + actCount + '</div><div class="kpi-sub">' + (isGu ? 'LC/ગયેલ: ' : 'Left: ') + leftCount + '</div></div>' +
+          '<div class="kpi-card accent-teal"><div class="kpi-top"><span class="kpi-label">' + (isGu ? 'બોર્ડ/પરીક્ષા લહિયા સહાય' : 'Exam Writer / Extra Time') + '</span><span class="kpi-emoji-badge kpi-bg-teal">✍️</span></div><div class="kpi-value fin-num">' + writerCount + '</div><div class="kpi-sub">' + (isGu ? 'GSEB વિશેષ સહાય' : 'GSEB Exam Support') + '</div></div>' +
+          '<div class="kpi-card accent-blue"><div class="kpi-top"><span class="kpi-label">' + (isGu ? 'શિષ્યવૃત્તિ મંજૂર' : 'Scholarship Approved') + '</span><span class="kpi-emoji-badge kpi-bg-blue">🎓</span></div><div class="kpi-value fin-num">' + schApproved + '</div><div class="kpi-sub">' + (isGu ? 'કુલ નોંધાયેલ: ' : 'Total: ') + allJoined.length + '</div></div>' +
+          '<div class="kpi-card accent-amber"><div class="kpi-top"><span class="kpi-label">' + (isGu ? 'ઝડપી નિકાસ' : 'Quick Export') + '</span><span class="kpi-emoji-badge kpi-bg-amber">📄</span></div><div class="btn-row" style="margin-top:6px;"><button type="button" id="btn-div-pdf" class="btn btn-primary btn-sm">📄 PDF</button><button type="button" id="btn-div-xl" class="btn btn-teal btn-sm">📊 Excel</button></div></div>' +
+        '</div>' +
+
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>♿</span><span>' + (isGu ? 'દિવ્યાંગ (CWSN) વિદ્યાર્થી રજીસ્ટર (GR સાથે જોડાયેલ)' : 'Divyang (CWSN) Student Registry (Linked to GR)') + '</span></h3>' +
+            '<p class="card-subtitle">' + (isGu ? 'વિદ્યાર્થીનો GR રેકોર્ડ સીધો જોડાય છે — UDID, દિવ્યાંગતા %, સાધન સહાય, પરીક્ષા લહિયા અને શિષ્યવૃત્તિ ટ્રેક કરો.' : 'Linked directly to GR — track UDID, disability %, assistive aids, exam writer support & scholarships.') + '</p></div>' +
+            '<button type="button" id="btn-div-add" class="btn btn-teal btn-sm">➕ ' + (isGu ? 'દિવ્યાંગ વિદ્યાર્થી ઉમેરો' : 'Add Divyang Record') + '</button>' +
+          '</div>' +
+          '<div class="card-pad stack-md">' +
+            '<div class="btn-row">' +
+              '<button type="button" class="filter-chip' + (divyangFilter === 'active' ? ' active' : '') + '" data-div-flt="active">' + (isGu ? 'ચાલુ (' + actCount + ')' : 'Active (' + actCount + ')') + '</button>' +
+              '<button type="button" class="filter-chip' + (divyangFilter === 'left' ? ' active' : '') + '" data-div-flt="left">' + (isGu ? 'LC / ગયેલ (' + leftCount + ')' : 'Left / LC (' + leftCount + ')') + '</button>' +
+              '<button type="button" class="filter-chip' + (divyangFilter === 'all' ? ' active' : '') + '" data-div-flt="all">' + (isGu ? 'બધા (' + allJoined.length + ')' : 'All (' + allJoined.length + ')') + '</button>' +
+            '</div>' +
+            (rows.length
+              ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>GR / ' + (isGu ? 'ધો.' : 'Std') + '</th><th>' + (isGu ? 'વિદ્યાર્થીનું નામ' : 'Student') + '</th><th>' + (isGu ? 'દિવ્યાંગતા / UDID' : 'Disability / UDID') + '</th><th>' + (isGu ? 'સાધન & પરીક્ષા સહાય' : 'Aids & Support') + '</th><th class="text-center">' + (isGu ? 'શિષ્યવૃત્તિ' : 'Scholarship') + '</th><th>' + (isGu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + trHtml + '</tbody></table></div>')
+              : '<div class="empty-inline-box"><div style="font-size:28px;">♿</div><strong>' + (isGu ? 'આ વિભાગમાં કોઈ દિવ્યાંગ વિદ્યાર્થી નોંધાયેલ નથી' : 'No Divyang (CWSN) records in this view') + '</strong></div>') +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function openDivyangModal(editId, st, isGu, rootContainer) {
+    const { esc } = global.SS_I18N;
+    const existing = editId ? (st.gr_divyang || []).find(function (d) { return d.id === editId; }) : null;
+    const usedIds = new Set((st.gr_divyang || []).filter(function (d) { return !existing || d.id !== existing.id; }).map(function (d) { return d.student_id; }));
+    const availStudents = (st.students || []).filter(function (s) {
+      return (existing && s.id === existing.student_id) || !usedIds.has(s.id);
+    }).sort(function (a, b) { return (parseInt(a.gr_no, 10) || 0) - (parseInt(b.gr_no, 10) || 0); });
+
+    if (!availStudents.length) {
+      global.SS_UI.showToast(isGu ? 'પહેલા GR રજિસ્ટરમાં વિદ્યાર્થી ઉમેરો.' : 'Add students in GR Register first.', 'error');
+      return;
+    }
+
+    const stuOpts = availStudents.map(function (s) {
+      return '<option value="' + esc(s.id) + '"' + (existing && existing.student_id === s.id ? ' selected' : '') + '>' +
+        esc('GR ' + s.gr_no + ' — ' + (isGu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu)) + ' (Std ' + s.standard + ')') +
+      '</option>';
+    }).join('');
+
+    const typeOpts = DISABILITY_TYPES.map(function (tp) {
+      return '<option value="' + esc(tp.v) + '"' + (existing && existing.disability_type === tp.v ? ' selected' : '') + '>' + esc(isGu ? tp.gu : tp.v) + '</option>';
+    }).join('');
+
+    const body = '<form class="stack-md">' +
+      '<div class="field-group"><label class="field-label">' + (isGu ? 'GR માંથી વિદ્યાર્થી પસંદ કરો*' : 'Select Student from GR*') + '</label>' +
+        '<select id="fdiv-stu" class="select-control"' + (existing ? ' disabled' : '') + '>' + stuOpts + '</select></div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'દિવ્યાંગતાનો પ્રકાર (RPwD Act)*' : 'Disability Type*') + '</label><select id="fdiv-type" class="select-control">' + typeOpts + '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'દિવ્યાંગતા ટકાવારી (%)' : 'Disability Percentage (%)') + '</label><input type="number" id="fdiv-pct" min="0" max="100" class="input-control text-center fin-num" value="' + (existing ? existing.disability_pct : 40) + '" /></div>' +
+      '</div>' +
+      '<div class="form-grid-3">' +
+        '<div class="field-group"><label class="field-label">UDID Card No.</label><input type="text" id="fdiv-udid" class="input-control" value="' + esc(existing ? existing.udid_no : '') + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'પ્રમાણપત્ર નં.' : 'Certificate No.') + '</label><input type="text" id="fdiv-cert" class="input-control" value="' + esc(existing ? existing.cert_no : '') + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'પ્રમાણપત્ર તારીખ' : 'Cert Date') + '</label><input type="date" id="fdiv-cdate" class="input-control" value="' + esc(existing && existing.cert_date ? String(existing.cert_date).slice(0, 10) : '') + '" /></div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'સાધન સહાય (Assistive Aids)' : 'Assistive Aids / Appliances') + '</label><input type="text" id="fdiv-aids" class="input-control" value="' + esc(existing ? existing.assistive_aids : '') + '" placeholder="' + (isGu ? 'દા.ત., હિયરિંગ એઇડ, વ્હીલચેર, ચશ્મા' : 'e.g., Hearing Aid, Wheelchair') + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'દિવ્યાંગ શિષ્યવૃત્તિ સ્થિતિ' : 'Scholarship Status') + '</label><select id="fdiv-sch" class="select-control">' +
+          ['PENDING', 'APPLIED', 'APPROVED', 'NOT_APPLICABLE'].map(function (sv) {
+            return '<option value="' + sv + '"' + (existing && existing.scholarship_status === sv ? ' selected' : '') + '>' + sv + '</option>';
+          }).join('') +
+        '</select></div>' +
+      '</div>' +
+      '<div class="btn-row">' +
+        '<label class="check-pill"><input type="checkbox" id="fdiv-writer"' + (existing && existing.reader_writer_needed ? ' checked' : '') + ' /> ✍️ ' + (isGu ? 'પરીક્ષામાં લહિયા / વધારાનો સમય જરૂરી' : 'Needs Exam Writer / Extra Time') + '</label>' +
+        '<label class="check-pill"><input type="checkbox" id="fdiv-escort"' + (existing && existing.escort_allowance ? ' checked' : '') + ' /> 🚌 ' + (isGu ? 'એસ્કોર્ટ ભથ્થું પાત્ર' : 'Eligible for Escort Allowance') + '</label>' +
+      '</div>' +
+      '<div class="field-group"><label class="field-label">' + (isGu ? 'શૈક્ષણિક સહાય / IEP નોંધ' : 'Classroom Support / IEP Notes') + '</label><textarea id="fdiv-iep" rows="2" class="textarea-control">' + esc(existing ? existing.iep_notes : '') + '</textarea></div>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (isGu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="fdiv-save" class="btn btn-teal btn-sm">💾 ' + (isGu ? 'સેવ કરો' : 'Save Record') + '</button>';
+    global.SS_UI.openModal(existing ? (isGu ? '✏️ દિવ્યાંગ વિગત સુધારો' : '✏️ Edit Divyang Record') : (isGu ? '♿ નવો દિવ્યાંગ વિદ્યાર્થી ઉમેરો' : '♿ Add Divyang (CWSN) Student'), body, foot);
+
+    document.getElementById('fdiv-save').addEventListener('click', function () {
+      const sid = existing ? existing.student_id : document.getElementById('fdiv-stu').value;
+      if (!sid) return;
+      global.SS_STORE.upsertRow('gr_divyang', {
+        id: existing ? existing.id : undefined,
+        student_id: sid,
+        disability_type: document.getElementById('fdiv-type').value,
+        disability_pct: Math.max(0, Math.min(100, parseInt(document.getElementById('fdiv-pct').value, 10) || 0)),
+        udid_no: (document.getElementById('fdiv-udid').value || '').trim(),
+        cert_no: (document.getElementById('fdiv-cert').value || '').trim(),
+        cert_date: document.getElementById('fdiv-cdate').value || null,
+        assistive_aids: (document.getElementById('fdiv-aids').value || '').trim(),
+        escort_allowance: document.getElementById('fdiv-escort').checked,
+        reader_writer_needed: document.getElementById('fdiv-writer').checked,
+        scholarship_status: document.getElementById('fdiv-sch').value,
+        iep_notes: (document.getElementById('fdiv-iep').value || '').trim()
+      });
+      global.SS_UI.closeModal();
+      global.SS_UI.showToast(isGu ? 'દિવ્યાંગ વિદ્યાર્થી વિગત સેવ થઈ!' : 'Divyang record saved!', 'success');
+      render(rootContainer);
+    });
+  }
+
+  /* ========================================================================
      SUB-TAB 2: INWARD - OUTWARD REGISTER
      ======================================================================== */
   function renderInwardOutwardView(st, isGu, esc) {
@@ -914,6 +1088,36 @@
           }
         );
       });
+    });
+
+    // Divyang (CWSN) Events
+    const btnDivAdd = document.getElementById('btn-div-add');
+    if (btnDivAdd) btnDivAdd.addEventListener('click', function () { openDivyangModal(null, st, isGu, container); });
+    container.querySelectorAll('[data-div-flt]').forEach(function (b) {
+      b.addEventListener('click', function () { divyangFilter = b.getAttribute('data-div-flt'); render(container); });
+    });
+    container.querySelectorAll('[data-div-edit]').forEach(function (b) {
+      b.addEventListener('click', function () { openDivyangModal(b.getAttribute('data-div-edit'), st, isGu, container); });
+    });
+    container.querySelectorAll('[data-div-del]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const did = b.getAttribute('data-div-del');
+        global.SS_UI.openConfirm(isGu ? 'દિવ્યાંગ નોંધ દૂર કરવી છે?' : 'Remove Divyang Record?', isGu ? 'માત્ર દિવ્યાંગ રજીસ્ટરમાંથી દૂર થશે (વિદ્યાર્થીનો GR રેકોર્ડ સુરક્ષિત રહેશે).' : 'Removes from Divyang registry only (GR student record remains safe).', function () {
+          global.SS_STORE.deleteRow('gr_divyang', did);
+          global.SS_UI.showToast(isGu ? 'દિવ્યાંગ નોંધ દૂર થઈ.' : 'Removed.', 'info');
+          render(container);
+        });
+      });
+    });
+    const btnDivPdf = document.getElementById('btn-div-pdf');
+    if (btnDivPdf) btnDivPdf.addEventListener('click', function () {
+      const rows = getDivyangJoinedRows(st, divyangFilter);
+      const lbl = divyangFilter === 'active' ? (isGu ? 'ચાલુ' : 'Active') : divyangFilter === 'left' ? (isGu ? 'LC/ગયેલ' : 'Left') : (isGu ? 'બધા' : 'All');
+      if (global.SS_V2_PDF) global.SS_V2_PDF.exportDivyangRegisterPdf(rows, lbl, st.school, lang);
+    });
+    const btnDivXl = document.getElementById('btn-div-xl');
+    if (btnDivXl) btnDivXl.addEventListener('click', function () {
+      if (global.SS_EXCEL && global.SS_EXCEL.exportDivyangWorkbook) global.SS_EXCEL.exportDivyangWorkbook(st, lang);
     });
 
     // Inward-Outward Events

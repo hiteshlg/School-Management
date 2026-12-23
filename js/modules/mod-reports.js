@@ -379,10 +379,14 @@
                   '<div><strong style="color:var(--navy-800);font-size:14.5px;">' + esc(selectedStu.full_name_gu || selectedStu.full_name_en) + '</strong>' +
                     '<div style="font-size:12px;color:var(--text-muted);">GR ' + esc(selectedStu.gr_no) + ' &bull; ' + (isGu ? 'ધો. ' : 'Std ') + esc(selectedStu.standard + (selectedStu.division ? '-' + selectedStu.division : '')) + ' &bull; Status: <strong>' + esc(String(selectedStu.status).toUpperCase()) + '</strong></div></div>' +
                   '<div class="btn-row">' +
-                    '<button type="button" id="btn-rep-gr-form" class="btn btn-primary btn-sm">📄 ' + (isGu ? 'પ્રવેશ ફોર્મ PDF' : 'Admission Form') + '</button>' +
-                    '<button type="button" id="btn-rep-gr-id" class="btn btn-outline btn-sm">🪪 ' + (isGu ? 'સિંગલ ID PDF' : 'Single ID Card') + '</button>' +
-                    '<button type="button" id="btn-rep-gr-bona" class="btn btn-teal btn-sm">🏅 ' + (isGu ? 'બોનાફાઈડ PDF' : 'Bonafide PDF') + '</button>' +
-                    '<button type="button" id="btn-rep-gr-lc" class="btn btn-danger-soft btn-sm">📜 ' + (isGu ? 'દ્વિભાષી LC PDF' : 'Bilingual LC PDF') + '</button>' +
+                    '<button type="button" id="btn-rep-gr-form" class="btn btn-primary btn-sm">📄 ' + (isGu ? 'પ્રવેશ ફોર્મ' : 'Adm Form') + '</button>' +
+                    '<button type="button" id="btn-rep-gr-id" class="btn btn-outline btn-sm">🪪 ' + (isGu ? 'ID કાર્ડ' : 'ID Card') + '</button>' +
+                    '<button type="button" id="btn-rep-gr-bona" class="btn btn-teal btn-sm">🏅 ' + (isGu ? 'બોનાફાઈડ' : 'Bonafide') + '</button>' +
+                    '<button type="button" id="btn-rep-gr-char" class="btn btn-soft btn-sm">🌟 ' + (isGu ? 'ચારિત્ર્ય' : 'Character') + '</button>' +
+                    '<button type="button" id="btn-rep-gr-study" class="btn btn-soft btn-sm">📘 ' + (isGu ? 'અભ્યાસ' : 'Study Cert') + '</button>' +
+                    '<button type="button" id="btn-rep-gr-extract" class="btn btn-soft btn-sm">📑 ' + (isGu ? 'જન્મ/જાતિ ઉતારો' : 'GR Extract') + '</button>' +
+                    '<button type="button" id="btn-rep-gr-transfer" class="btn btn-outline btn-sm">✉️ ' + (isGu ? 'ફેરબદલી પત્ર' : 'Transfer Letter') + '</button>' +
+                    '<button type="button" id="btn-rep-gr-lc" class="btn btn-danger-soft btn-sm">📜 ' + (isGu ? 'દ્વિભાષી LC' : 'Bilingual LC') + '</button>' +
                   '</div>' +
                 '</div>'
               : '<div style="font-size:12.5px;color:var(--text-muted);">' + (isGu ? 'GR રજિસ્ટરમાં વિદ્યાર્થી ઉમેર્યા બાદ અહીંથી તમામ પ્રમાણપત્રો ડાઉનલોડ કરી શકાશે.' : 'Add students in GR Register first.') + '</div>') +
@@ -449,6 +453,13 @@
             '</div>'
           ) +
 
+          reportTile('♿', '#E0F2FE',
+            isGu ? 'દિવ્યાંગ (CWSN) વિદ્યાર્થી રજીસ્ટર PDF & Excel' : 'Divyang (CWSN) Student Register PDF & Excel',
+            isGu ? 'UDID, દિવ્યાંગતા %, સાધન સહાય, પરીક્ષા લહિયા અને શિષ્યવૃત્તિ સાથે સત્તાવાર પત્રક.' : 'Official CWSN register with UDID, disability %, aids, exam writer & scholarship.',
+            (st.gr_divyang || []).length + ' CWSN',
+            '<div class="btn-row"><button type="button" id="btn-rep-gr-div-pdf" class="btn btn-primary btn-sm">⬇️ PDF</button><button type="button" id="btn-rep-gr-div-xl" class="btn btn-teal btn-sm">📊 Excel</button></div>'
+          ) +
+
           reportTile('📗', '#DCFCE7',
             isGu ? 'માસ્ટર GR Excel વર્કબુક (.xlsx)' : 'Master GR Excel Workbook (.xlsx)',
             isGu ? '4 શીટ્સ: સંપૂર્ણ વિદ્યાર્થી GR યાદી, ધોરણવાર સંખ્યા, જાતિ મેટ્રિક્સ અને આવક-જાવક.' : '4 Sheets: Full Master GR, Class-Stream, Category Matrix & Inward-Outward.',
@@ -511,10 +522,31 @@
             '<button type="button" id="btn-rep-tt-general" class="btn btn-primary btn-sm">⬇️ ' + (isGu ? 'બેલ શેડ્યૂલ PDF' : 'Download Bell PDF') + '</button>'
           ) +
 
+          reportTile('👨‍🏫', '#E0F2FE',
+            isGu ? 'સ્ટાફ સંપૂર્ણ સર્વિસ પ્રોફાઈલ પત્રક PDF' : 'Staff Full Service Directory PDF',
+            isGu ? 'લાયકાત, વિષય, દાખલ તારીખ, GPF/CPF અને મોબાઇલ સાથે સંપૂર્ણ સ્ટાફ પત્રક.' : 'A4 Landscape service directory with qualification, joining date, GPF/CPF & mobile.',
+            'A4 Landscape',
+            '<button type="button" id="btn-rep-stf-dir-pdf" class="btn btn-primary btn-sm">⬇️ PDF</button>'
+          ) +
+
+          reportTile('📝', '#FEF3C7',
+            isGu ? 'સ્ટાફ રજા અને તાલીમ રજીસ્ટર PDF' : 'Staff Leave & Training Registers PDF',
+            isGu ? 'CL/HPL/ML રજા રજીસ્ટર તથા DIET/GCERT/DIKSHA તાલીમ રજીસ્ટર PDF.' : 'Official A4 Landscape Staff Leave Register and Staff Training Register PDFs.',
+            'A4 Landscape',
+            '<div class="btn-row"><button type="button" id="btn-rep-stf-lv-pdf" class="btn btn-primary btn-sm">📝 ' + (isGu ? 'રજા રજી.' : 'Leaves') + '</button><button type="button" id="btn-rep-stf-trn-pdf" class="btn btn-teal btn-sm">🎓 ' + (isGu ? 'તાલીમ રજી.' : 'Trainings') + '</button></div>'
+          ) +
+
+          reportTile('🔄', '#FFF1F2',
+            isGu ? 'તાજેતરની દૈનિક પ્રોક્સી વ્યવસ્થા સ્લિપ PDF' : 'Latest Daily Proxy Arrangement Slip PDF',
+            isGu ? 'છેલ્લે સેવ કરેલ ઓટો-પ્રોક્સી અવેજી તાસ વ્યવસ્થા પત્રક (શિક્ષક સહી ખાના સાથે).' : 'Latest saved daily auto-proxy timetable slip with teacher signature column.',
+            (st.tt_proxies || []).length + ' ' + (isGu ? 'દિવસ' : 'Days'),
+            '<button type="button" id="btn-rep-tt-proxy-pdf" class="btn btn-primary btn-sm">⬇️ ' + (isGu ? 'પ્રોક્સી સ્લિપ PDF' : 'Latest Proxy PDF') + '</button>'
+          ) +
+
           reportTile('📊', '#DCFCE7',
-            isGu ? 'સ્ટાફ યાદી અને તાસ વર્કલોડ Excel' : 'Staff Directory & Workload Excel (.xlsx)',
-            isGu ? 'તમામ શિક્ષકોના નામ, હોદ્દો, મોબાઇલ અને સાપ્તાહિક તાસની Excel શીટ.' : 'Staff directory with designations, mobile numbers & assigned period counts.',
-            'XLSX',
+            isGu ? 'સ્ટાફ માસ્ટર Excel વર્કબુક (3-Sheet .xlsx)' : 'Staff Master Excel Workbook (3-Sheet .xlsx)',
+            isGu ? '3 શીટ્સ: સ્ટાફ સર્વિસ પ્રોફાઈલ, રજા રજીસ્ટર અને તાલીમ રજીસ્ટર.' : '3 Sheets: Staff Service Profiles, Leave Register & Training Log.',
+            '3-Sheet XLSX',
             '<button type="button" id="btn-rep-tt-staff-xl" class="btn btn-teal btn-sm">📊 ' + (isGu ? 'સ્ટાફ Excel (.xlsx)' : 'Download Staff Excel') + '</button>'
           ) +
         '</div>' +
@@ -953,6 +985,51 @@
       await global.SS_PDF.renderPagesToPdf([{ html: html, label: 'Bonafide GR ' + s.gr_no }], 'Bonafide_GR_' + global.SS_PDF.cleanFilename(s.gr_no) + '.pdf', { orientation: 'portrait' });
     });
 
+    const bGrChar = document.getElementById('btn-rep-gr-char');
+    if (bGrChar) bGrChar.addEventListener('click', async function () {
+      const s = getSelGrStu(); if (!s) return;
+      const brand = await loadBranding(st);
+      const photo = s.photo_path ? await global.SS_PHOTOS.getAssetDataUrl(s.photo_path) : '';
+      const html = global.SS_PDF_GR.buildCharacterCertPage(s, st.school || {}, lang, brand.logoUrl, brand.princSignUrl, photo);
+      await global.SS_PDF.renderPagesToPdf([{ html: html, label: 'Character GR ' + s.gr_no }], 'Character_GR_' + global.SS_PDF.cleanFilename(s.gr_no) + '.pdf', { orientation: 'portrait' });
+    });
+
+    const bGrStudy = document.getElementById('btn-rep-gr-study');
+    if (bGrStudy) bGrStudy.addEventListener('click', async function () {
+      const s = getSelGrStu(); if (!s) return;
+      const brand = await loadBranding(st);
+      const photo = s.photo_path ? await global.SS_PHOTOS.getAssetDataUrl(s.photo_path) : '';
+      const html = global.SS_PDF_GR.buildStudyCertPage(s, st.school || {}, lang, brand.logoUrl, brand.princSignUrl, photo);
+      await global.SS_PDF.renderPagesToPdf([{ html: html, label: 'Study GR ' + s.gr_no }], 'Study_Cert_GR_' + global.SS_PDF.cleanFilename(s.gr_no) + '.pdf', { orientation: 'portrait' });
+    });
+
+    const bGrExt = document.getElementById('btn-rep-gr-extract');
+    if (bGrExt) bGrExt.addEventListener('click', async function () {
+      const s = getSelGrStu(); if (!s) return;
+      const brand = await loadBranding(st);
+      const html = global.SS_PDF_GR.buildDobCasteExtractPage(s, st.school || {}, lang, brand.logoUrl, brand.princSignUrl);
+      await global.SS_PDF.renderPagesToPdf([{ html: html, label: 'GR Extract ' + s.gr_no }], 'GR_Extract_' + global.SS_PDF.cleanFilename(s.gr_no) + '.pdf', { orientation: 'portrait' });
+    });
+
+    const bGrTrans = document.getElementById('btn-rep-gr-transfer');
+    if (bGrTrans) bGrTrans.addEventListener('click', async function () {
+      const s = getSelGrStu(); if (!s) return;
+      const brand = await loadBranding(st);
+      const html = global.SS_PDF_GR.buildTransferLetterPage(s, st.school || {}, lang, brand.logoUrl, brand.princSignUrl);
+      await global.SS_PDF.renderPagesToPdf([{ html: html, label: 'Transfer GR ' + s.gr_no }], 'Transfer_Letter_GR_' + global.SS_PDF.cleanFilename(s.gr_no) + '.pdf', { orientation: 'portrait' });
+    });
+
+    const bGrDivPdf = document.getElementById('btn-rep-gr-div-pdf');
+    if (bGrDivPdf) bGrDivPdf.addEventListener('click', function () {
+      const stuMap = {}; (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+      const rows = (st.gr_divyang || []).map(function (d) { return { divyang: d, student: stuMap[d.student_id] || null }; }).filter(function (x) { return Boolean(x.student); });
+      if (global.SS_V2_PDF) global.SS_V2_PDF.exportDivyangRegisterPdf(rows, isGu ? 'બધા' : 'All', st.school, lang);
+    });
+    const bGrDivXl = document.getElementById('btn-rep-gr-div-xl');
+    if (bGrDivXl) bGrDivXl.addEventListener('click', function () {
+      if (global.SS_EXCEL && global.SS_EXCEL.exportDivyangWorkbook) global.SS_EXCEL.exportDivyangWorkbook(st, lang);
+    });
+
     const bGrLc = document.getElementById('btn-rep-gr-lc');
     if (bGrLc) bGrLc.addEventListener('click', async function () {
       const s = getSelGrStu(); if (!s) return;
@@ -1047,17 +1124,31 @@
     if (bTtB) bTtB.addEventListener('click', function () { exportTt('blank', ''); });
     if (bTtG) bTtG.addEventListener('click', function () { exportTt('general', ''); });
     if (bTtX) bTtX.addEventListener('click', function () {
-      const rec = (st.timetables || []).find(function (x) { return x.academic_year === ay; });
-      const val = global.SS_TIMETABLE.validateGrid((rec && rec.grid_data) || {}, st);
-      const rows = (st.staff || []).map(function (t, i) {
-        return {
-          'Sr No': i + 1, 'Name (GU)': t.name_gu, 'Name (EN)': t.name_en,
-          'Designation (GU)': t.designation_gu, 'Designation (EN)': t.designation_en,
-          'Mobile': t.mobile, 'Assigned Periods': val.teacherCounts[t.id] || 0,
-          'Weekly Limit': t.weekly_period_limit || 36
-        };
-      });
-      global.SS_EXCEL.exportSheets([{ name: 'Staff & Workload', rows: rows }], 'Staff_Workload_' + ay);
+      if (global.SS_EXCEL && global.SS_EXCEL.exportStaffMasterWorkbook) global.SS_EXCEL.exportStaffMasterWorkbook(st, lang);
+    });
+    const bStfDirPdf = document.getElementById('btn-rep-stf-dir-pdf');
+    if (bStfDirPdf) bStfDirPdf.addEventListener('click', function () {
+      if (global.SS_V2_PDF) global.SS_V2_PDF.exportStaffDirectoryPdf(st.staff || [], st.school, lang);
+    });
+    const bStfLvPdf = document.getElementById('btn-rep-stf-lv-pdf');
+    if (bStfLvPdf) bStfLvPdf.addEventListener('click', function () {
+      const sm = {}; (st.staff || []).forEach(function (t) { sm[t.id] = t; });
+      if (global.SS_V2_PDF) global.SS_V2_PDF.exportLeaveRegisterPdf(st.staff_leaves || [], sm, st.school, lang);
+    });
+    const bStfTrnPdf = document.getElementById('btn-rep-stf-trn-pdf');
+    if (bStfTrnPdf) bStfTrnPdf.addEventListener('click', function () {
+      const sm = {}; (st.staff || []).forEach(function (t) { sm[t.id] = t; });
+      if (global.SS_V2_PDF) global.SS_V2_PDF.exportTrainingRegisterPdf(st.staff_trainings || [], sm, st.school, lang);
+    });
+    const bTtPrxPdf = document.getElementById('btn-rep-tt-proxy-pdf');
+    if (bTtPrxPdf) bTtPrxPdf.addEventListener('click', function () {
+      const sorted = (st.tt_proxies || []).slice().sort(function (a, b) { return String(b.proxy_date || '').localeCompare(String(a.proxy_date || '')); });
+      if (!sorted.length) {
+        global.SS_UI.showToast(isGu ? 'હજુ કોઈ પ્રોક્સી વ્યવસ્થા સેવ કરેલ નથી.' : 'No saved proxy arrangement yet.', 'error');
+        return;
+      }
+      const rec = (st.timetables || []).find(function (x) { return x.academic_year === ay; }) || { timing_config: global.SS_TIMETABLE.createDefaultTimingConfig() };
+      if (global.SS_V2_PDF) global.SS_V2_PDF.exportDailyProxySlipPdf(sorted[0], st, rec, st.school, lang);
     });
 
     /* --- TAB 5: FINANCE REPORTS EVENTS --- */
