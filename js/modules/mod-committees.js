@@ -10,6 +10,159 @@
 
   let activeTab = 'smc_members'; // smc_members | smc_tharav | smc_plan | bal_samiti | pta
   let hostEl = null;
+  let activeBalId = null;
+  let activeBalSection = 'register'; // 'register' | 'meetings'
+  let activeBalSubTab = 0;
+  let balLibFilter = 'all'; // 'all' | 'overdue'
+
+  const GUJ_DAYS = ['રવિવાર', 'સોમવાર', 'મંગળવાર', 'બુધવાર', 'ગુરુવાર', 'શુક્રવાર', 'શનિવાર'];
+  const BAL_KIND_META = {
+    prayer:          { icon: '🙏', gu: 'પ્રાર્થના સમિતિ',             en: 'Prayer & Assembly' },
+    cleanliness:     { icon: '🧹', gu: 'સ્વચ્છતા સમિતિ',              en: 'Cleanliness' },
+    health:          { icon: '🩺', gu: 'પાણી અને આરોગ્ય સમિતિ',       en: 'Water & Health' },
+    library:         { icon: '📚', gu: 'પુસ્તકાલય સમિતિ',             en: 'Library' },
+    sports_cultural: { icon: '🏆', gu: 'રમતગમત અને સાંસ્કૃતિક સમિતિ', en: 'Sports & Cultural' },
+    discipline:      { icon: '🛡️', gu: 'શિસ્ત અને સુરક્ષા સમિતિ',      en: 'Discipline & Safety' },
+    general:         { icon: '🧒', gu: 'સામાન્ય / અન્ય સમિતિ',         en: 'General / Custom' }
+  };
+
+  function balUid(pref) {
+    return (pref || 'bl') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+  }
+
+  function gujDayFromIso(iso) {
+    if (!iso) return '';
+    const p = String(iso).slice(0, 10).split('-').map(Number);
+    if (p.length !== 3) return '';
+    const d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+    return isNaN(d.getTime()) ? '' : GUJ_DAYS[d.getUTCDay()];
+  }
+
+  function detectBalKind(bs) {
+    if (bs && bs.activity_logs && !Array.isArray(bs.activity_logs) && bs.activity_logs.kind && BAL_KIND_META[bs.activity_logs.kind]) {
+      return bs.activity_logs.kind;
+    }
+    const nm = (String((bs && bs.committee_name_gu) || '') + ' ' + String((bs && bs.committee_name_en) || '')).toLowerCase();
+    if (/પ્રાર્થના|prayer|assembly/.test(nm)) return 'prayer';
+    if (/સ્વચ્છતા|સફાઈ|clean/.test(nm)) return 'cleanliness';
+    if (/આરોગ્ય|સ્વાસ્થ્ય|પાણી|health|water/.test(nm)) return 'health';
+    if (/પુસ્તકાલય|library/.test(nm)) return 'library';
+    if (/રમત|સાંસ્કૃતિક|પ્રવૃતિ|sport|cultur|activit/.test(nm)) return 'sports_cultural';
+    if (/શિસ્ત|સુરક્ષા|discipline|safety/.test(nm)) return 'discipline';
+    return 'general';
+  }
+
+  function normalizeBalData(bs) {
+    const raw = bs ? bs.activity_logs : null;
+    const baseObj = {
+      _v: 2,
+      kind: detectBalKind(bs),
+      prayerTurns: [],
+      prayerSpecial: [],
+      cleanTurns: [],
+      cleanRatings: [],
+      healthTreatments: [],
+      healthStock: [],
+      libraryIssues: [],
+      activityEvents: [],
+      sportsIssues: [],
+      sportsStock: [],
+      disciplineRules: [],
+      disciplineCases: [],
+      general: [],
+      meetings: []
+    };
+    if (Array.isArray(raw)) {
+      baseObj.general = raw.slice();
+      return baseObj;
+    }
+    if (raw && typeof raw === 'object') {
+      return Object.assign(baseObj, raw, { kind: raw.kind && BAL_KIND_META[raw.kind] ? raw.kind : baseObj.kind });
+    }
+    return baseObj;
+  }
+
+  function countBalLogs(bs) {
+    const d = normalizeBalData(bs);
+    const kind = d.kind;
+    let regCnt = 0;
+    if (kind === 'prayer') regCnt = d.prayerTurns.length + d.prayerSpecial.length;
+    else if (kind === 'cleanliness') regCnt = d.cleanTurns.length + d.cleanRatings.length;
+    else if (kind === 'health') regCnt = d.healthTreatments.length + d.healthStock.length;
+    else if (kind === 'library') regCnt = d.libraryIssues.length;
+    else if (kind === 'sports_cultural') regCnt = d.activityEvents.length + d.sportsIssues.length + d.sportsStock.length;
+    else if (kind === 'discipline') regCnt = d.disciplineRules.length + d.disciplineCases.length;
+    else regCnt = d.general.length;
+    return { reg: regCnt, meetings: (d.meetings || []).length };
+  }
+
+  function saveBalData(bs, nextData) {
+    global.SS_STORE.upsertRow('bal_samitis', Object.assign({}, bs, { activity_logs: nextData }));
+  }
+
+  function balStuName(s, gu) {
+    if (!s) return '—';
+    const nm = gu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu);
+    return nm + (s.standard ? (' (' + s.standard + (s.division ? '-' + s.division : '') + ')') : '');
+  }
+
+  function balClsName(classes, cid, gu) {
+    const c = (classes || []).find(function (x) { return x.id === cid; });
+    if (!c) return cid || '—';
+    return (gu ? 'ધો. ' : 'Std ') + c.standard + (c.division ? '-' + c.division : '');
+  }
+
+  function getBalGenderCounts(bs, stuMap) {
+    const allIds = Array.from(new Set((bs.president_student_id ? [bs.president_student_id] : []).concat(Array.isArray(bs.member_student_ids) ? bs.member_student_ids : [])));
+    let boys = 0, girls = 0;
+    allIds.forEach(function (sid) {
+      const s = stuMap[sid];
+      if (!s) return;
+      if (s.gender === 'Boy' || s.gender === 'Male' || s.gender === 'કુમાર') boys++;
+      else if (s.gender === 'Girl' || s.gender === 'Female' || s.gender === 'કન્યા') girls++;
+    });
+    return { total: allIds.length, boys: boys, girls: girls };
+  }
+
+  function isExpiringSoon(iso) {
+    if (!iso) return false;
+    const p = String(iso).slice(0, 10).split('-').map(Number);
+    if (p.length !== 3) return false;
+    const diff = (Date.UTC(p[0], p[1] - 1, p[2]) - Date.now()) / 86400000;
+    return diff <= 30;
+  }
+
+  function getBestCleanClassLabel(cleanRatings, classes, gu) {
+    if (!cleanRatings || !cleanRatings.length) return '';
+    const map = {};
+    cleanRatings.forEach(function (r) {
+      if (!r.classId) return;
+      if (!map[r.classId]) map[r.classId] = { sum: 0, cnt: 0 };
+      map[r.classId].sum += Number(r.rating) || 0;
+      map[r.classId].cnt += 1;
+    });
+    let bestId = '', bestAvg = -1;
+    Object.keys(map).forEach(function (cid) {
+      const avg = map[cid].sum / map[cid].cnt;
+      if (avg > bestAvg) { bestAvg = avg; bestId = cid; }
+    });
+    return bestId ? (balClsName(classes, bestId, gu) + ' (' + bestAvg.toFixed(1) + ' ★)') : '';
+  }
+
+  async function copyToClipboard(txt, okMsg) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(txt);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = txt; ta.style.position = 'fixed'; ta.style.left = '-9999px';
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      }
+      global.SS_UI.showToast(okMsg, 'success');
+    } catch (e) {
+      global.SS_UI.showToast('Copy failed', 'error');
+    }
+  }
 
   function isGu() { return global.SS_I18N.getLang() === 'gu'; }
   function esc(v) { return global.SS_I18N.esc(v); }
@@ -325,47 +478,68 @@
     );
   }
 
-  /* ---------- TAB 4: BAL SAMITI / BAL SANSAD (LINKED TO GR STUDENTS) ---------- */
+  /* ---------- TAB 4: BAL SAMITI / BAL SANSAD (CLICKABLE SUB-WORKSPACES) ---------- */
   function buildBalSamitiHtml(st, gu) {
     const stuMap = {}; (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
     const staffMap = {}; (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
     const list = (st.bal_samitis || []).slice().sort(function (a, b) { return (a.sort_order || 0) - (b.sort_order || 0); });
 
+    if (activeBalId) {
+      const activeBs = list.find(function (b) { return b.id === activeBalId; });
+      if (activeBs) return buildBalSamitiWorkspaceHtml(st, activeBs, stuMap, staffMap, gu);
+      activeBalId = null;
+    }
+
     const cards = list.length ? list.map(function (bs) {
       const pres = bs.president_student_id ? stuMap[bs.president_student_id] : null;
       const guide = bs.guide_staff_id ? staffMap[bs.guide_staff_id] : null;
+      const kind = detectBalKind(bs);
+      const km = BAL_KIND_META[kind] || BAL_KIND_META.general;
+      const gc = getBalGenderCounts(bs, stuMap);
+      const counts = countBalLogs(bs);
       const memIds = Array.isArray(bs.member_student_ids) ? bs.member_student_ids : [];
-      const memChips = memIds.map(function (sid) {
+      const memChips = memIds.slice(0, 6).map(function (sid) {
         const s = stuMap[sid];
         if (!s) return '';
-        return '<span class="badge badge-muted">' + esc((gu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu)) + ' (' + s.standard + ')') + '</span>';
-      }).filter(Boolean).join(' ');
+        return '<span class="badge badge-muted">' + esc(balStuName(s, gu)) + '</span>';
+      }).filter(Boolean).join(' ') + (memIds.length > 6 ? (' <span class="badge badge-muted">+' + (memIds.length - 6) + '</span>') : '');
 
-      return '<div class="ops-alert-card">' +
+      return '<div class="ops-alert-card" data-cm2-act="open-bal-detail" data-id="' + esc(bs.id) + '" style="cursor:pointer;transition:border-color 0.15s,box-shadow 0.15s;">' +
         '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">' +
           '<div style="flex:1;min-width:220px;">' +
-            '<div style="font-size:14.5px;font-weight:700;color:var(--navy-800);">🧒 ' + esc(pickBi(bs.committee_name_en, bs.committee_name_gu)) + '</div>' +
-            (bs.duties_desc ? ('<div class="field-hint" style="margin-top:2px;">' + esc(bs.duties_desc) + '</div>') : '') +
+            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+              '<span style="font-size:15px;font-weight:700;color:var(--navy-800);">' + km.icon + ' ' + esc(pickBi(bs.committee_name_en, bs.committee_name_gu)) + '</span>' +
+              '<span class="badge badge-navy">' + (gu ? ('📋 ' + counts.reg + ' નોંધ') : ('📋 ' + counts.reg + ' logs')) + '</span>' +
+              '<span class="badge badge-teal">' + (gu ? ('🤝 ' + counts.meetings + ' મીટિંગ') : ('🤝 ' + counts.meetings + ' mtgs')) + '</span>' +
+            '</div>' +
+            (bs.duties_desc ? ('<div class="field-hint" style="margin-top:3px;">' + esc(bs.duties_desc) + '</div>') : '') +
             '<div class="btn-row" style="margin-top:7px;">' +
-              '<span class="badge badge-teal">⭐ ' + (gu ? 'પ્રમુખ/મંત્રી: ' : 'President: ') + esc(pres ? ((gu ? (pres.full_name_gu || pres.full_name_en) : (pres.full_name_en || pres.full_name_gu)) + ' (' + pres.standard + ')') : (gu ? 'પસંદ બાકી' : 'Not set')) + '</span>' +
+              '<span class="badge badge-teal">⭐ ' + (gu ? 'પ્રમુખ/મંત્રી: ' : 'President: ') + esc(pres ? balStuName(pres, gu) : (gu ? 'પસંદ બાકી' : 'Not set')) + '</span>' +
               '<span class="badge badge-navy">👨‍🏫 ' + (gu ? 'માર્ગદર્શક: ' : 'Guide: ') + esc(guide ? pickBi(guide.name_en, guide.name_gu) : '—') + '</span>' +
+              '<span class="badge badge-muted">👥 ' + (gu ? ('કુલ ' + gc.total + ' (કુમાર ' + gc.boys + ' • કન્યા ' + gc.girls + ')') : ('Total ' + gc.total + ' (B:' + gc.boys + ' / G:' + gc.girls + ')')) + '</span>' +
             '</div>' +
             (memChips ? ('<div class="btn-row" style="margin-top:6px;">' + memChips + '</div>') : '') +
           '</div>' +
           '<div class="btn-row">' +
-            '<button type="button" class="btn btn-outline btn-sm" data-cm2-act="edit-bal" data-id="' + esc(bs.id) + '">✏️ ' + (gu ? 'સભ્યો પસંદ કરો' : 'Assign Students') + '</button>' +
+            '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="open-bal-detail" data-id="' + esc(bs.id) + '">📂 ' + (gu ? 'સમિતિ ખોલો' : 'Open') + '</button>' +
+            '<button type="button" class="btn btn-outline btn-sm" data-cm2-act="edit-bal" data-id="' + esc(bs.id) + '">✏️ ' + (gu ? 'સભ્યો' : 'Members') + '</button>' +
             '<button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="del-bal" data-id="' + esc(bs.id) + '">🗑️</button>' +
           '</div>' +
         '</div>' +
       '</div>';
-    }).join('') : '<div class="empty-inline-box"><div style="font-size:28px;">🧒</div><strong>' + (gu ? 'હજુ કોઈ બાળ સમિતિ બનાવેલ નથી' : 'No Bal Samitis created yet') + '</strong><span class="field-hint">' + (gu ? 'નીચેના "8 તૈયાર ગુજરાત બાળ સમિતિઓ લોડ કરો" બટનથી તરત શરૂ કરો અને GR માંથી વિદ્યાર્થીઓને જોડો.' : 'Load 8 standard Gujarat school Bal Samitis in 1 click and assign students directly from GR.') + '</span><button type="button" class="btn btn-teal btn-sm" data-cm2-act="preset-bal">✨ ' + (gu ? '8 તૈયાર બાળ સમિતિઓ ઉમેરો' : 'Load 8 Standard Bal Samitis') + '</button></div>';
+    }).join('') : '<div class="empty-inline-box"><div style="font-size:28px;">🧒</div><strong>' + (gu ? 'હજુ કોઈ બાળ સમિતિ બનાવેલ નથી' : 'No Bal Samitis created yet') + '</strong><span class="field-hint">' + (gu ? 'નીચેના "8 તૈયાર ગુજરાત બાળ સમિતિઓ ઉમેરો" બટનથી તરત શરૂ કરો અને કોઈપણ સમિતિ પર ક્લિક કરીને તેનું રજીસ્ટર, મીટિંગ અને PDF મેનેજ કરો.' : 'Load 8 standard Gujarat school Bal Samitis in 1 click and click any committee to manage its register, meetings & PDFs.') + '</span><button type="button" class="btn btn-teal btn-sm" data-cm2-act="preset-bal">✨ ' + (gu ? '8 તૈયાર બાળ સમિતિઓ ઉમેરો' : 'Load 8 Standard Bal Samitis') + '</button></div>';
 
     return (
       '<div class="card">' +
         '<div class="card-head">' +
-          '<div><h3 class="card-title"><span>🧒</span><span>' + (gu ? 'શાળા બાળ સમિતિઓ / બાળ સંસદ (GR વિદ્યાર્થીઓ સાથે જોડાયેલ)' : 'Bal Samiti / Bal Sansad (Linked to GR Students)') + '</span></h3></div>' +
+          '<div>' +
+            '<h3 class="card-title"><span>🧒</span><span>' + (gu ? 'શાળા બાળ સમિતિઓ / બાળ સંસદ (ક્લિક કરીને રજીસ્ટર ખોલો)' : 'Bal Samiti / Bal Sansad (Click any Committee to Open)') + '</span></h3>' +
+            '<p class="card-subtitle">' + (gu ? 'કોઈપણ બનાવેલ બાળ સમિતિ પર ક્લિક કરીને તેના વારા, સ્ટાર રેટિંગ, સારવાર, પુસ્તકાલય, સ્પર્ધા, મીટિંગ, બેજ અને પ્રશસ્તિ પત્ર PDF બનાવો.' : 'Click any committee card to open its dedicated register, meetings log, WhatsApp copy, leader ID badges & certificates.') + '</p>' +
+          '</div>' +
           '<div class="btn-row">' +
             (list.length === 0 ? '<button type="button" class="btn btn-teal btn-sm" data-cm2-act="preset-bal">✨ ' + (gu ? '8 તૈયાર સમિતિઓ' : 'Load 8 Presets') + '</button>' : '') +
+            (list.length > 0 ? '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="open-bal-badges">🪪 ' + (gu ? 'હોદ્દેદાર બેજ PDF' : 'Badges PDF') + '</button>' : '') +
+            (list.length > 0 ? '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="open-bal-cert">🏆 ' + (gu ? 'પ્રશસ્તિ પત્ર PDF' : 'Certificate PDF') + '</button>' : '') +
             '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="pdf-bal">📄 ' + (gu ? 'સમિતિ પત્રક PDF' : 'Roster PDF') + '</button>' +
             '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="open-bal">➕ ' + (gu ? 'નવી બાળ સમિતિ' : 'Add Committee') + '</button>' +
           '</div>' +
@@ -373,6 +547,323 @@
         '<div class="card-pad"><div class="stack-sm">' + cards + '</div></div>' +
       '</div>'
     );
+  }
+
+  /* ---------- BAL SAMITI DEDICATED SUB-WORKSPACE ---------- */
+  function buildBalSamitiWorkspaceHtml(st, bs, stuMap, staffMap, gu) {
+    const data = normalizeBalData(bs);
+    const kind = data.kind;
+    const km = BAL_KIND_META[kind] || BAL_KIND_META.general;
+    const pres = bs.president_student_id ? stuMap[bs.president_student_id] : null;
+    const guide = bs.guide_staff_id ? staffMap[bs.guide_staff_id] : null;
+    const gc = getBalGenderCounts(bs, stuMap);
+    const counts = countBalLogs(bs);
+    const memIds = Array.isArray(bs.member_student_ids) ? bs.member_student_ids : [];
+    const memChips = memIds.map(function (sid) {
+      const s = stuMap[sid];
+      return s ? ('<span class="badge badge-muted">' + esc(balStuName(s, gu)) + '</span>') : '';
+    }).filter(Boolean).join(' ');
+
+    const bodyHtml = activeBalSection === 'meetings'
+      ? buildBalMeetingsSectionHtml(bs, data, stuMap, gu)
+      : buildBalRegisterSectionHtml(st, bs, data, kind, stuMap, gu);
+
+    return (
+      '<div class="stack-md">' +
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+              '<button type="button" class="btn btn-outline btn-sm" data-cm2-act="back-bal">← ' + (gu ? 'બધી બાળ સમિતિઓ' : 'All Bal Samitis') + '</button>' +
+              '<div>' +
+                '<h3 class="card-title"><span>' + km.icon + '</span><span>' + esc(pickBi(bs.committee_name_en, bs.committee_name_gu)) + '</span></h3>' +
+                (bs.duties_desc ? ('<p class="card-subtitle">' + esc(bs.duties_desc) + '</p>') : '') +
+              '</div>' +
+            '</div>' +
+            '<div class="btn-row">' +
+              '<button type="button" class="btn btn-outline btn-sm" data-cm2-act="edit-bal" data-id="' + esc(bs.id) + '">✏️ ' + (gu ? 'સભ્યો / હોદ્દેદારો' : 'Members') + '</button>' +
+              '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="pdf-bal-badges-one" data-id="' + esc(bs.id) + '">🪪 ' + (gu ? 'બેજ PDF' : 'Badges') + '</button>' +
+              '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="open-bal-cert" data-id="' + esc(bs.id) + '">🏆 ' + (gu ? 'પ્રશસ્તિ પત્ર' : 'Certificate') + '</button>' +
+              '<button type="button" class="btn btn-teal btn-sm" data-cm2-act="pdf-bal-reg" data-id="' + esc(bs.id) + '">📄 ' + (gu ? 'કાર્યવાહી PDF' : 'Register PDF') + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="card-pad stack-sm">' +
+            '<div class="sub-box">' +
+              '<div class="btn-row">' +
+                '<span class="badge badge-navy">👨‍🏫 ' + (gu ? 'માર્ગદર્શક શિક્ષક: ' : 'Guide: ') + esc(guide ? pickBi(guide.name_en, guide.name_gu) : '—') + '</span>' +
+                '<span class="badge badge-teal">⭐ ' + (gu ? 'પ્રમુખ / મંત્રી: ' : 'President: ') + esc(pres ? balStuName(pres, gu) : (gu ? 'પસંદ બાકી' : 'Not set')) + '</span>' +
+                '<span class="badge badge-muted">👥 ' + (gu ? ('કુલ સભ્યો: ' + gc.total + ' (કુમાર ' + gc.boys + ' • કન્યા ' + gc.girls + ')') : ('Members: ' + gc.total + ' (Boys ' + gc.boys + ' • Girls ' + gc.girls + ')')) + '</span>' +
+              '</div>' +
+              (memChips ? ('<div class="btn-row" style="margin-top:8px;">' + memChips + '</div>') : '') +
+            '</div>' +
+            '<div class="subtab-bar">' +
+              '<button type="button" class="subtab-btn' + (activeBalSection === 'register' ? ' active' : '') + '" data-cm2-act="bal-sec" data-val="register">📋 ' + (gu ? 'કાર્યવાહી રજીસ્ટર' : 'Action Register') + '<span class="subtab-count">' + counts.reg + '</span></button>' +
+              '<button type="button" class="subtab-btn' + (activeBalSection === 'meetings' ? ' active' : '') + '" data-cm2-act="bal-sec" data-val="meetings">🤝 ' + (gu ? 'મીટિંગ અને ઠરાવ' : 'Meetings & Resolutions') + '<span class="subtab-count">' + counts.meetings + '</span></button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        bodyHtml +
+      '</div>'
+    );
+  }
+
+  function buildBalMeetingsSectionHtml(bs, data, stuMap, gu) {
+    const list = (data.meetings || []).slice().sort(function (a, b) {
+      return String(b.date || '').localeCompare(String(a.date || ''));
+    });
+    const cards = list.length ? list.map(function (m) {
+      const attNames = (Array.isArray(m.attendeeIds) ? m.attendeeIds : []).map(function (sid) {
+        return stuMap[sid] ? balStuName(stuMap[sid], gu) : '';
+      }).filter(Boolean).join(', ');
+      return '<div class="ops-alert-card">' +
+        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">' +
+          '<div style="flex:1;min-width:220px;">' +
+            '<div class="btn-row">' +
+              '<span class="badge badge-navy">' + (gu ? 'મીટિંગ નં. ' : 'Meeting #') + esc(m.meetingNo || '1') + '</span>' +
+              '<span class="badge badge-teal">📅 ' + esc(fmtDate(m.date)) + '</span>' +
+              '<span class="badge badge-muted">👥 ' + (gu ? 'હાજર: ' : 'Present: ') + (m.attendeeIds || []).length + '</span>' +
+            '</div>' +
+            '<div style="font-size:13px;font-weight:700;color:var(--navy-800);margin-top:6px;">' + (gu ? 'ચર્ચાના મુદ્દા: ' : 'Agenda: ') + esc(m.agenda || '—') + '</div>' +
+            '<div style="font-size:12.5px;color:var(--slate-700);margin-top:4px;white-space:pre-wrap;"><strong>' + (gu ? 'ઠરાવ / નિર્ણય: ' : 'Resolution: ') + '</strong>' + esc(m.resolutions || '—') + '</div>' +
+            (attNames ? ('<div class="field-hint" style="margin-top:4px;">' + (gu ? 'હાજર સભ્યો: ' : 'Present: ') + esc(attNames) + '</div>') : '') +
+          '</div>' +
+          '<button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="bal-del-log" data-val="meetings" data-id="' + esc(m.id) + '">🗑️</button>' +
+        '</div>' +
+      '</div>';
+    }).join('') : '<div class="empty-inline-box"><div style="font-size:26px;">🤝</div><strong>' + (gu ? 'હજુ કોઈ મીટિંગ નોંધાયેલ નથી' : 'No meetings logged yet') + '</strong></div>';
+
+    return '<div class="card">' +
+      '<div class="card-head">' +
+        '<div><h3 class="card-title"><span>🤝</span><span>' + (gu ? 'સમિતિ માસિક મીટિંગ અને ઠરાવ નોંધ' : 'Committee Meetings & Resolutions') + '</span></h3></div>' +
+        '<div class="btn-row">' +
+          '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="pdf-bal-meet" data-id="' + esc(bs.id) + '">📄 ' + (gu ? 'મીટિંગ મિનિટ્સ PDF' : 'Minutes PDF') + '</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="bal-add-log" data-val="meeting">➕ ' + (gu ? 'નવી મીટિંગ નોંધો' : 'Add Meeting') + '</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card-pad"><div class="stack-sm">' + cards + '</div></div>' +
+    '</div>';
+  }
+
+  function buildBalRegisterSectionHtml(st, bs, data, kind, stuMap, gu) {
+    const classes = st.classes || [];
+
+    // 1. PRAYER COMMITTEE
+    if (kind === 'prayer') {
+      const subTabs = '<div class="btn-row">' +
+        '<button type="button" class="btn btn-sm ' + (activeBalSubTab === 0 ? 'btn-primary' : 'btn-outline') + '" data-cm2-act="bal-sub" data-val="0">🙏 ' + (gu ? 'સાપ્તાહિક વારા' : 'Weekly Turns') + ' (' + data.prayerTurns.length + ')</button>' +
+        '<button type="button" class="btn btn-sm ' + (activeBalSubTab === 1 ? 'btn-primary' : 'btn-outline') + '" data-cm2-act="bal-sub" data-val="1">🎉 ' + (gu ? 'વિશેષ દિવસ આયોજન' : 'Special Days') + ' (' + data.prayerSpecial.length + ')</button>' +
+      '</div>';
+
+      if (activeBalSubTab === 1) {
+        const rows = data.prayerSpecial.map(function (r) {
+          return '<tr><td><strong>' + esc(fmtDate(r.date)) + '</strong></td><td><strong>' + esc(r.occasion) + '</strong></td><td>' + esc(r.speaker || '—') + '</td>' +
+            '<td><span class="badge badge-teal">' + esc(r.status || 'આયોજિત') + '</span></td>' +
+            '<td><button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="bal-del-log" data-val="prayerSpecial" data-id="' + esc(r.id) + '">🗑️</button></td></tr>';
+        }).join('');
+        return '<div class="card"><div class="card-head">' + subTabs +
+          '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="bal-add-log" data-val="prayerSpecial">➕ ' + (gu ? 'વિશેષ દિવસ ઉમેરો' : 'Add Special Day') + '</button></div>' +
+          '<div class="card-pad">' + (rows ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'તારીખ' : 'Date') + '</th><th>' + (gu ? 'ઉત્સવ / જયંતિ' : 'Occasion') + '</th><th>' + (gu ? 'મુખ્ય વક્તા / પ્રવૃતિ' : 'Speaker / Activity') + '</th><th>' + (gu ? 'સ્થિતિ' : 'Status') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>') : '<div class="empty-inline-box"><div style="font-size:24px;">🎉</div><strong>' + (gu ? 'કોઈ વિશેષ દિવસ આયોજન નથી' : 'No special days planned') + '</strong></div>') + '</div></div>';
+      }
+
+      const rows = data.prayerTurns.map(function (r) {
+        const isDone = r.status === 'પૂર્ણ';
+        return '<tr>' +
+          '<td><strong>' + esc(fmtDate(r.date)) + '</strong><div class="field-hint">' + esc(r.day || '') + '</div></td>' +
+          '<td><strong>' + esc(r.group || '—') + '</strong></td>' +
+          '<td>' + esc(r.prayerStudent || '—') + '</td>' +
+          '<td>' + esc(r.newsStudent || '—') + '</td>' +
+          '<td>' + esc(r.thoughtStudent || '—') + '</td>' +
+          '<td><button type="button" class="badge ' + (isDone ? 'badge-success' : 'badge-warn') + '" style="cursor:pointer;border:none;" data-cm2-act="bal-toggle-prayer" data-id="' + esc(r.id) + '">' + esc(r.status || 'બાકી') + '</button></td>' +
+          '<td><button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="bal-del-log" data-val="prayerTurns" data-id="' + esc(r.id) + '">🗑️</button></td>' +
+        '</tr>';
+      }).join('');
+      return '<div class="card"><div class="card-head">' + subTabs +
+        '<div class="btn-row">' +
+          '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="bal-auto-prayer">↻ ' + (gu ? '6 દિવસ ઓટો-રોટેટ' : 'Auto-Rotate 6 Days') + '</button>' +
+          '<button type="button" class="btn btn-teal btn-sm" data-cm2-act="bal-wa-prayer">📋 WhatsApp</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="bal-add-log" data-val="prayerTurn">➕ ' + (gu ? 'વારો ઉમેરો' : 'Add Turn') + '</button>' +
+        '</div></div>' +
+        '<div class="card-pad">' + (rows ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'તારીખ / વાર' : 'Date / Day') + '</th><th>' + (gu ? 'ધોરણ / જૂથ' : 'Class / Group') + '</th><th>' + (gu ? 'પ્રાર્થના' : 'Prayer') + '</th><th>' + (gu ? 'સમાચાર' : 'News') + '</th><th>' + (gu ? 'સુવિચાર' : 'Thought') + '</th><th>' + (gu ? 'સ્થિતિ' : 'Status') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>') : '<div class="empty-inline-box"><div style="font-size:24px;">🙏</div><strong>' + (gu ? 'હજુ કોઈ પ્રાર્થના વારા નથી — "6 દિવસ ઓટો-રોટેટ" ક્લિક કરો' : 'No prayer turns yet — click Auto-Rotate') + '</strong></div>') + '</div></div>';
+    }
+
+    // 2. CLEANLINESS COMMITTEE
+    if (kind === 'cleanliness') {
+      const bestCls = getBestCleanClassLabel(data.cleanRatings, classes, gu);
+      const bestBanner = bestCls ? ('<div class="tt-banner tt-banner-ok" style="margin-bottom:10px;">🏆 ' + (gu ? 'શ્રેષ્ઠ સ્વચ્છ વર્ગ: ' : 'Best Clean Class: ') + '<strong>' + esc(bestCls) + '</strong></div>') : '';
+      const subTabs = '<div class="btn-row">' +
+        '<button type="button" class="btn btn-sm ' + (activeBalSubTab === 0 ? 'btn-primary' : 'btn-outline') + '" data-cm2-act="bal-sub" data-val="0">⭐ ' + (gu ? 'સ્વચ્છતા ગુણાંકન (1-5 ★)' : 'Star Ratings') + ' (' + data.cleanRatings.length + ')</button>' +
+        '<button type="button" class="btn btn-sm ' + (activeBalSubTab === 1 ? 'btn-primary' : 'btn-outline') + '" data-cm2-act="bal-sub" data-val="1">🧹 ' + (gu ? 'સફાઈ વારા' : 'Cleaning Turns') + ' (' + data.cleanTurns.length + ')</button>' +
+      '</div>';
+
+      if (activeBalSubTab === 1) {
+        const rows = data.cleanTurns.map(function (r) {
+          return '<tr><td><strong>' + esc(r.day) + '</strong></td><td><span class="badge badge-teal">' + esc(r.zone) + '</span></td><td><strong>' + esc(r.group) + '</strong></td>' +
+            '<td><button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="bal-del-log" data-val="cleanTurns" data-id="' + esc(r.id) + '">🗑️</button></td></tr>';
+        }).join('');
+        return '<div class="card"><div class="card-head">' + subTabs +
+          '<div class="btn-row">' +
+            '<button type="button" class="btn btn-teal btn-sm" data-cm2-act="bal-wa-clean">📋 WhatsApp</button>' +
+            '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="bal-add-log" data-val="cleanTurn">➕ ' + (gu ? 'વારો ઉમેરો' : 'Add Turn') + '</button>' +
+          '</div></div>' +
+          '<div class="card-pad">' + (rows ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'વાર / તારીખ' : 'Day / Date') + '</th><th>' + (gu ? 'વિસ્તાર' : 'Zone') + '</th><th>' + (gu ? 'જવાબદાર વર્ગ / જૂથ' : 'Assigned Class / Group') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>') : '<div class="empty-inline-box"><div style="font-size:24px;">🧹</div><strong>' + (gu ? 'કોઈ સફાઈ વારા નોંધાયેલ નથી' : 'No cleaning turns yet') + '</strong></div>') + '</div></div>';
+      }
+
+      const rows = data.cleanRatings.map(function (r) {
+        const stars = '★'.repeat(Number(r.rating) || 0) + '☆'.repeat(Math.max(0, 5 - (Number(r.rating) || 0)));
+        return '<tr><td><strong>' + esc(fmtDate(r.date)) + '</strong></td><td><strong>' + esc(balClsName(classes, r.classId, gu)) + '</strong></td>' +
+          '<td style="color:#D97706;font-size:14px;letter-spacing:1px;">' + stars + '</td><td>' + esc(r.note || '—') + '</td>' +
+          '<td><button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="bal-del-log" data-val="cleanRatings" data-id="' + esc(r.id) + '">🗑️</button></td></tr>';
+      }).join('');
+      return '<div class="card"><div class="card-head">' + subTabs +
+        '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="bal-add-log" data-val="cleanRating">➕ ' + (gu ? 'ગુણાંકન ઉમેરો' : 'Add Star Rating') + '</button></div>' +
+        '<div class="card-pad">' + bestBanner + (rows ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'તારીખ' : 'Date') + '</th><th>' + (gu ? 'ધોરણ-વર્ગ' : 'Class') + '</th><th>' + (gu ? 'સ્ટાર રેટિંગ' : 'Rating') + '</th><th>' + (gu ? 'નિરીક્ષણ નોંધ' : 'Note') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>') : '<div class="empty-inline-box"><div style="font-size:24px;">⭐</div><strong>' + (gu ? 'કોઈ સ્વચ્છતા ગુણાંકન નોંધાયેલ નથી' : 'No cleanliness ratings yet') + '</strong></div>') + '</div></div>';
+    }
+
+    // 3. WATER & HEALTH COMMITTEE
+    if (kind === 'health') {
+      const expCnt = data.healthStock.filter(function (x) { return isExpiringSoon(x.expiry); }).length;
+      const expBanner = expCnt > 0 ? ('<div class="tt-banner tt-banner-err" style="margin-bottom:10px;">⚠️ ' + (gu ? (expCnt + ' ફર્સ્ટ-એઇડ દવા ૩૦ દિવસમાં એક્સપાયર થવાની છે અથવા થઈ ગઈ છે!') : (expCnt + ' First-Aid item(s) expiring within 30 days!')) + '</div>') : '';
+      const subTabs = '<div class="btn-row">' +
+        '<button type="button" class="btn btn-sm ' + (activeBalSubTab === 0 ? 'btn-primary' : 'btn-outline') + '" data-cm2-act="bal-sub" data-val="0">🩺 ' + (gu ? 'પ્રાથમિક સારવાર રજીસ્ટર' : 'Primary Treatment') + ' (' + data.healthTreatments.length + ')</button>' +
+        '<button type="button" class="btn btn-sm ' + (activeBalSubTab === 1 ? 'btn-primary' : 'btn-outline') + '" data-cm2-act="bal-sub" data-val="1">💊 ' + (gu ? 'ફર્સ્ટ-એઇડ સ્ટોક' : 'First-Aid Stock') + ' (' + data.healthStock.length + ')</button>' +
+      '</div>';
+
+      if (activeBalSubTab === 1) {
+        const rows = data.healthStock.map(function (r) {
+          const warn = isExpiringSoon(r.expiry);
+          return '<tr><td><strong>' + esc(r.item) + '</strong></td><td>' + esc(r.qty) + '</td>' +
+            '<td><span class="badge ' + (warn ? 'badge-danger' : 'badge-success') + '">' + esc(fmtDate(r.expiry)) + (warn ? (gu ? ' ⚠️ એક્સપાયરી!' : ' ⚠️ Expiry!') : '') + '</span></td>' +
+            '<td><button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="bal-del-log" data-val="healthStock" data-id="' + esc(r.id) + '">🗑️</button></td></tr>';
+        }).join('');
+        return '<div class="card"><div class="card-head">' + subTabs +
+          '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="bal-add-log" data-val="healthStock">➕ ' + (gu ? 'સ્ટોક ઉમેરો' : 'Add Stock') + '</button></div>' +
+          '<div class="card-pad">' + expBanner + (rows ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'દવા / વસ્તુ' : 'Item') + '</th><th>' + (gu ? 'જથ્થો' : 'Qty') + '</th><th>' + (gu ? 'એક્સપાયરી તા.' : 'Expiry Date') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>') : '<div class="empty-inline-box"><div style="font-size:24px;">💊</div><strong>' + (gu ? 'ફર્સ્ટ-એઇડ સ્ટોક ખાલી છે' : 'First-Aid stock is empty') + '</strong></div>') + '</div></div>';
+      }
+
+      const rows = data.healthTreatments.map(function (r) {
+        return '<tr><td><strong>' + esc(fmtDate(r.date)) + '</strong></td><td><strong>' + esc(balStuName(stuMap[r.studentId], gu)) + '</strong></td>' +
+          '<td><span class="badge badge-danger">' + esc(r.symptom) + '</span></td><td>' + esc(r.treatment) + '</td>' +
+          '<td>' + esc(r.parentInformed || '—') + ' • ' + esc(r.outcome || '—') + '</td>' +
+          '<td><button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="bal-del-log" data-val="healthTreatments" data-id="' + esc(r.id) + '">🗑️</button></td></tr>';
+      }).join('');
+      return '<div class="card"><div class="card-head">' + subTabs +
+        '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="bal-add-log" data-val="healthTreatment">➕ ' + (gu ? 'સારવાર નોંધો' : 'Log Treatment') + '</button></div>' +
+        '<div class="card-pad">' + expBanner + (rows ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'તારીખ' : 'Date') + '</th><th>' + (gu ? 'વિદ્યાર્થી' : 'Student') + '</th><th>' + (gu ? 'લક્ષણ' : 'Symptom') + '</th><th>' + (gu ? 'સારવાર' : 'Treatment') + '</th><th>' + (gu ? 'વાલી જાણ / પગલું' : 'Parent / Outcome') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>') : '<div class="empty-inline-box"><div style="font-size:24px;">🩺</div><strong>' + (gu ? 'કોઈ સારવાર નોંધાયેલ નથી' : 'No treatment entries yet') + '</strong></div>') + '</div></div>';
+    }
+
+    // 4. LIBRARY COMMITTEE
+    if (kind === 'library') {
+      const today = todayIso();
+      const overdueCnt = data.libraryIssues.filter(function (r) { return !r.returnDate && r.dueDate && r.dueDate < today; }).length;
+      const shown = balLibFilter === 'overdue'
+        ? data.libraryIssues.filter(function (r) { return !r.returnDate && r.dueDate && r.dueDate < today; })
+        : data.libraryIssues;
+      const rows = shown.map(function (r) {
+        const isOverdue = !r.returnDate && r.dueDate && r.dueDate < today;
+        const badge = r.returnDate ? '<span class="badge badge-success">' + (gu ? 'પરત મળેલ' : 'Returned') + '</span>' : (isOverdue ? '<span class="badge badge-danger">' + (gu ? 'મુદત વીતી' : 'Overdue') + '</span>' : '<span class="badge badge-warn">' + (gu ? 'આપેલ' : 'Issued') + '</span>');
+        return '<tr><td>' + esc(fmtDate(r.issueDate)) + '</td><td><strong>#' + esc(r.bookNo) + '</strong> ' + esc(r.bookName) + '</td>' +
+          '<td><strong>' + esc(balStuName(stuMap[r.studentId], gu)) + '</strong></td><td>' + esc(fmtDate(r.dueDate)) + '</td><td>' + badge + '</td>' +
+          '<td><div class="btn-row">' +
+            (!r.returnDate ? '<button type="button" class="btn btn-teal btn-sm" data-cm2-act="bal-lib-return" data-id="' + esc(r.id) + '">✅ ' + (gu ? 'પરત' : 'Return') + '</button>' : '') +
+            '<button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="bal-del-log" data-val="libraryIssues" data-id="' + esc(r.id) + '">🗑️</button>' +
+          '</div></td></tr>';
+      }).join('');
+      return '<div class="card"><div class="card-head">' +
+        '<div class="btn-row">' +
+          '<button type="button" class="btn btn-sm ' + (balLibFilter === 'all' ? 'btn-primary' : 'btn-outline') + '" data-cm2-act="bal-lib-flt" data-val="all">' + (gu ? 'તમામ' : 'All') + ' (' + data.libraryIssues.length + ')</button>' +
+          '<button type="button" class="btn btn-sm ' + (balLibFilter === 'overdue' ? 'btn-danger-soft' : 'btn-outline') + '" data-cm2-act="bal-lib-flt" data-val="overdue">⚠️ ' + (gu ? 'મુદત વીતી' : 'Overdue') + ' (' + overdueCnt + ')</button>' +
+        '</div>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="bal-add-log" data-val="libraryIssue">➕ ' + (gu ? 'પુસ્તક ઈશ્યુ કરો' : 'Issue Book') + '</button></div>' +
+        '<div class="card-pad">' + (rows ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'ઈશ્યુ તા.' : 'Issue Date') + '</th><th>' + (gu ? 'પુસ્તક નં. / નામ' : 'Book') + '</th><th>' + (gu ? 'વિદ્યાર્થી' : 'Student') + '</th><th>' + (gu ? 'મુદત તા.' : 'Due Date') + '</th><th>' + (gu ? 'સ્થિતિ' : 'Status') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>') : '<div class="empty-inline-box"><div style="font-size:24px;">📚</div><strong>' + (gu ? 'કોઈ પુસ્તક આપ-લે નોંધ નથી' : 'No library book records') + '</strong></div>') + '</div></div>';
+    }
+
+    // 5. SPORTS & CULTURAL COMMITTEE
+    if (kind === 'sports_cultural') {
+      const subTabs = '<div class="btn-row">' +
+        '<button type="button" class="btn btn-sm ' + (activeBalSubTab === 0 ? 'btn-primary' : 'btn-outline') + '" data-cm2-act="bal-sub" data-val="0">🎭 ' + (gu ? 'સ્પર્ધા & કાર્યક્રમો' : 'Events & Winners') + ' (' + data.activityEvents.length + ')</button>' +
+        '<button type="button" class="btn btn-sm ' + (activeBalSubTab === 1 ? 'btn-primary' : 'btn-outline') + '" data-cm2-act="bal-sub" data-val="1">⚽ ' + (gu ? 'સાધન આપ-લે' : 'Equipment Issue') + ' (' + data.sportsIssues.length + ')</button>' +
+        '<button type="button" class="btn btn-sm ' + (activeBalSubTab === 2 ? 'btn-primary' : 'btn-outline') + '" data-cm2-act="bal-sub" data-val="2">📦 ' + (gu ? 'રમત સ્ટોક' : 'Sports Stock') + ' (' + data.sportsStock.length + ')</button>' +
+      '</div>';
+
+      if (activeBalSubTab === 1) {
+        const rows = data.sportsIssues.map(function (r) {
+          return '<tr><td><strong>' + esc(fmtDate(r.date)) + '</strong><div class="field-hint">' + esc(r.timeSlot || '') + '</div></td>' +
+            '<td><strong>' + esc(r.item) + ' (' + (r.qty || 1) + ')</strong></td><td>' + esc(balStuName(stuMap[r.studentId], gu)) + '</td>' +
+            '<td><button type="button" class="badge ' + (r.returned ? 'badge-success' : 'badge-warn') + '" style="cursor:pointer;border:none;" data-cm2-act="bal-toggle-sport" data-id="' + esc(r.id) + '">' + (r.returned ? (gu ? 'પરત મળેલ' : 'Returned') : (gu ? 'બાકી' : 'Pending')) + '</button></td>' +
+            '<td><button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="bal-del-log" data-val="sportsIssues" data-id="' + esc(r.id) + '">🗑️</button></td></tr>';
+        }).join('');
+        return '<div class="card"><div class="card-head">' + subTabs +
+          '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="bal-add-log" data-val="sportsIssue">➕ ' + (gu ? 'સાધન આપો' : 'Issue Equipment') + '</button></div>' +
+          '<div class="card-pad">' + (rows ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'તારીખ / સમય' : 'Date / Slot') + '</th><th>' + (gu ? 'સાધન' : 'Equipment') + '</th><th>' + (gu ? 'વિદ્યાર્થી' : 'Student') + '</th><th>' + (gu ? 'પરત સ્થિતિ' : 'Status') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>') : '<div class="empty-inline-box"><div style="font-size:24px;">⚽</div><strong>' + (gu ? 'કોઈ સાધન આપ-લે નોંધ નથી' : 'No equipment issued yet') + '</strong></div>') + '</div></div>';
+      }
+      if (activeBalSubTab === 2) {
+        const rows = data.sportsStock.map(function (r) {
+          return '<tr><td><strong>' + esc(r.item) + '</strong></td><td class="text-center"><strong>' + (r.total || 0) + '</strong></td><td class="text-center"><span class="badge badge-success">' + (r.working || 0) + '</span></td><td class="text-center"><span class="badge badge-danger">' + (r.damaged || 0) + '</span></td>' +
+            '<td><button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="bal-del-log" data-val="sportsStock" data-id="' + esc(r.id) + '">🗑️</button></td></tr>';
+        }).join('');
+        return '<div class="card"><div class="card-head">' + subTabs +
+          '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="bal-add-log" data-val="sportsStock">➕ ' + (gu ? 'સ્ટોક ઉમેરો' : 'Add Stock') + '</button></div>' +
+          '<div class="card-pad">' + (rows ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'સાધનનું નામ' : 'Equipment') + '</th><th class="text-center">' + (gu ? 'કુલ' : 'Total') + '</th><th class="text-center">' + (gu ? 'ચાલુ' : 'Working') + '</th><th class="text-center">' + (gu ? 'તૂટેલ' : 'Damaged') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>') : '<div class="empty-inline-box"><div style="font-size:24px;">📦</div><strong>' + (gu ? 'રમત સાધન સ્ટોક ખાલી છે' : 'Sports stock is empty') + '</strong></div>') + '</div></div>';
+      }
+
+      const rows = data.activityEvents.map(function (ev) {
+        const wins = [ev.winner1Id, ev.winner2Id, ev.winner3Id].map(function (wid, wi) {
+          return wid && stuMap[wid] ? ('<div>' + (wi === 0 ? '🥇' : wi === 1 ? '🥈' : '🥉') + ' ' + esc(balStuName(stuMap[wid], gu)) + '</div>') : '';
+        }).filter(Boolean).join('');
+        return '<tr><td><strong>' + esc(fmtDate(ev.date)) + '</strong></td>' +
+          '<td><strong>' + esc(ev.name) + '</strong><div><span class="badge badge-navy">' + esc(ev.type || '') + '</span></div></td>' +
+          '<td>' + (gu ? ('કુમાર: ' + (ev.boys || 0) + ' • કન્યા: ' + (ev.girls || 0)) : ('B:' + (ev.boys || 0) + ' • G:' + (ev.girls || 0))) + '</td>' +
+          '<td>' + (wins || '—') + '</td><td>' + esc(ev.report || '—') + '</td>' +
+          '<td><button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="bal-del-log" data-val="activityEvents" data-id="' + esc(ev.id) + '">🗑️</button></td></tr>';
+      }).join('');
+      return '<div class="card"><div class="card-head">' + subTabs +
+        '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="bal-add-log" data-val="activityEvent">➕ ' + (gu ? 'કાર્યક્રમ / સ્પર્ધા ઉમેરો' : 'Add Event') + '</button></div>' +
+        '<div class="card-pad">' + (rows ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'તારીખ' : 'Date') + '</th><th>' + (gu ? 'કાર્યક્રમ' : 'Event') + '</th><th>' + (gu ? 'ભાગ લેનાર' : 'Participants') + '</th><th>' + (gu ? 'વિજેતા' : 'Winners') + '</th><th>' + (gu ? 'અહેવાલ' : 'Report') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>') : '<div class="empty-inline-box"><div style="font-size:24px;">🏆</div><strong>' + (gu ? 'કોઈ કાર્યક્રમ કે સ્પર્ધા નોંધાયેલ નથી' : 'No events recorded yet') + '</strong></div>') + '</div></div>';
+    }
+
+    // 6. DISCIPLINE & SAFETY COMMITTEE
+    if (kind === 'discipline') {
+      const subTabs = '<div class="btn-row">' +
+        '<button type="button" class="btn btn-sm ' + (activeBalSubTab === 0 ? 'btn-primary' : 'btn-outline') + '" data-cm2-act="bal-sub" data-val="0">📜 ' + (gu ? 'શાળાકીય નિયમો' : 'School Rules') + ' (' + data.disciplineRules.length + ')</button>' +
+        '<button type="button" class="btn btn-sm ' + (activeBalSubTab === 1 ? 'btn-primary' : 'btn-outline') + '" data-cm2-act="bal-sub" data-val="1">🛡️ ' + (gu ? 'શિસ્ત અને તપાસ નોંધ' : 'Discipline Log') + ' (' + data.disciplineCases.length + ')</button>' +
+      '</div>';
+
+      if (activeBalSubTab === 1) {
+        const rows = data.disciplineCases.map(function (c) {
+          const done = c.status === 'નિરાકરણ થયેલ';
+          return '<tr><td><strong>' + esc(fmtDate(c.date)) + '</strong></td><td><strong>' + esc(balStuName(stuMap[c.studentId], gu)) + '</strong></td>' +
+            '<td>' + esc(c.incident) + '</td><td>' + esc(c.action || '—') + '</td>' +
+            '<td><button type="button" class="badge ' + (done ? 'badge-success' : 'badge-warn') + '" style="cursor:pointer;border:none;" data-cm2-act="bal-toggle-disc" data-id="' + esc(c.id) + '">' + esc(c.status || 'ચાલુ') + '</button></td>' +
+            '<td><button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="bal-del-log" data-val="disciplineCases" data-id="' + esc(c.id) + '">🗑️</button></td></tr>';
+        }).join('');
+        return '<div class="card"><div class="card-head">' + subTabs +
+          '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="bal-add-log" data-val="disciplineCase">➕ ' + (gu ? 'નવી નોંધ ઉમેરો' : 'Log Case') + '</button></div>' +
+          '<div class="card-pad">' + (rows ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'તારીખ' : 'Date') + '</th><th>' + (gu ? 'વિદ્યાર્થી' : 'Student') + '</th><th>' + (gu ? 'ઘટના વિગત' : 'Incident') + '</th><th>' + (gu ? 'પગલાં' : 'Action') + '</th><th>' + (gu ? 'સ્થિતિ' : 'Status') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>') : '<div class="empty-inline-box"><div style="font-size:24px;">🛡️</div><strong>' + (gu ? 'કોઈ શિસ્ત નોંધ નથી' : 'No discipline logs yet') + '</strong></div>') + '</div></div>';
+      }
+
+      const items = data.disciplineRules.map(function (r, idx) {
+        return '<div class="ops-alert-card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">' +
+          '<div><span class="badge badge-navy">' + (idx + 1) + '. ' + esc(r.category || '') + '</span> <strong style="margin-left:6px;">' + esc(r.rule) + '</strong></div>' +
+          '<button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="bal-del-log" data-val="disciplineRules" data-id="' + esc(r.id) + '">🗑️</button>' +
+        '</div></div>';
+      }).join('');
+      return '<div class="card"><div class="card-head">' + subTabs +
+        '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="bal-add-log" data-val="disciplineRule">➕ ' + (gu ? 'નિયમ ઉમેરો' : 'Add Rule') + '</button></div>' +
+        '<div class="card-pad"><div class="stack-sm">' + (items || '<div class="empty-inline-box"><div style="font-size:24px;">📜</div><strong>' + (gu ? 'હજુ કોઈ શાળાકીય નિયમ ઉમેરેલ નથી' : 'No school rules added yet') + '</strong></div>') + '</div></div></div>';
+    }
+
+    // 7. GENERAL / ECO CLUB / BAL SANSAD / CUSTOM COMMITTEE
+    const rows = data.general.map(function (g) {
+      const cls = g.status === 'પૂર્ણ' ? 'badge-success' : g.status === 'ચાલુ' ? 'badge-warn' : 'badge-navy';
+      return '<tr><td><strong>' + esc(fmtDate(g.date)) + '</strong></td><td><strong>' + esc(g.title) + '</strong></td>' +
+        '<td>' + (g.studentId ? esc(balStuName(stuMap[g.studentId], gu)) : '—') + '</td>' +
+        '<td><button type="button" class="badge ' + cls + '" style="cursor:pointer;border:none;" data-cm2-act="bal-cycle-gen" data-id="' + esc(g.id) + '">' + esc(g.status || 'આયોજિત') + '</button></td>' +
+        '<td>' + esc(g.note || '—') + '</td>' +
+        '<td><button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="bal-del-log" data-val="general" data-id="' + esc(g.id) + '">🗑️</button></td></tr>';
+    }).join('');
+    return '<div class="card"><div class="card-head">' +
+      '<div><h3 class="card-title"><span>📋</span><span>' + (gu ? 'કાર્યવાહી અને પ્રવૃત્તિ રજીસ્ટર' : 'Committee Activity Register') + '</span></h3></div>' +
+      '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="bal-add-log" data-val="general">➕ ' + (gu ? 'નવી પ્રવૃત્તિ નોંધો' : 'Log Activity') + '</button></div>' +
+      '<div class="card-pad">' + (rows ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'તારીખ' : 'Date') + '</th><th>' + (gu ? 'પ્રવૃત્તિ / કાર્યની વિગત' : 'Activity / Task') + '</th><th>' + (gu ? 'જવાબદાર વિદ્યાર્થી' : 'Student') + '</th><th>' + (gu ? 'સ્થિતિ' : 'Status') + '</th><th>' + (gu ? 'નોંધ' : 'Note') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>') : '<div class="empty-inline-box"><div style="font-size:24px;">📋</div><strong>' + (gu ? 'હજુ કોઈ પ્રવૃત્તિ નોંધાયેલ નથી' : 'No activities logged yet') + '</strong></div>') + '</div></div>';
   }
 
   /* ---------- TAB 5: PARENT-TEACHER MEETINGS (PTA — LINKED TO GR PARENTS) ---------- */
@@ -662,12 +1153,21 @@
         }).join('')
       : '<span class="field-hint">' + (gu ? 'પહેલા GR માં ચાલુ વિદ્યાર્થીઓ ઉમેરો.' : 'Add active students in GR first.') + '</span>';
 
+    const curKind = ex ? detectBalKind(ex) : 'general';
+    const kindOpts = Object.keys(BAL_KIND_META).map(function (k) {
+      const m = BAL_KIND_META[k];
+      return '<option value="' + k + '"' + (curKind === k ? ' selected' : '') + '>' + m.icon + ' ' + esc(gu ? m.gu : m.en) + '</option>';
+    }).join('');
+
     const body = '<form class="stack-md">' +
       '<div class="form-grid-2">' +
         '<div class="field-group"><label class="field-label">' + (gu ? 'બાળ સમિતિનું નામ (ગુજરાતી)*' : 'Committee Name (GU)*') + '</label><input type="text" id="fbs-gu" class="input-control" value="' + esc(ex ? ex.committee_name_gu : '') + '" /></div>' +
         '<div class="field-group"><label class="field-label">' + (gu ? 'નામ (English)' : 'Committee Name (EN)') + '</label><input type="text" id="fbs-en" class="input-control" value="' + esc(ex ? ex.committee_name_en : '') + '" /></div>' +
       '</div>' +
-      '<div class="field-group"><label class="field-label">' + (gu ? 'સમિતિની કામગીરી' : 'Duties / Scope') + '</label><input type="text" id="fbs-duties" class="input-control" value="' + esc(ex ? ex.duties_desc : '') + '" /></div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'સમિતિ રજીસ્ટર પ્રકાર (Sub-Features)' : 'Register Type (Sub-Features)') + '</label><select id="fbs-kind" class="select-control">' + kindOpts + '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'સમિતિની કામગીરી' : 'Duties / Scope') + '</label><input type="text" id="fbs-duties" class="input-control" value="' + esc(ex ? ex.duties_desc : '') + '" /></div>' +
+      '</div>' +
       '<div class="form-grid-2">' +
         '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રમુખ / મંત્રી (GR વિદ્યાર્થી)' : 'President / Minister (GR)') + '</label><select id="fbs-pres" class="select-control">' + stuOpts + '</select></div>' +
         '<div class="field-group"><label class="field-label">' + (gu ? 'માર્ગદર્શક શિક્ષક' : 'Guide Teacher') + '</label><select id="fbs-guide" class="select-control">' + staffOpts + '</select></div>' +
@@ -683,6 +1183,8 @@
       const nEn = (document.getElementById('fbs-en').value || '').trim();
       if (!nGu && !nEn) { global.SS_UI.showToast(gu ? 'સમિતિનું નામ દાખલ કરો.' : 'Enter committee name.', 'error'); return; }
       const mIds = Array.from(document.querySelectorAll('.fbs-mem-chk:checked')).map(function (c) { return c.value; });
+      const prevData = normalizeBalData(ex);
+      prevData.kind = document.getElementById('fbs-kind').value || prevData.kind;
       global.SS_STORE.upsertRow('bal_samitis', {
         id: ex ? ex.id : undefined,
         academic_year: (st.school && st.school.academic_year) || '2026-27',
@@ -692,7 +1194,7 @@
         guide_staff_id: document.getElementById('fbs-guide').value || null,
         president_student_id: document.getElementById('fbs-pres').value || null,
         member_student_ids: mIds,
-        activity_logs: ex && Array.isArray(ex.activity_logs) ? ex.activity_logs : [],
+        activity_logs: prevData,
         sort_order: ex ? ex.sort_order : (st.bal_samitis || []).length
       });
       global.SS_UI.closeModal();
@@ -775,6 +1277,329 @@
     });
   }
 
+
+  /* ---------- BAL SAMITI SUB-FEATURE MODALS (REGISTER LOGS, MEETINGS, BADGES, CERTIFICATES) ---------- */
+  function openBalLogModal(logType) {
+    const st = global.SS_STORE.getState();
+    const gu = isGu();
+    const bs = (st.bal_samitis || []).find(function (b) { return b.id === activeBalId; });
+    if (!bs) return;
+    const data = normalizeBalData(bs);
+    const today = todayIso();
+    const activeStudents = (st.students || []).filter(function (s) { return s.status === 'active'; })
+      .sort(function (a, b) { return (parseInt(a.gr_no, 10) || 0) - (parseInt(b.gr_no, 10) || 0); });
+    const classes = (st.classes || []).slice().sort(function (a, b) { return (a.sort_order || 0) - (b.sort_order || 0); });
+    const stuOpts = '<option value="">' + (gu ? '— વિદ્યાર્થી પસંદ કરો —' : '— Select Student —') + '</option>' +
+      activeStudents.map(function (s) { return '<option value="' + esc(s.id) + '">' + esc(balStuName(s, gu)) + '</option>'; }).join('');
+    const clsOpts = classes.length
+      ? classes.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(balClsName(classes, c.id, gu)) + '</option>'; }).join('')
+      : '<option value="">' + (gu ? '— પહેલા વર્ગ ઉમેરો —' : '— Add Classes First —') + '</option>';
+
+    let title = '';
+    let body = '';
+
+    if (logType === 'meeting') {
+      title = gu ? '🤝 નવી સમિતિ મીટિંગ અને ઠરાવ નોંધ' : '🤝 Add Committee Meeting & Resolution';
+      const stuMap = {}; (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+      const commStuIds = Array.from(new Set((bs.president_student_id ? [bs.president_student_id] : []).concat(Array.isArray(bs.member_student_ids) ? bs.member_student_ids : [])));
+      const attChks = commStuIds.length
+        ? commStuIds.map(function (sid) {
+            const s = stuMap[sid];
+            return s ? ('<label class="check-pill"><input type="checkbox" class="fbl-att-chk" value="' + esc(sid) + '" checked /> ' + esc(balStuName(s, gu)) + '</label>') : '';
+          }).filter(Boolean).join('')
+        : '<span class="field-hint">' + (gu ? 'સમિતિમાં હજુ કોઈ વિદ્યાર્થી સભ્ય નથી.' : 'No student members assigned yet.') + '</span>';
+      body = '<form class="stack-md">' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'મીટિંગ નં.' : 'Meeting No.') + '</label><input type="text" id="fbl-mno" class="input-control" value="' + ((data.meetings || []).length + 1) + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ*' : 'Date*') + '</label><input type="date" id="fbl-date" class="input-control" value="' + today + '" /></div>' +
+        '</div>' +
+        '<div class="sub-box stack-sm"><div class="sub-box-title">' + (gu ? 'હાજર સમિતિ સભ્યો:' : 'Present Members:') + '</div><div class="btn-row" style="max-height:130px;overflow-y:auto;">' + attChks + '</div></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'ચર્ચાના મુદ્દા (Agenda)*' : 'Agenda*') + '</label><input type="text" id="fbl-agenda" class="input-control" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'ઠરાવ / લીધેલ નિર્ણયો (Resolutions)*' : 'Resolutions / Decisions*') + '</label><textarea id="fbl-res" class="textarea-control" rows="3"></textarea></div>' +
+      '</form>';
+    } else if (logType === 'prayerTurn') {
+      title = gu ? '🙏 પ્રાર્થના વારો ઉમેરો' : '🙏 Add Prayer Turn';
+      body = '<form class="stack-md">' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ*' : 'Date*') + '</label><input type="date" id="fbl-date" class="input-control" value="' + today + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'ધોરણ / જૂથ*' : 'Class / Group*') + '</label><input type="text" id="fbl-grp" class="input-control" placeholder="દા.ત. ધો. 9-A" /></div>' +
+        '</div>' +
+        '<div class="form-grid-3">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રાર્થના / પ્રતિજ્ઞા' : 'Prayer / Pledge') + '</label><input type="text" id="fbl-p1" class="input-control" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'સમાચાર વાંચન' : 'News') + '</label><input type="text" id="fbl-p2" class="input-control" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'સુવિચાર' : 'Thought') + '</label><input type="text" id="fbl-p3" class="input-control" /></div>' +
+        '</div>' +
+      '</form>';
+    } else if (logType === 'prayerSpecial') {
+      title = gu ? '🎉 વિશેષ દિવસ આયોજન' : '🎉 Add Special Day';
+      body = '<form class="stack-md">' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ*' : 'Date*') + '</label><input type="date" id="fbl-date" class="input-control" value="' + today + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'સ્થિતિ' : 'Status') + '</label><select id="fbl-st" class="select-control"><option value="આયોજિત">આયોજિત</option><option value="તૈયારી ચાલુ">તૈયારી ચાલુ</option><option value="પૂર્ણ">પૂર્ણ</option></select></div>' +
+        '</div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'ઉત્સવ / જયંતિનું નામ*' : 'Occasion*') + '</label><input type="text" id="fbl-occ" class="input-control" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'મુખ્ય વક્તા / પ્રવૃતિ' : 'Speaker / Activity') + '</label><input type="text" id="fbl-spk" class="input-control" /></div>' +
+      '</form>';
+    } else if (logType === 'cleanTurn') {
+      title = gu ? '🧹 સફાઈ વારો ઉમેરો' : '🧹 Add Cleaning Turn';
+      body = '<form class="stack-md">' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'વાર / તારીખ*' : 'Day / Date*') + '</label><input type="text" id="fbl-day" class="input-control" placeholder="દા.ત. સોમવાર" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'વિસ્તાર' : 'Zone') + '</label><select id="fbl-zone" class="select-control"><option value="વર્ગખંડો">વર્ગખંડો</option><option value="લોબી">લોબી</option><option value="મેદાન">મેદાન</option><option value="પાણીની પરબ">પાણીની પરબ</option><option value="શૌચાલય પરિસર">શૌચાલય પરિસર</option></select></div>' +
+        '</div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'જવાબદાર ધોરણ-વર્ગ / જૂથ*' : 'Assigned Class / Group*') + '</label><input type="text" id="fbl-grp" class="input-control" placeholder="દા.ત. ધો. 9-A" /></div>' +
+      '</form>';
+    } else if (logType === 'cleanRating') {
+      title = gu ? '⭐ દૈનિક સ્વચ્છતા ગુણાંકન' : '⭐ Add Cleanliness Rating';
+      body = '<form class="stack-md">' +
+        '<div class="form-grid-3">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ*' : 'Date*') + '</label><input type="date" id="fbl-date" class="input-control" value="' + today + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'ધોરણ-વર્ગ*' : 'Class*') + '</label><select id="fbl-cls" class="select-control">' + clsOpts + '</select></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'સ્ટાર રેટિંગ (1-5)' : 'Stars (1-5)') + '</label><select id="fbl-star" class="select-control"><option value="5">★★★★★ (5)</option><option value="4">★★★★☆ (4)</option><option value="3">★★★☆☆ (3)</option><option value="2">★★☆☆☆ (2)</option><option value="1">★☆☆☆☆ (1)</option></select></div>' +
+        '</div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'નિરીક્ષણ નોંધ' : 'Inspection Note') + '</label><input type="text" id="fbl-note" class="input-control" /></div>' +
+      '</form>';
+    } else if (logType === 'healthTreatment') {
+      title = gu ? '🩺 પ્રાથમિક સારવાર નોંધો' : '🩺 Log Primary Treatment';
+      body = '<form class="stack-md">' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ*' : 'Date*') + '</label><input type="date" id="fbl-date" class="input-control" value="' + today + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'વિદ્યાર્થી (GR)*' : 'Student (GR)*') + '</label><select id="fbl-stu" class="select-control">' + stuOpts + '</select></div>' +
+        '</div>' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'તકલીફ / લક્ષણ' : 'Symptom') + '</label><select id="fbl-sym" class="select-control"><option value="માથાનો દુખાવો">માથાનો દુખાવો</option><option value="તાવ">તાવ</option><option value="ચક્કર">ચક્કર</option><option value="નાની ઈજા">નાની ઈજા</option><option value="પેટમાં દુખાવો">પેટમાં દુખાવો</option><option value="અન્ય">અન્ય</option></select></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રાથમિક સારવાર' : 'Treatment') + '</label><select id="fbl-trt" class="select-control"><option value="પાટો-મલમ">પાટો-મલમ</option><option value="ORS">ORS</option><option value="આરામ">આરામ</option><option value="અન્ય">અન્ય</option></select></div>' +
+        '</div>' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'વાલીને જાણ' : 'Parent Informed') + '</label><select id="fbl-pinf" class="select-control"><option value="હા">હા</option><option value="ના">ના</option></select></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'પછીનું પગલું' : 'Outcome') + '</label><select id="fbl-out" class="select-control"><option value="વર્ગમાં પરત">વર્ગમાં પરત</option><option value="વાલી સાથે ઘરે મોકલ્યા">વાલી સાથે ઘરે મોકલ્યા</option><option value="દવાખાને રીફર">દવાખાને રીફર</option></select></div>' +
+        '</div>' +
+      '</form>';
+    } else if (logType === 'healthStock') {
+      title = gu ? '💊 ફર્સ્ટ-એઇડ સ્ટોક ઉમેરો' : '💊 Add First-Aid Stock';
+      body = '<form class="stack-md">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'દવા / વસ્તુનું નામ*' : 'Item Name*') + '</label><input type="text" id="fbl-item" class="input-control" placeholder="દા.ત. Dettol / Band-Aid / ORS" /></div>' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'જથ્થો*' : 'Quantity*') + '</label><input type="text" id="fbl-qty" class="input-control" placeholder="દા.ત. 2 બોક્સ" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'એક્સપાયરી તારીખ*' : 'Expiry Date*') + '</label><input type="date" id="fbl-exp" class="input-control" value="' + today + '" /></div>' +
+        '</div>' +
+      '</form>';
+    } else if (logType === 'libraryIssue') {
+      title = gu ? '📚 પુસ્તક ઈશ્યુ કરો' : '📚 Issue Library Book';
+      const due = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+      body = '<form class="stack-md">' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'ઈશ્યુ તારીખ*' : 'Issue Date*') + '</label><input type="date" id="fbl-date" class="input-control" value="' + today + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'પરત મુદત તારીખ*' : 'Due Date*') + '</label><input type="date" id="fbl-due" class="input-control" value="' + due + '" /></div>' +
+        '</div>' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'પુસ્તક નં.*' : 'Book No.*') + '</label><input type="text" id="fbl-bno" class="input-control" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'પુસ્તકનું નામ*' : 'Book Name*') + '</label><input type="text" id="fbl-bnm" class="input-control" /></div>' +
+        '</div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'વિદ્યાર્થી (GR)*' : 'Student (GR)*') + '</label><select id="fbl-stu" class="select-control">' + stuOpts + '</select></div>' +
+      '</form>';
+    } else if (logType === 'activityEvent') {
+      title = gu ? '🏆 સ્પર્ધા / સાંસ્કૃતિક કાર્યક્રમ ઉમેરો' : '🏆 Add Sports / Cultural Event';
+      body = '<form class="stack-md">' +
+        '<div class="form-grid-3">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ*' : 'Date*') + '</label><input type="date" id="fbl-date" class="input-control" value="' + today + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'કાર્યક્રમનું નામ*' : 'Event Name*') + '</label><input type="text" id="fbl-nm" class="input-control" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રકાર' : 'Type') + '</label><select id="fbl-tp" class="select-control"><option value="સ્પર્ધા">સ્પર્ધા</option><option value="રમતોત્સવ">રમતોત્સવ</option><option value="બાળસભા">બાળસભા</option><option value="ઉજવણી">ઉજવણી</option></select></div>' +
+        '</div>' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'ભાગ લેનાર કુમાર' : 'Boys Count') + '</label><input type="number" id="fbl-b" min="0" class="input-control" value="0" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'ભાગ લેનાર કન્યા' : 'Girls Count') + '</label><input type="number" id="fbl-g" min="0" class="input-control" value="0" /></div>' +
+        '</div>' +
+        '<div class="form-grid-3">' +
+          '<div class="field-group"><label class="field-label">🥇 ' + (gu ? 'પ્રથમ વિજેતા' : '1st Winner') + '</label><select id="fbl-w1" class="select-control">' + stuOpts + '</select></div>' +
+          '<div class="field-group"><label class="field-label">🥈 ' + (gu ? 'દ્વિતીય વિજેતા' : '2nd Winner') + '</label><select id="fbl-w2" class="select-control">' + stuOpts + '</select></div>' +
+          '<div class="field-group"><label class="field-label">🥉 ' + (gu ? 'તૃતીય વિજેતા' : '3rd Winner') + '</label><select id="fbl-w3" class="select-control">' + stuOpts + '</select></div>' +
+        '</div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'સંક્ષિપ્ત અહેવાલ' : 'Brief Report') + '</label><input type="text" id="fbl-rep" class="input-control" /></div>' +
+      '</form>';
+    } else if (logType === 'sportsIssue') {
+      title = gu ? '⚽ રમત સાધન આપ-લે નોંધ' : '⚽ Issue Sports Equipment';
+      body = '<form class="stack-md">' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ*' : 'Date*') + '</label><input type="date" id="fbl-date" class="input-control" value="' + today + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'સમય' : 'Time Slot') + '</label><select id="fbl-slot" class="select-control"><option value="રિસેસ">રિસેસ</option><option value="PT તાસ">PT તાસ</option></select></div>' +
+        '</div>' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'સાધનનું નામ*' : 'Equipment*') + '</label><input type="text" id="fbl-item" class="input-control" placeholder="દા.ત. વોલીબોલ / ક્રિકેટ બેટ" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'નંગ' : 'Qty') + '</label><input type="number" id="fbl-qty" min="1" class="input-control" value="1" /></div>' +
+        '</div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'લેનાર વિદ્યાર્થી (GR)*' : 'Student (GR)*') + '</label><select id="fbl-stu" class="select-control">' + stuOpts + '</select></div>' +
+      '</form>';
+    } else if (logType === 'sportsStock') {
+      title = gu ? '📦 રમત સાધન સ્ટોક ઉમેરો' : '📦 Add Sports Stock';
+      body = '<form class="stack-md">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'સાધનનું નામ*' : 'Equipment*') + '</label><input type="text" id="fbl-item" class="input-control" /></div>' +
+        '<div class="form-grid-3">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'કુલ નંગ' : 'Total') + '</label><input type="number" id="fbl-tot" min="0" class="input-control" value="1" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'ચાલુ સ્થિતિમાં' : 'Working') + '</label><input type="number" id="fbl-wrk" min="0" class="input-control" value="1" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'તૂટેલા / મરામત' : 'Damaged') + '</label><input type="number" id="fbl-dmg" min="0" class="input-control" value="0" /></div>' +
+        '</div>' +
+      '</form>';
+    } else if (logType === 'disciplineRule') {
+      title = gu ? '📜 શાળાકીય નિયમ ઉમેરો' : '📜 Add School Rule';
+      body = '<form class="stack-md">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'શ્રેણી' : 'Category') + '</label><select id="fbl-cat" class="select-control"><option value="સમયપાલન">સમયપાલન</option><option value="ગણવેશ">ગણવેશ</option><option value="શિસ્ત">શિસ્ત</option><option value="શાળા સંપત્તિ">શાળા સંપત્તિ</option><option value="સુરક્ષા">સુરક્ષા</option></select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'નિયમની વિગત*' : 'Rule Details*') + '</label><input type="text" id="fbl-rule" class="input-control" /></div>' +
+      '</form>';
+    } else if (logType === 'disciplineCase') {
+      title = gu ? '🛡️ શિસ્ત / સુરક્ષા નોંધ ઉમેરો' : '🛡️ Log Discipline Entry';
+      body = '<form class="stack-md">' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ*' : 'Date*') + '</label><input type="date" id="fbl-date" class="input-control" value="' + today + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'વિદ્યાર્થી (GR)*' : 'Student (GR)*') + '</label><select id="fbl-stu" class="select-control">' + stuOpts + '</select></div>' +
+        '</div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'ઘટના / ફરિયાદ વિગત*' : 'Incident*') + '</label><input type="text" id="fbl-inc" class="input-control" /></div>' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'પગલાં' : 'Action Taken') + '</label><select id="fbl-act" class="select-control"><option value="સમજાવટ">સમજાવટ</option><option value="વાલી મુલાકાત">વાલી મુલાકાત</option><option value="લેખિત બાંહેધરી">લેખિત બાંહેધરી</option><option value="અન્ય">અન્ય</option></select></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'સ્થિતિ' : 'Status') + '</label><select id="fbl-st" class="select-control"><option value="ચાલુ">ચાલુ</option><option value="નિરાકરણ થયેલ">નિરાકરણ થયેલ</option></select></div>' +
+        '</div>' +
+      '</form>';
+    } else {
+      title = gu ? '📋 નવી પ્રવૃત્તિ / કાર્ય નોંધો' : '📋 Log Committee Activity';
+      body = '<form class="stack-md">' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ*' : 'Date*') + '</label><input type="date" id="fbl-date" class="input-control" value="' + today + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'સ્થિતિ' : 'Status') + '</label><select id="fbl-st" class="select-control"><option value="પૂર્ણ">પૂર્ણ</option><option value="ચાલુ">ચાલુ</option><option value="આયોજિત">આયોજિત</option></select></div>' +
+        '</div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રવૃત્તિ / કાર્યની વિગત*' : 'Activity / Task*') + '</label><input type="text" id="fbl-title" class="input-control" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'જવાબદાર વિદ્યાર્થી (વૈકલ્પિક)' : 'Student Incharge (Optional)') + '</label><select id="fbl-stu" class="select-control">' + stuOpts + '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'નોંધ' : 'Remarks') + '</label><input type="text" id="fbl-note" class="input-control" /></div>' +
+      '</form>';
+    }
+
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="fbl-save" class="btn btn-teal btn-sm">💾 ' + (gu ? 'સેવ કરો' : 'Save') + '</button>';
+    global.SS_UI.openModal(title, body, foot);
+
+    document.getElementById('fbl-save').addEventListener('click', function () {
+      const val = function (id) { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+      if (logType === 'meeting') {
+        if (!val('fbl-agenda') || !val('fbl-res')) { global.SS_UI.showToast(gu ? 'ચર્ચાના મુદ્દા અને ઠરાવ લખો.' : 'Enter agenda & resolution.', 'error'); return; }
+        const att = Array.from(document.querySelectorAll('.fbl-att-chk:checked')).map(function (c) { return c.value; });
+        data.meetings.unshift({ id: balUid('mt'), meetingNo: val('fbl-mno') || '1', date: val('fbl-date') || today, attendeeIds: att, agenda: val('fbl-agenda'), resolutions: val('fbl-res') });
+      } else if (logType === 'prayerTurn') {
+        if (!val('fbl-grp')) { global.SS_UI.showToast(gu ? 'ધોરણ/જૂથ દાખલ કરો.' : 'Enter class/group.', 'error'); return; }
+        const dt = val('fbl-date') || today;
+        data.prayerTurns.unshift({ id: balUid('pt'), date: dt, day: gujDayFromIso(dt), group: val('fbl-grp'), prayerStudent: val('fbl-p1'), newsStudent: val('fbl-p2'), thoughtStudent: val('fbl-p3'), status: 'બાકી' });
+      } else if (logType === 'prayerSpecial') {
+        if (!val('fbl-occ')) { global.SS_UI.showToast(gu ? 'ઉત્સવનું નામ દાખલ કરો.' : 'Enter occasion.', 'error'); return; }
+        data.prayerSpecial.unshift({ id: balUid('ps'), date: val('fbl-date') || today, occasion: val('fbl-occ'), speaker: val('fbl-spk'), status: val('fbl-st') || 'આયોજિત' });
+      } else if (logType === 'cleanTurn') {
+        if (!val('fbl-day') || !val('fbl-grp')) { global.SS_UI.showToast(gu ? 'વાર અને જૂથ દાખલ કરો.' : 'Enter day & group.', 'error'); return; }
+        data.cleanTurns.unshift({ id: balUid('ct'), day: val('fbl-day'), zone: val('fbl-zone'), group: val('fbl-grp') });
+      } else if (logType === 'cleanRating') {
+        if (!val('fbl-cls')) { global.SS_UI.showToast(gu ? 'ધોરણ-વર્ગ પસંદ કરો.' : 'Select class.', 'error'); return; }
+        data.cleanRatings.unshift({ id: balUid('cr'), date: val('fbl-date') || today, classId: val('fbl-cls'), rating: Number(val('fbl-star')) || 5, note: val('fbl-note') });
+      } else if (logType === 'healthTreatment') {
+        if (!val('fbl-stu')) { global.SS_UI.showToast(gu ? 'વિદ્યાર્થી પસંદ કરો.' : 'Select student.', 'error'); return; }
+        data.healthTreatments.unshift({ id: balUid('ht'), date: val('fbl-date') || today, studentId: val('fbl-stu'), symptom: val('fbl-sym'), treatment: val('fbl-trt'), parentInformed: val('fbl-pinf'), outcome: val('fbl-out') });
+      } else if (logType === 'healthStock') {
+        if (!val('fbl-item')) { global.SS_UI.showToast(gu ? 'વસ્તુનું નામ દાખલ કરો.' : 'Enter item name.', 'error'); return; }
+        data.healthStock.unshift({ id: balUid('hs'), item: val('fbl-item'), qty: val('fbl-qty') || '1', expiry: val('fbl-exp') || today });
+      } else if (logType === 'libraryIssue') {
+        if (!val('fbl-bno') || !val('fbl-bnm') || !val('fbl-stu')) { global.SS_UI.showToast(gu ? 'પુસ્તક અને વિદ્યાર્થી પસંદ કરો.' : 'Fill book & student.', 'error'); return; }
+        data.libraryIssues.unshift({ id: balUid('li'), issueDate: val('fbl-date') || today, bookNo: val('fbl-bno'), bookName: val('fbl-bnm'), studentId: val('fbl-stu'), dueDate: val('fbl-due') || today, returnDate: '' });
+      } else if (logType === 'activityEvent') {
+        if (!val('fbl-nm')) { global.SS_UI.showToast(gu ? 'કાર્યક્રમનું નામ દાખલ કરો.' : 'Enter event name.', 'error'); return; }
+        data.activityEvents.unshift({ id: balUid('ae'), date: val('fbl-date') || today, name: val('fbl-nm'), type: val('fbl-tp'), boys: Number(val('fbl-b')) || 0, girls: Number(val('fbl-g')) || 0, winner1Id: val('fbl-w1'), winner2Id: val('fbl-w2'), winner3Id: val('fbl-w3'), report: val('fbl-rep') });
+      } else if (logType === 'sportsIssue') {
+        if (!val('fbl-item') || !val('fbl-stu')) { global.SS_UI.showToast(gu ? 'સાધન અને વિદ્યાર્થી પસંદ કરો.' : 'Fill equipment & student.', 'error'); return; }
+        data.sportsIssues.unshift({ id: balUid('si'), date: val('fbl-date') || today, timeSlot: val('fbl-slot'), item: val('fbl-item'), qty: Number(val('fbl-qty')) || 1, studentId: val('fbl-stu'), returned: false });
+      } else if (logType === 'sportsStock') {
+        if (!val('fbl-item')) { global.SS_UI.showToast(gu ? 'સાધનનું નામ દાખલ કરો.' : 'Enter equipment name.', 'error'); return; }
+        data.sportsStock.unshift({ id: balUid('ss'), item: val('fbl-item'), total: Number(val('fbl-tot')) || 0, working: Number(val('fbl-wrk')) || 0, damaged: Number(val('fbl-dmg')) || 0 });
+      } else if (logType === 'disciplineRule') {
+        if (!val('fbl-rule')) { global.SS_UI.showToast(gu ? 'નિયમની વિગત દાખલ કરો.' : 'Enter rule.', 'error'); return; }
+        data.disciplineRules.push({ id: balUid('dr'), category: val('fbl-cat'), rule: val('fbl-rule') });
+      } else if (logType === 'disciplineCase') {
+        if (!val('fbl-stu') || !val('fbl-inc')) { global.SS_UI.showToast(gu ? 'વિદ્યાર્થી અને ઘટના વિગત દાખલ કરો.' : 'Fill student & incident.', 'error'); return; }
+        data.disciplineCases.unshift({ id: balUid('dc'), date: val('fbl-date') || today, studentId: val('fbl-stu'), incident: val('fbl-inc'), action: val('fbl-act'), status: val('fbl-st') || 'ચાલુ' });
+      } else {
+        if (!val('fbl-title')) { global.SS_UI.showToast(gu ? 'પ્રવૃત્તિની વિગત દાખલ કરો.' : 'Enter activity.', 'error'); return; }
+        data.general.unshift({ id: balUid('gn'), date: val('fbl-date') || today, title: val('fbl-title'), studentId: val('fbl-stu'), status: val('fbl-st') || 'પૂર્ણ', note: val('fbl-note') });
+      }
+
+      saveBalData(bs, data);
+      global.SS_UI.closeModal();
+      global.SS_UI.showToast(gu ? 'નોંધ સેવ થઈ!' : 'Entry saved!', 'success');
+      refresh();
+    });
+  }
+
+  function openBalBadgesModal() {
+    const st = global.SS_STORE.getState();
+    const gu = isGu();
+    const list = st.bal_samitis || [];
+    const opts = '<option value="ALL_PRESIDENTS">' + (gu ? 'તમામ બાળ સમિતિ પ્રમુખ / મંત્રીઓના બેજ' : 'All Committee Presidents') + '</option>' +
+      '<option value="ALL_MEMBERS">' + (gu ? 'તમામ સમિતિઓ (પ્રમુખ + બધા સભ્યો)' : 'All Committees (Presidents + Members)') + '</option>' +
+      list.map(function (b) { return '<option value="' + esc(b.id) + '">' + esc(pickBi(b.committee_name_en, b.committee_name_gu)) + '</option>'; }).join('');
+    const body = '<div class="stack-md"><p class="field-hint">' + (gu ? 'દરેક A4 પેજ પર 8 કટ-રેડી હોદ્દેદાર ID બેજ (ડૅશ્ડ કટ લાઇન સાથે) સીધા ડાઉનલોડ થશે.' : 'Generates 8 cut-ready student leader ID badges per A4 page.') + '</p>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'કઈ સમિતિના બેજ બનાવવા છે?' : 'Select Badge Scope') + '</label><select id="fbb-scope" class="select-control">' + opts + '</select></div></div>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="fbb-go" class="btn btn-teal btn-sm">📄 ' + (gu ? 'બેજ PDF ડાઉનલોડ' : 'Download Badges PDF') + '</button>';
+    global.SS_UI.openModal(gu ? '🪪 બાળ સમિતિ હોદ્દેદાર બેજ (A4 PDF)' : '🪪 Student Leader ID Badges (A4 PDF)', body, foot);
+    document.getElementById('fbb-go').addEventListener('click', async function () {
+      const scope = document.getElementById('fbb-scope').value;
+      global.SS_UI.closeModal();
+      const stuMap = {}; (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+      const staffMap = {}; (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
+      await global.SS_COMM_PDF.exportBalSamitiBadgesPdf(list, scope, stuMap, staffMap, st.school, global.SS_I18N.getLang());
+    });
+  }
+
+  function openBalCertificateModal(preCommId) {
+    const st = global.SS_STORE.getState();
+    const gu = isGu();
+    const list = st.bal_samitis || [];
+    const activeStudents = (st.students || []).filter(function (s) { return s.status === 'active'; })
+      .sort(function (a, b) { return (parseInt(a.gr_no, 10) || 0) - (parseInt(b.gr_no, 10) || 0); });
+    if (!list.length || !activeStudents.length) {
+      global.SS_UI.showToast(gu ? 'પહેલા GR વિદ્યાર્થી અને બાળ સમિતિ ઉમેરો.' : 'Add GR students & Bal Samiti first.', 'error');
+      return;
+    }
+    const commOpts = list.map(function (b) {
+      return '<option value="' + esc(b.id) + '"' + (preCommId && b.id === preCommId ? ' selected' : '') + '>' + esc(pickBi(b.committee_name_en, b.committee_name_gu)) + '</option>';
+    }).join('');
+    const stuOpts = activeStudents.map(function (s) {
+      return '<option value="' + esc(s.id) + '">' + esc(balStuName(s, gu)) + '</option>';
+    }).join('');
+    const roles = gu
+      ? ['પ્રમુખ / મંત્રી', 'સમિતિ સભ્ય', 'ઉત્કૃષ્ટ સ્વયંસેવક', 'બાળ સંસદ મંત્રી']
+      : ['President / Minister', 'Committee Member', 'Outstanding Volunteer', 'Bal Sansad Minister'];
+
+    const body = '<form class="stack-md">' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'બાળ સમિતિ*' : 'Bal Samiti*') + '</label><select id="fbc-comm" class="select-control">' + commOpts + '</select></div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'વિદ્યાર્થી પસંદ કરો (GR)*' : 'Student (GR)*') + '</label><select id="fbc-stu" class="select-control">' + stuOpts + '</select></div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'હોદ્દો / ભૂમિકા' : 'Role') + '</label><select id="fbc-role" class="select-control">' + roles.map(function (r) { return '<option value="' + esc(r) + '">' + esc(r) + '</option>'; }).join('') + '</select></div>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="fbc-go" class="btn btn-teal btn-sm">🏆 ' + (gu ? 'પ્રશસ્તિ પત્ર PDF ડાઉનલોડ' : 'Download Certificate PDF') + '</button>';
+    global.SS_UI.openModal(gu ? '🏆 વિદ્યાર્થી પ્રશસ્તિ પત્ર (A4 PDF)' : '🏆 Student Appreciation Certificate (A4 PDF)', body, foot);
+
+    const preSelectPres = function () {
+      const cid = document.getElementById('fbc-comm').value;
+      const bObj = list.find(function (x) { return x.id === cid; });
+      if (bObj && bObj.president_student_id) document.getElementById('fbc-stu').value = bObj.president_student_id;
+    };
+    preSelectPres();
+    document.getElementById('fbc-comm').addEventListener('change', preSelectPres);
+
+    document.getElementById('fbc-go').addEventListener('click', async function () {
+      const bs = list.find(function (x) { return x.id === document.getElementById('fbc-comm').value; });
+      const stu = activeStudents.find(function (s) { return s.id === document.getElementById('fbc-stu').value; });
+      const role = document.getElementById('fbc-role').value;
+      if (!bs || !stu) return;
+      global.SS_UI.closeModal();
+      const staffMap = {}; (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
+      await global.SS_COMM_PDF.exportBalSamitiCertificatePdf(bs, stu, role, staffMap, st.school, global.SS_I18N.getLang());
+    });
+  }
+
   /* ---------- DELEGATED EVENTS ---------- */
   function bindEvents(container) {
     if (container.dataset.cm2Bound === '1') return;
@@ -790,7 +1615,7 @@
       const lang = global.SS_I18N.getLang();
       const gu = lang === 'gu';
 
-      if (act === 'tab') { activeTab = val; refresh(); }
+      if (act === 'tab') { activeTab = val; activeBalId = null; refresh(); }
       else if (act === 'open-smc-mem') { openSmcMemberModal(null); }
       else if (act === 'edit-smc-mem') { openSmcMemberModal(id); }
       else if (act === 'del-smc-mem') {
@@ -857,9 +1682,148 @@
       }
       else if (act === 'open-bal') { openBalSamitiModal(null); }
       else if (act === 'edit-bal') { openBalSamitiModal(id); }
+      else if (act === 'open-bal-detail') {
+        activeTab = 'bal_samiti';
+        activeBalId = id;
+        activeBalSection = 'register';
+        activeBalSubTab = 0;
+        balLibFilter = 'all';
+        refresh();
+      }
+      else if (act === 'back-bal') { activeBalId = null; refresh(); }
+      else if (act === 'bal-sec') { activeBalSection = val; activeBalSubTab = 0; refresh(); }
+      else if (act === 'bal-sub') { activeBalSubTab = parseInt(val, 10) || 0; refresh(); }
+      else if (act === 'bal-lib-flt') { balLibFilter = val || 'all'; refresh(); }
+      else if (act === 'bal-add-log') { openBalLogModal(val); }
+      else if (act === 'bal-del-log') {
+        const bs = (st.bal_samitis || []).find(function (b) { return b.id === activeBalId; });
+        if (bs) {
+          global.SS_UI.openConfirm(gu ? 'આ નોંધ દૂર કરવી છે?' : 'Delete Entry?', gu ? 'આ નોંધ સમિતિ રજીસ્ટરમાંથી દૂર થશે.' : 'Remove this entry from the register?', function () {
+            const d = normalizeBalData(bs);
+            if (Array.isArray(d[val])) d[val] = d[val].filter(function (x) { return x.id !== id; });
+            saveBalData(bs, d);
+            refresh();
+          });
+        }
+      }
+      else if (act === 'bal-toggle-prayer') {
+        const bs = (st.bal_samitis || []).find(function (b) { return b.id === activeBalId; });
+        if (bs) {
+          const d = normalizeBalData(bs);
+          const r = d.prayerTurns.find(function (x) { return x.id === id; });
+          if (r) { r.status = r.status === 'પૂર્ણ' ? 'બાકી' : 'પૂર્ણ'; saveBalData(bs, d); refresh(); }
+        }
+      }
+      else if (act === 'bal-auto-prayer') {
+        const bs = (st.bal_samitis || []).find(function (b) { return b.id === activeBalId; });
+        const classes = st.classes || [];
+        if (!classes.length) { global.SS_UI.showToast(gu ? 'ઓટો-રોટેટ માટે પહેલા વર્ગ ઉમેરો.' : 'Add classes first.', 'error'); return; }
+        if (bs) {
+          const d = normalizeBalData(bs);
+          const stuMap = {}; (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+          const mems = (Array.isArray(bs.member_student_ids) ? bs.member_student_ids : []).map(function (sid) { return stuMap[sid]; }).filter(Boolean);
+          const start = new Date();
+          let added = 0;
+          for (let off = 0; added < 6; off++) {
+            const dt = new Date(start.getTime() + off * 86400000);
+            if (dt.getDay() === 0) continue;
+            const iso = dt.toISOString().slice(0, 10);
+            const cls = classes[added % classes.length];
+            const pickM = function (idx) { return mems.length ? (gu ? (mems[idx % mems.length].full_name_gu || mems[idx % mems.length].full_name_en) : (mems[idx % mems.length].full_name_en || mems[idx % mems.length].full_name_gu)) : '—'; };
+            d.prayerTurns.unshift({ id: balUid('pt'), date: iso, day: GUJ_DAYS[dt.getDay()], group: balClsName(classes, cls.id, gu), prayerStudent: pickM(added * 3), newsStudent: pickM(added * 3 + 1), thoughtStudent: pickM(added * 3 + 2), status: 'બાકી' });
+            added++;
+          }
+          saveBalData(bs, d);
+          global.SS_UI.showToast(gu ? 'આગામી 6 કાર્યદિવસના પ્રાર્થના વારા ઓટો-રોટેટ થયા!' : '6 working-day prayer turns generated!', 'success');
+          refresh();
+        }
+      }
+      else if (act === 'bal-wa-prayer') {
+        const bs = (st.bal_samitis || []).find(function (b) { return b.id === activeBalId; });
+        if (bs) {
+          const d = normalizeBalData(bs);
+          if (!d.prayerTurns.length) { global.SS_UI.showToast(gu ? 'કોપી કરવા કોઈ વારા નથી.' : 'No turns to copy.', 'error'); return; }
+          const sNm = pickBi(st.school.school_name_en, st.school.school_name_gu, '');
+          const lines = ['*' + sNm + '*', '🙏 *' + (gu ? 'સાપ્તાહિક પ્રાર્થના વારા' : 'Weekly Prayer Turns') + '*', ''];
+          d.prayerTurns.slice(0, 10).forEach(function (r, i) {
+            lines.push((i + 1) + '. *' + fmtDate(r.date) + (r.day ? ' (' + r.day + ')' : '') + '* — ' + r.group);
+            lines.push('   • પ્રાર્થના: ' + (r.prayerStudent || '—') + ' | સમાચાર: ' + (r.newsStudent || '—') + ' | સુવિચાર: ' + (r.thoughtStudent || '—'));
+          });
+          await copyToClipboard(lines.join('\n'), gu ? '📋 પ્રાર્થના વારા WhatsApp માટે કોપી થયા!' : '📋 Prayer turns copied!');
+        }
+      }
+      else if (act === 'bal-wa-clean') {
+        const bs = (st.bal_samitis || []).find(function (b) { return b.id === activeBalId; });
+        if (bs) {
+          const d = normalizeBalData(bs);
+          if (!d.cleanTurns.length) { global.SS_UI.showToast(gu ? 'કોપી કરવા કોઈ સફાઈ વારા નથી.' : 'No turns to copy.', 'error'); return; }
+          const sNm = pickBi(st.school.school_name_en, st.school.school_name_gu, '');
+          const lines = ['*' + sNm + '*', '🧹 *' + (gu ? 'શાળા સફાઈ વારા' : 'School Cleaning Turns') + '*', ''];
+          d.cleanTurns.forEach(function (r, i) { lines.push((i + 1) + '. *' + r.day + '* — ' + r.zone + ' : *' + r.group + '*'); });
+          await copyToClipboard(lines.join('\n'), gu ? '📋 સફાઈ વારા WhatsApp માટે કોપી થયા!' : '📋 Cleaning turns copied!');
+        }
+      }
+      else if (act === 'bal-lib-return') {
+        const bs = (st.bal_samitis || []).find(function (b) { return b.id === activeBalId; });
+        if (bs) {
+          const d = normalizeBalData(bs);
+          const r = d.libraryIssues.find(function (x) { return x.id === id; });
+          if (r) { r.returnDate = todayIso(); saveBalData(bs, d); global.SS_UI.showToast(gu ? 'પુસ્તક પરત મળ્યાની નોંધ થઈ!' : 'Book marked returned!', 'success'); refresh(); }
+        }
+      }
+      else if (act === 'bal-toggle-sport') {
+        const bs = (st.bal_samitis || []).find(function (b) { return b.id === activeBalId; });
+        if (bs) {
+          const d = normalizeBalData(bs);
+          const r = d.sportsIssues.find(function (x) { return x.id === id; });
+          if (r) { r.returned = !r.returned; saveBalData(bs, d); refresh(); }
+        }
+      }
+      else if (act === 'bal-toggle-disc') {
+        const bs = (st.bal_samitis || []).find(function (b) { return b.id === activeBalId; });
+        if (bs) {
+          const d = normalizeBalData(bs);
+          const r = d.disciplineCases.find(function (x) { return x.id === id; });
+          if (r) { r.status = r.status === 'ચાલુ' ? 'નિરાકરણ થયેલ' : 'ચાલુ'; saveBalData(bs, d); refresh(); }
+        }
+      }
+      else if (act === 'bal-cycle-gen') {
+        const bs = (st.bal_samitis || []).find(function (b) { return b.id === activeBalId; });
+        if (bs) {
+          const d = normalizeBalData(bs);
+          const r = d.general.find(function (x) { return x.id === id; });
+          if (r) { r.status = r.status === 'આયોજિત' ? 'ચાલુ' : r.status === 'ચાલુ' ? 'પૂર્ણ' : 'આયોજિત'; saveBalData(bs, d); refresh(); }
+        }
+      }
+      else if (act === 'open-bal-badges') { openBalBadgesModal(); }
+      else if (act === 'open-bal-cert') { openBalCertificateModal(id || activeBalId || null); }
+      else if (act === 'pdf-bal-badges-one') {
+        const stuMap = {}; (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+        const staffMap = {}; (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
+        await global.SS_COMM_PDF.exportBalSamitiBadgesPdf(st.bal_samitis || [], id, stuMap, staffMap, st.school, lang);
+      }
+      else if (act === 'pdf-bal-reg') {
+        const bs = (st.bal_samitis || []).find(function (b) { return b.id === (id || activeBalId); });
+        if (bs) {
+          const d = normalizeBalData(bs);
+          const stuMap = {}; (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+          const staffMap = {}; (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
+          await global.SS_COMM_PDF.exportBalSamitiRegisterPdf(bs, d, d.kind, stuMap, staffMap, st.classes || [], st.school, lang);
+        }
+      }
+      else if (act === 'pdf-bal-meet') {
+        const bs = (st.bal_samitis || []).find(function (b) { return b.id === (id || activeBalId); });
+        if (bs) {
+          const d = normalizeBalData(bs);
+          const stuMap = {}; (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+          const staffMap = {}; (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
+          await global.SS_COMM_PDF.exportBalSamitiMeetingsPdf(bs, d.meetings || [], stuMap, staffMap, st.school, lang);
+        }
+      }
       else if (act === 'del-bal') {
         global.SS_UI.openConfirm(gu ? 'બાળ સમિતિ દૂર કરવી છે?' : 'Delete Bal Samiti?', gu ? 'આ બાળ સમિતિ દૂર થશે.' : 'Remove this committee?', function () {
           global.SS_STORE.deleteRow('bal_samitis', id);
+          if (activeBalId === id) activeBalId = null;
           refresh();
         });
       }

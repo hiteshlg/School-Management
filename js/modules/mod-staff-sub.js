@@ -985,9 +985,10 @@
         '<td><strong>' + esc(c.work_date) + '</strong></td>' +
         '<td><strong>' + esc(t ? pickBi(t.name_en, t.name_gu) : '—') + '</strong><div class="field-hint">' + (isGu ? 'બાકી વળતર: ' : 'Avail CO: ') + '<strong>' + co.balance + '</strong></div></td>' +
         '<td class="text-center"><span class="badge badge-success">+' + c.days_earned + '</span></td>' +
-        '<td>' + esc(c.reason || '—') + (c.order_ref ? ('<div class="field-hint">' + (isGu ? 'આદેશ: ' : 'Order: ') + esc(c.order_ref) + '</div>') : '') + '</td>' +
+        '<td>' + esc(c.reason || '—') + (c.order_ref ? ('<div class="field-hint">' + (isGu ? 'આદેશ: ' : 'Order: ') + esc(c.order_ref) + '</div>') : '') + (c.remarks ? ('<div class="field-hint">' + esc(c.remarks) + '</div>') : '') + '</td>' +
         '<td><div class="btn-row">' +
           (co.balance > 0 ? '<button type="button" class="btn btn-teal btn-sm" data-co-use="' + esc(c.staff_id) + '">✅ ' + (isGu ? 'વળતર ભોગવો' : 'Use CO') + '</button>' : '') +
+          '<button type="button" class="btn btn-outline btn-sm" data-co-edit="' + esc(c.id) + '" title="' + (isGu ? 'સુધારો' : 'Edit') + '">✏️</button>' +
           '<button type="button" class="btn btn-danger-soft btn-sm" data-co-del="' + esc(c.id) + '">🗑️</button>' +
         '</div></td>' +
       '</tr>';
@@ -1036,42 +1037,84 @@
     );
   }
 
-  function openCompOffModal(st, isGu, rootContainer) {
+  function openCompOffModal(st, isGu, rootContainer, editId) {
     const { esc, pickBi } = global.SS_I18N;
     const staff = (st.staff || []).filter(function (t) { return t.is_active !== false; });
     if (!staff.length) { global.SS_UI.showToast(isGu ? 'પહેલા સ્ટાફ સભ્ય ઉમેરો.' : 'Add staff first.', 'error'); return; }
+    const ex = editId ? (st.staff_comp_offs || []).find(function (c) { return c.id === editId; }) : null;
     const today = global.SS_OPS_CALC ? global.SS_OPS_CALC.todayIso() : new Date().toISOString().slice(0, 10);
-    const staffOpts = staff.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(pickBi(t.name_en, t.name_gu)) + '</option>'; }).join('');
+    const staffOpts = staff.map(function (t) {
+      return '<option value="' + esc(t.id) + '"' + (ex && ex.staff_id === t.id ? ' selected' : '') + '>' + esc(pickBi(t.name_en, t.name_gu)) + '</option>';
+    }).join('');
+    const dayPresets = [0.5, 1, 1.5, 2, 3, 5];
+    const reasonPresets = isGu
+      ? ['રવિવાર ફરજ', 'જાહેર રજા ફરજ', 'બોર્ડ પરીક્ષા ફરજ', 'ચૂંટણી કામગીરી', 'વેકેશન / પ્રવાસ ફરજ', 'અગાઉની બાકી વળતર જમા']
+      : ['Sunday Duty', 'Public Holiday Duty', 'Board Exam Duty', 'Election Duty', 'Vacation / Tour Duty', 'Opening Comp-Off Balance'];
 
     const body = '<form class="stack-md">' +
       '<div class="form-grid-2">' +
         '<div class="field-group"><label class="field-label">' + (isGu ? 'શિક્ષક / કર્મચારી*' : 'Staff Member*') + '</label><select id="fco-staff" class="select-control">' + staffOpts + '</select></div>' +
-        '<div class="field-group"><label class="field-label">' + (isGu ? 'રજાના દિવસે ફરજ બજાવી તારીખ*' : 'Holiday Duty Date*') + '</label><input type="date" id="fco-date" class="input-control" value="' + today + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'રજાના દિવસે ફરજ બજાવી તારીખ*' : 'Holiday Duty Date*') + '</label><input type="date" id="fco-date" class="input-control" value="' + esc(ex ? ex.work_date : today) + '" /></div>' +
       '</div>' +
       '<div class="form-grid-2">' +
-        '<div class="field-group"><label class="field-label">' + (isGu ? 'જમા વળતર રજા (દિવસ)' : 'Comp-Off Days Earned') + '</label><select id="fco-days" class="select-control"><option value="1">1 ' + (isGu ? 'પૂરો દિવસ' : 'Full Day') + '</option><option value="0.5">0.5 ' + (isGu ? 'અડધો દિવસ' : 'Half Day') + '</option><option value="2">2 ' + (isGu ? 'દિવસ' : 'Days') + '</option></select></div>' +
-        '<div class="field-group"><label class="field-label">' + (isGu ? 'હુકમ / આદેશ નં. (વૈકલ્પિક)' : 'Order Ref (Optional)') + '</label><input type="text" id="fco-order" class="input-control" placeholder="દા.ત., DEO / ચૂંટણી / બોર્ડ આદેશ" /></div>' +
+        '<div class="field-group">' +
+          '<label class="field-label">' + (isGu ? 'જમા વળતર રજા દિવસ (મેન્યુઅલ દાખલ કરો)*' : 'Comp-Off Days Earned (Manual)*') + '</label>' +
+          '<input type="number" id="fco-days" class="input-control fin-num" min="0.5" max="999" step="0.5" value="' + esc(ex ? ex.days_earned : 1) + '" placeholder="દા.ત. 0.5, 1, 3, 7..." />' +
+          '<div class="btn-row" style="margin-top:6px;">' +
+            dayPresets.map(function (d) {
+              return '<button type="button" class="chip-preset fco-day-chip" data-days="' + d + '">+' + d + '</button>';
+            }).join('') +
+          '</div>' +
+        '</div>' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'હુકમ / આદેશ નં. (વૈકલ્પિક)' : 'Order Ref (Optional)') + '</label><input type="text" id="fco-order" class="input-control" value="' + esc(ex ? ex.order_ref : '') + '" placeholder="દા.ત., DEO / ચૂંટણી / બોર્ડ આદેશ" /></div>' +
       '</div>' +
-      '<div class="field-group"><label class="field-label">' + (isGu ? 'ફરજનું કારણ / કામગીરી વિગત*' : 'Reason / Holiday Duty Description*') + '</label><input type="text" id="fco-reason" class="input-control" placeholder="' + (isGu ? 'દા.ત., રવિવાર બોર્ડ પરીક્ષા ફરજ / ચૂંટણી કામગીરી / તાલીમ' : 'e.g., Sunday Board Exam Duty / Election Duty') + '" /></div>' +
+      '<div class="field-group">' +
+        '<label class="field-label">' + (isGu ? 'ફરજનું કારણ / કામગીરી વિગત*' : 'Reason / Holiday Duty Description*') + '</label>' +
+        '<input type="text" id="fco-reason" class="input-control" value="' + esc(ex ? ex.reason : '') + '" placeholder="' + (isGu ? 'દા.ત., રવિવાર બોર્ડ પરીક્ષા ફરજ / ચૂંટણી કામગીરી / તાલીમ' : 'e.g., Sunday Board Exam Duty / Election Duty') + '" />' +
+        '<div class="btn-row" style="margin-top:6px;">' +
+          reasonPresets.map(function (rp) {
+            return '<button type="button" class="chip-preset fco-reason-chip" data-reason="' + esc(rp) + '">' + esc(rp) + '</button>';
+          }).join('') +
+        '</div>' +
+      '</div>' +
+      '<div class="field-group"><label class="field-label">' + (isGu ? 'વિશેષ નોંધ (વૈકલ્પિક)' : 'Remarks (Optional)') + '</label><input type="text" id="fco-remarks" class="input-control" value="' + esc(ex ? ex.remarks : '') + '" /></div>' +
     '</form>';
     const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (isGu ? 'રદ કરો' : 'Cancel') + '</button>' +
-      '<button type="button" id="fco-save" class="btn btn-teal btn-sm">💾 ' + (isGu ? 'વળતર રજા જમા કરો' : 'Credit Comp-Off') + '</button>';
-    global.SS_UI.openModal(isGu ? '🎁 વળતર રજા જમા કરો (Earn Comp-Off)' : '🎁 Credit Compensatory Off (વળતર રજા)', body, foot);
+      '<button type="button" id="fco-save" class="btn btn-teal btn-sm">💾 ' + (ex ? (isGu ? 'વળતર રજા અપડેટ કરો' : 'Update Comp-Off') : (isGu ? 'વળતર રજા જમા કરો' : 'Credit Comp-Off')) + '</button>';
+    global.SS_UI.openModal(ex ? (isGu ? '✏️ વળતર રજા નોંધ સુધારો' : '✏️ Edit Comp-Off Credit') : (isGu ? '🎁 વળતર રજા જમા કરો (Earn Comp-Off)' : '🎁 Credit Compensatory Off (વળતર રજા)'), body, foot);
+
+    document.querySelectorAll('.fco-day-chip').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        document.getElementById('fco-days').value = btn.getAttribute('data-days');
+      });
+    });
+    document.querySelectorAll('.fco-reason-chip').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        document.getElementById('fco-reason').value = btn.getAttribute('data-reason');
+      });
+    });
 
     document.getElementById('fco-save').addEventListener('click', function () {
       const reason = (document.getElementById('fco-reason').value || '').trim();
+      const rawDays = Number(document.getElementById('fco-days').value);
+      if (!Number.isFinite(rawDays) || rawDays <= 0 || rawDays > 999) {
+        global.SS_UI.showToast(isGu ? 'યોગ્ય વળતર રજા દિવસ (0.5 થી 999) દાખલ કરો.' : 'Enter valid Comp-Off days (0.5 to 999).', 'error');
+        return;
+      }
       if (!reason) { global.SS_UI.showToast(isGu ? 'ફરજનું કારણ દાખલ કરો.' : 'Enter holiday duty reason.', 'error'); return; }
+      const cleanDays = Math.round(rawDays * 10) / 10;
       global.SS_STORE.upsertRow('staff_comp_offs', {
-        academic_year: (st.school && st.school.academic_year) || '2026-27',
+        id: ex ? ex.id : undefined,
+        academic_year: (ex && ex.academic_year) || (st.school && st.school.academic_year) || '2026-27',
         staff_id: document.getElementById('fco-staff').value,
         work_date: document.getElementById('fco-date').value || today,
-        days_earned: Math.max(0.5, Number(document.getElementById('fco-days').value) || 1),
+        days_earned: cleanDays,
         reason: reason,
         order_ref: (document.getElementById('fco-order').value || '').trim(),
-        remarks: ''
+        remarks: (document.getElementById('fco-remarks').value || '').trim()
       });
       global.SS_UI.closeModal();
-      global.SS_UI.showToast(isGu ? 'વળતર રજા ખાતામાં જમા થઈ!' : 'Comp-Off credited!', 'success');
+      global.SS_UI.showToast(ex ? (isGu ? 'વળતર રજા નોંધ અપડેટ થઈ!' : 'Comp-Off updated!') : (isGu ? 'વળતર રજા ખાતામાં જમા થઈ!' : 'Comp-Off credited!'), 'success');
       render(rootContainer);
     });
   }
@@ -1908,6 +1951,9 @@
     });
     container.querySelectorAll('[data-co-use]').forEach(function (b) {
       b.addEventListener('click', function () { openLeaveModal(st, isGu, container, b.getAttribute('data-co-use'), 'CO'); });
+    });
+    container.querySelectorAll('[data-co-edit]').forEach(function (b) {
+      b.addEventListener('click', function () { openCompOffModal(st, isGu, container, b.getAttribute('data-co-edit')); });
     });
     container.querySelectorAll('[data-co-del]').forEach(function (b) {
       b.addEventListener('click', function () {
