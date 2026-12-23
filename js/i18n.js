@@ -22,6 +22,7 @@
       navExam: 'પરીક્ષા',
       navResult: 'પરિણામ',
       navFinance: 'હિસાબ અને બિલ',
+      navCommittees: 'સમિતિ અને સભા',
       navPrincipal: 'આચાર્ય વિભાગ',
       navReports: 'રિપોર્ટ્સ',
       navSetting: 'સેટિંગ',
@@ -105,6 +106,7 @@
       qaClassMgmt: 'ક્લાસ મેનેજમેન્ટ',
       qaPrincipal: 'આચાર્ય વિભાગ',
       qaFinance: 'હિસાબ અને બિલ',
+      qaCommittees: 'સમિતિ અને સભા',
       qaReports: 'રિપોર્ટ્સ અને PDF',
       qaSettings: 'શાળા વિગત ભરો',
 
@@ -129,7 +131,7 @@
 
       // Main Sections Grid
       mainSectionsTitle: 'એપના મુખ્ય વિભાગો',
-      mainSectionsSub: 'શાળા સંચાલન, હાજરી, ક્લાસ, પરિણામ, હિસાબ અને આચાર્ય વિભાગના તમામ 11 વિભાગો ઓફલાઈન અને ક્લાઉડ સિંક સાથે ઉપલબ્ધ છે.',
+      mainSectionsSub: 'શાળા સંચાલન, હાજરી, ક્લાસ, પરિણામ, હિસાબ અને આચાર્ય વિભાગના તમામ 12 વિભાગો ઓફલાઈન અને ક્લાઉડ સિંક સાથે ઉપલબ્ધ છે.',
       modStaffDesc: 'સ્ટાફ પ્રોફાઈલ, રજા અરજી, તાલીમ રજીસ્ટર, વિષયો અને ઓટો-પ્રોક્સી ટાઇમટેબલ.',
       modGrDesc: 'માસ્ટર GR, દિવ્યાંગ રજીસ્ટર, ID, બોનાફાઈડ, ચારિત્ર્ય/અભ્યાસ પ્રમાણપત્ર, LC અને તારીજ.',
       modExamDesc: 'પરીક્ષા ટાઇમટેબલ, બેન્ચ બેઠક વ્યવસ્થા, સ્ટીકર, હોલ ટિકિટ અને નિરીક્ષણ.',
@@ -138,6 +140,7 @@
       modClassMgmtDesc: 'રોલ નંબર, વર્ગ શિક્ષક, વર્ગ સમયપત્રક, વર્ગ પરફોર્મન્સ & ગ્રેડિંગ (સ્વચ્છતા/વર્તન/પરિણામ), લોગ અને પ્રમોશન.',
       modPrincipalDesc: '4-પ્રકારની નોટિસ PDF, આવક–જાવક, લોગબુક, મુલાકાતી રજીસ્ટર, સ્ટાફ મૂવમેન્ટ અને નિરીક્ષણ બ્રીફ.',
       modFinanceDesc: 'રોકડ, આચાર્ય ખાતું, SMC ખાતું, ગ્રાન્ટ, બિલ વોલ્ટ, દાતા રજીસ્ટર અને ડેડસ્ટોક.',
+      modCommitteesDesc: 'SMC સભ્યો, સત્તાવાર ઠરાવ બુક, વાર્ષિક આયોજન, બાળ સમિતિઓ અને વાલી સભા (PTA).',
       modReportsDesc: 'તમામ A4 PDF ગુણપત્રકો, માર્ક સ્લિપ, ID, LC અને Excel ડાઉનલોડ હબ.',
       modSettingDesc: 'શાળા પ્રોફાઈલ, લોગો, સહી, ગ્રેડ કટ-ઓફ, PIN લોક અને JSON બેકઅપ.',
 
@@ -175,6 +178,7 @@
       navExam: 'Exam',
       navResult: 'Result',
       navFinance: 'Accounts & Bills',
+      navCommittees: 'Committees & Meetings',
       navPrincipal: 'Principal Desk',
       navReports: 'Reports',
       navSetting: 'Setting',
@@ -258,6 +262,7 @@
       qaClassMgmt: 'Class Management',
       qaPrincipal: 'Principal Desk',
       qaFinance: 'Accounts & Bills',
+      qaCommittees: 'Committees & SMC',
       qaReports: 'Reports & PDF',
       qaSettings: 'School Profile',
 
@@ -282,7 +287,7 @@
 
       // Main Sections Grid
       mainSectionsTitle: 'Main App Modules',
-      mainSectionsSub: 'All 11 school management, attendance, class, result, accounts & principal modules work offline-first with cloud sync.',
+      mainSectionsSub: 'All 12 school management, attendance, class, result, accounts & principal modules work offline-first with cloud sync.',
       modStaffDesc: 'Staff profiles, leave applications, training log, subjects & auto-proxy timetable.',
       modGrDesc: 'Master GR, Divyang (CWSN) registry, IDs, Bonafide, extra certificates, LC & Tarij.',
       modExamDesc: 'Exam timetable, visual bench seating, desk stickers, hall tickets & invigilation.',
@@ -291,6 +296,7 @@
       modClassMgmtDesc: 'Roll numbers, class teacher, timetable, overall class grading (results, cleanliness, behaviour & achievements), logs & promotion.',
       modPrincipalDesc: '4-type printable notices, inward/outward letters, logbook, visitor register, staff movement & inspection brief.',
       modFinanceDesc: 'Cash, Principal & SMC accounts, grants, split-grant bill vault, donors & dead stock.',
+      modCommitteesDesc: 'SMC members, official ઠરાવ બુક (Resolution Book), SDP, Bal Samitis & Parent Meetings.',
       modReportsDesc: 'Central A4 PDF & Excel download hub for marksheets, slips, IDs, LC & analytics.',
       modSettingDesc: 'School profile, logo, signatures, grade cut-offs, PIN lock & JSON backup.',
 

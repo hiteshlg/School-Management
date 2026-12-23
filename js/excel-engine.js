@@ -591,11 +591,113 @@
       };
     });
 
+    const compOffRows = (st.staff_comp_offs || []).map(function (c, i) {
+      const t = staffMap[c.staff_id];
+      return {
+        'Sr No': i + 1,
+        'Staff Name': t ? pickBi(t.name_en, t.name_gu) : '',
+        'Holiday Duty Date': c.work_date,
+        'Days Earned': c.days_earned,
+        Reason: c.reason,
+        'Order Ref': c.order_ref
+      };
+    });
+
     exportSheets([
       { name: 'Staff Profiles', rows: staffRows },
       { name: 'Leave Register', rows: leaveRows },
+      { name: 'Comp-Off Credits', rows: compOffRows },
       { name: 'Training Register', rows: trainRows }
     ], 'Staff_Master_' + ay);
+  }
+
+  function exportCommitteesWorkbook(st, lang) {
+    const { pickBi } = global.SS_I18N;
+    const isGu = lang === 'gu';
+    const ay = (st.school && st.school.academic_year) || '2026-27';
+    const stuMap = {}; (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+    const staffMap = {}; (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
+
+    const smcRows = (st.smc_members || []).map(function (m, i) {
+      return {
+        'Sr No': i + 1,
+        'Member Name': m.member_name,
+        Role: m.designation_gu || m.role_type,
+        Gender: m.gender,
+        Category: m.category,
+        Mobile: m.mobile,
+        'Child Info': m.child_info,
+        'Term Start': m.term_start || '',
+        'Term End': m.term_end || ''
+      };
+    });
+
+    const resRows = (st.smc_resolutions || []).map(function (r, i) {
+      return {
+        'Sr No': i + 1,
+        'Resolution No': r.resolution_no,
+        Date: r.resolution_date,
+        Time: r.resolution_time,
+        Agenda: r.agenda_title,
+        Decision: r.decision_mode,
+        Resolution: r.resolution_text,
+        Status: r.status,
+        Implementation: r.implementation_note
+      };
+    });
+
+    const planRows = (st.smc_work_plan || []).map(function (p, i) {
+      return {
+        'Sr No': i + 1,
+        Category: p.category,
+        'Work Title': p.work_title,
+        Quarter: p.target_quarter,
+        'Est Cost (Rs)': p.est_cost_rupees,
+        Responsible: p.responsible,
+        Status: p.status,
+        Remarks: p.remarks
+      };
+    });
+
+    const balRows = (st.bal_samitis || []).map(function (b, i) {
+      const pres = b.president_student_id ? stuMap[b.president_student_id] : null;
+      const guide = b.guide_staff_id ? staffMap[b.guide_staff_id] : null;
+      const mems = (Array.isArray(b.member_student_ids) ? b.member_student_ids : []).map(function (sid) {
+        const s = stuMap[sid];
+        return s ? (isGu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu)) : '';
+      }).filter(Boolean).join(', ');
+      return {
+        'Sr No': i + 1,
+        'Committee (GU)': b.committee_name_gu,
+        'Committee (EN)': b.committee_name_en,
+        Duties: b.duties_desc,
+        President: pres ? (isGu ? (pres.full_name_gu || pres.full_name_en) : (pres.full_name_en || pres.full_name_gu)) : '',
+        Members: mems,
+        'Guide Teacher': guide ? pickBi(guide.name_en, guide.name_gu) : ''
+      };
+    });
+
+    const ptaRows = (st.pta_meetings || []).map(function (p, i) {
+      return {
+        'Sr No': i + 1,
+        'Meeting No': p.meeting_no,
+        Date: p.meeting_date,
+        Time: p.meeting_time,
+        Scope: p.target_label,
+        Venue: p.venue,
+        'Parents Present': Array.isArray(p.present_student_ids) ? p.present_student_ids.length : 0,
+        Agenda: p.agenda_text,
+        Minutes: p.minutes_text
+      };
+    });
+
+    exportSheets([
+      { name: 'SMC Members', rows: smcRows },
+      { name: 'SMC Resolutions', rows: resRows },
+      { name: 'SMC Annual Plan', rows: planRows },
+      { name: 'Bal Samitis', rows: balRows },
+      { name: 'Parent Meetings', rows: ptaRows }
+    ], 'Committees_Meetings_' + ay);
   }
 
   global.SS_EXCEL = {
@@ -608,6 +710,7 @@
     exportClassRosterWorkbook,
     exportPrincipalWorkbook,
     exportDivyangWorkbook,
-    exportStaffMasterWorkbook
+    exportStaffMasterWorkbook,
+    exportCommitteesWorkbook
   };
 })(window);

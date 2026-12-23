@@ -16,6 +16,7 @@
   const STAFF_STATUSES = Object.freeze([
     { code: 'P',  gu: 'હાજર',     en: 'Present',         bg: '#DCFCE7', fg: '#15803D' },
     { code: 'CL', gu: 'CL',       en: 'Casual Leave',    bg: '#FEF3C7', fg: '#92400E' },
+    { code: 'CO', gu: 'વળતર',     en: 'Comp Off',        bg: '#FCE7F3', fg: '#9D174D' },
     { code: 'ML', gu: 'ML',       en: 'Medical Leave',   bg: '#DBEAFE', fg: '#1D4ED8' },
     { code: 'EL', gu: 'EL',       en: 'Earned Leave',    bg: '#E0E7FF', fg: '#4338CA' },
     { code: 'OD', gu: 'OD',       en: 'On Duty / Train', bg: '#CCFBF1', fg: '#0F766E' },
@@ -373,7 +374,7 @@
     });
 
     const rows = staff.map(function (t) {
-      const counts = { P: 0, CL: 0, ML: 0, EL: 0, OD: 0, HD: 0, AB: 0 };
+      const counts = { P: 0, CL: 0, CO: 0, ML: 0, EL: 0, OD: 0, HD: 0, AB: 0 };
       const byDay = {};
       dayMeta.forEach(function (dm) {
         const entry = dm.recRow && dm.recRow.records ? dm.recRow.records[t.id] : null;

@@ -177,7 +177,7 @@
   }
 
   /* ---------- 3. OFFICIAL GUJARAT STAFF LEAVE APPLICATION PDF (PORTRAIT) ---------- */
-  async function exportLeaveApplicationPdf(leave, staffObj, inchargeObj, clUsedBefore, school, lang) {
+  async function exportLeaveApplicationPdf(leave, staffObj, inchargeObj, clUsedBefore, school, lang, compOffStats) {
     const { esc, pickBi } = global.SS_I18N;
     const isGu = lang === 'gu';
     const { logoUrl, signUrl } = await loadBranding(school);
@@ -185,6 +185,7 @@
       ? await global.SS_PHOTOS.getAssetDataUrl(staffObj.signature_path) : '';
     const leaveNames = {
       CL: isGu ? 'પરચૂરણ રજા (Casual Leave — CL)' : 'Casual Leave (CL)',
+      CO: isGu ? 'વળતર રજા (Compensatory Off — CO)' : 'Compensatory Off (CO)',
       HPL: isGu ? 'અર્ધ પગારી રજા (Half Pay Leave — HPL)' : 'Half Pay Leave (HPL)',
       ML: isGu ? 'મેડિકલ રજા (Medical Leave — ML)' : 'Medical Leave (ML)',
       EL: isGu ? 'પ્રાપ્ત રજા (Earned Leave — EL)' : 'Earned Leave (EL)',
@@ -209,7 +210,9 @@
       [isGu ? 'રજા લેવાનું કારણ' : 'Reason for Leave', leave.reason || '—'],
       [isGu ? 'રજા દરમિયાન સંપર્ક સરનામું / મોબાઇલ' : 'Address / Mobile during Leave', [leave.leave_address, staffObj && staffObj.mobile].filter(Boolean).join(' • ') || '—'],
       [isGu ? 'વર્ગ / ચાર્જ સંભાળનાર શિક્ષક' : 'Incharge / Class Arrangement', incNm],
-      [isGu ? 'ચાલુ વર્ષની CL વિગત' : 'Annual CL Balance Status', (isGu ? 'અગાઉ ભોગવેલ: ' : 'Used Before: ') + clUsedBefore + ' | ' + (isGu ? 'આ રજા સહિત: ' : 'After This: ') + clAfter + ' / ' + clQuota]
+      (leave.leave_type === 'CO' && compOffStats
+        ? [isGu ? 'વળતર રજા (CO) બેલેન્સ વિગત' : 'Compensatory Off (CO) Balance', (isGu ? 'કુલ જમા: ' : 'Earned: ') + compOffStats.earned + ' | ' + (isGu ? 'અગાઉ ભોગવેલ: ' : 'Used Before: ') + compOffStats.usedBefore + ' | ' + (isGu ? 'આ પછી બાકી: ' : 'Remaining: ') + Math.max(0, Math.round((compOffStats.earned - compOffStats.usedBefore - Number(leave.days_count || 0)) * 10) / 10)]
+        : [isGu ? 'ચાલુ વર્ષની CL વિગત' : 'Annual CL Balance Status', (isGu ? 'અગાઉ ભોગવેલ: ' : 'Used Before: ') + clUsedBefore + ' | ' + (isGu ? 'આ રજા સહિત: ' : 'After This: ') + clAfter + ' / ' + clQuota])
     ];
 
     const html = '<div class="pdf-page"><div class="pdf-sheet" style="padding:24px 28px;border:2px solid #1E3A5F;">' +

@@ -24,7 +24,9 @@
     'cls_notes', 'cls_performance',
     'prn_circulars', 'prn_meetings', 'prn_logs',
     'prn_notices', 'prn_visitors', 'prn_movements',
-    'gr_divyang', 'staff_leaves', 'staff_trainings', 'tt_proxies'
+    'gr_divyang', 'staff_leaves', 'staff_trainings', 'tt_proxies',
+    'staff_comp_offs', 'smc_members', 'smc_meetings', 'smc_resolutions',
+    'smc_work_plan', 'bal_samitis', 'pta_meetings'
   ];
 
   const FIN_TABLES = [
@@ -42,7 +44,9 @@
   ];
 
   const V21_TABLES = [
-    'gr_divyang', 'staff_leaves', 'staff_trainings', 'tt_proxies'
+    'gr_divyang', 'staff_leaves', 'staff_trainings', 'tt_proxies',
+    'staff_comp_offs', 'smc_members', 'smc_meetings', 'smc_resolutions',
+    'smc_work_plan', 'bal_samitis', 'pta_meetings'
   ];
 
   function genUuid() {
@@ -140,6 +144,13 @@
       staff_leaves: [],
       staff_trainings: [],
       tt_proxies: [],
+      staff_comp_offs: [],
+      smc_members: [],
+      smc_meetings: [],
+      smc_resolutions: [],
+      smc_work_plan: [],
+      bal_samitis: [],
+      pta_meetings: [],
       lastSyncedAt: null
     };
   }
@@ -471,6 +482,23 @@
         console.warn('v2.1 hydrate warning (run sql/phase9_v2_academic_staff.sql in Supabase):', v21Err);
       }
 
+      // v2.2 Committees, Meetings & Comp-Off (વળતર રજા) tables — hydrated safely
+      try {
+        const v22Queries = await Promise.all(V22_TABLES.map(function (tbl) {
+          return supabaseClient.from(tbl).select('*').eq('school_id', schoolId);
+        }));
+        v22Queries.forEach(function (q, idx) {
+          const tbl = V22_TABLES[idx];
+          if (!q.error && Array.isArray(q.data)) {
+            state[tbl] = q.data;
+          } else if (q.error) {
+            console.warn('v2.2 table hydrate skipped (' + tbl + '):', q.error.message || q.error);
+          }
+        });
+      } catch (v22Err) {
+        console.warn('v2.2 hydrate warning (run sql/phase10_v2_committees_compoff.sql in Supabase):', v22Err);
+      }
+
       state.lastSyncedAt = new Date().toISOString();
 
       persistLocal();
@@ -525,7 +553,14 @@
       gr_divyang: state.gr_divyang,
       staff_leaves: state.staff_leaves,
       staff_trainings: state.staff_trainings,
-      tt_proxies: state.tt_proxies
+      tt_proxies: state.tt_proxies,
+      staff_comp_offs: state.staff_comp_offs,
+      smc_members: state.smc_members,
+      smc_meetings: state.smc_meetings,
+      smc_resolutions: state.smc_resolutions,
+      smc_work_plan: state.smc_work_plan,
+      bal_samitis: state.bal_samitis,
+      pta_meetings: state.pta_meetings
     };
   }
 

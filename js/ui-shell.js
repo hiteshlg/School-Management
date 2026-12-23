@@ -20,6 +20,7 @@
     exam:    { icon: '📝',  key: 'navExam' },
     result:  { icon: '🏆',  key: 'navResult' },
     finance:    { icon: '💰',  key: 'navFinance' },
+    committees: { icon: '🤝',  key: 'navCommittees' },
     principal:  { icon: '🎖️',  key: 'navPrincipal' },
     reports:    { icon: '📄',  key: 'navReports' },
     setting: { icon: '⚙️',  key: 'navSetting' }
@@ -264,6 +265,7 @@
       exam:    global.SS_MOD_EXAM,
       result:  global.SS_MOD_RESULT,
       finance:    global.SS_MOD_FINANCE,
+      committees: global.SS_MOD_COMMITTEES,
       principal:  global.SS_MOD_PRINCIPAL,
       reports:    global.SS_MOD_REPORTS,
       setting: global.SS_MOD_SETTING
