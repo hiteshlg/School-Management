@@ -17,7 +17,14 @@
 
   const ARRAY_TABLES = [
     'staff', 'classes', 'subjects', 'class_subject_map', 'timetables',
-    'students', 'tarij_overrides', 'res_exam_plans', 'res_marks', 'res_student_meta'
+    'students', 'tarij_overrides', 'res_exam_plans', 'res_marks', 'res_student_meta',
+    'fin_grants', 'fin_bills', 'fin_donors', 'fin_transactions',
+    'fin_assets', 'fin_consumables', 'fin_reconciliations'
+  ];
+
+  const FIN_TABLES = [
+    'fin_grants', 'fin_bills', 'fin_donors', 'fin_transactions',
+    'fin_assets', 'fin_consumables', 'fin_reconciliations'
   ];
 
   function genUuid() {
@@ -93,6 +100,13 @@
       res_exam_plans: [],
       res_marks: [],
       res_student_meta: [],
+      fin_grants: [],
+      fin_bills: [],
+      fin_donors: [],
+      fin_transactions: [],
+      fin_assets: [],
+      fin_consumables: [],
+      fin_reconciliations: [],
       lastSyncedAt: null
     };
   }
@@ -355,6 +369,24 @@
       state.res_exam_plans = queries[8].data || [];
       state.res_marks = queries[9].data || [];
       state.res_student_meta = queries[10].data || [];
+
+      // Phase 7 Finance tables — hydrated safely so Phase 0-6 still syncs cleanly even before SQL migration
+      try {
+        const finQueries = await Promise.all(FIN_TABLES.map(function (tbl) {
+          return supabaseClient.from(tbl).select('*').eq('school_id', schoolId);
+        }));
+        finQueries.forEach(function (q, idx) {
+          const tbl = FIN_TABLES[idx];
+          if (!q.error && Array.isArray(q.data)) {
+            state[tbl] = q.data;
+          } else if (q.error) {
+            console.warn('Finance table hydrate skipped (' + tbl + '):', q.error.message || q.error);
+          }
+        });
+      } catch (finErr) {
+        console.warn('Finance hydrate warning (run sql/phase7_finance.sql in Supabase):', finErr);
+      }
+
       state.lastSyncedAt = new Date().toISOString();
 
       persistLocal();
@@ -387,7 +419,14 @@
       tarij_overrides: state.tarij_overrides,
       res_exam_plans: state.res_exam_plans,
       res_marks: state.res_marks,
-      res_student_meta: state.res_student_meta
+      res_student_meta: state.res_student_meta,
+      fin_grants: state.fin_grants,
+      fin_bills: state.fin_bills,
+      fin_donors: state.fin_donors,
+      fin_transactions: state.fin_transactions,
+      fin_assets: state.fin_assets,
+      fin_consumables: state.fin_consumables,
+      fin_reconciliations: state.fin_reconciliations
     };
   }
 

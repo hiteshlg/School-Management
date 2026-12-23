@@ -221,5 +221,126 @@
     ], fname);
   }
 
-  global.SS_EXCEL = { exportSheets, exportGrWorkbook, exportResultWorkbook };
+
+  function exportFinanceWorkbook(snap, lang) {
+    const calc = global.SS_FIN_CALC;
+    if (!calc || !snap) return;
+    const isGu = lang === 'gu';
+    const { pickBi } = global.SS_I18N;
+
+    const accRows = calc.ACCOUNTS.map(function (m) {
+      const a = snap.accounts[m.code];
+      return {
+        Account: isGu ? m.gu : m.en,
+        'Opening (Rs)': calc.fromPaise(a.opening),
+        'Receipts (Rs)': calc.fromPaise(a.receipts),
+        'Payments (Rs)': calc.fromPaise(a.payments),
+        'Contra Net (Rs)': calc.fromPaise(a.contraIn - a.contraOut),
+        'Closing Balance (Rs)': calc.fromPaise(a.closing)
+      };
+    });
+    accRows.push({
+      Account: isGu ? 'કુલ સંકલિત શાળા બેલેન્સ' : 'TOTAL COMBINED',
+      'Opening (Rs)': calc.fromPaise(snap.totals.opening),
+      'Receipts (Rs)': calc.fromPaise(snap.totals.receipts),
+      'Payments (Rs)': calc.fromPaise(snap.totals.payments),
+      'Contra Net (Rs)': calc.fromPaise(snap.totals.netContra),
+      'Closing Balance (Rs)': calc.fromPaise(snap.totals.closing)
+    });
+
+    const txRows = snap.txs.map(function (row) {
+      const tx = row.tx;
+      const g = tx.grant_id && snap.grantMap[tx.grant_id] ? pickBi(snap.grantMap[tx.grant_id].grant.name_en, snap.grantMap[tx.grant_id].grant.name_gu, '') : 'General';
+      return {
+        Date: calc.fmtDate(tx.tx_date),
+        Voucher: tx.voucher_no,
+        Type: tx.tx_type,
+        Reversed: row.isReversed ? 'YES' : '',
+        Account: calc.getAccountLabel(tx.account_code, lang),
+        'Contra To': tx.contra_to_account ? calc.getAccountLabel(tx.contra_to_account, lang) : '',
+        Grant: g,
+        Mode: tx.mode,
+        Party: tx.party,
+        'SMC Res No': tx.smc_res_no,
+        Narration: tx.narration,
+        'Amount (Rs)': calc.fromPaise(tx.amount_paise),
+        'Combined Running Bal (Rs)': calc.fromPaise(row.runningTotal)
+      };
+    });
+
+    const grantRows = snap.grants.map(function (gs) {
+      return {
+        'Grant (GU)': gs.grant.name_gu,
+        'Grant (EN)': gs.grant.name_en,
+        'Order Ref': gs.grant.order_ref,
+        'Sanctioned (Rs)': calc.fromPaise(gs.sanctioned),
+        'Opening (Rs)': calc.fromPaise(gs.opening),
+        'Received (Rs)': calc.fromPaise(gs.received),
+        'Spent (Rs)': calc.fromPaise(gs.spent),
+        'Balance (Rs)': calc.fromPaise(gs.closing),
+        'Utilized %': gs.utilPct,
+        Deadline: gs.grant.deadline ? calc.fmtDate(gs.grant.deadline) : ''
+      };
+    });
+
+    const billRows = snap.bills.map(function (eb) {
+      const b = eb.bill;
+      return {
+        'File No': b.file_no,
+        'Bill No': b.bill_no,
+        'Bill Date': calc.fmtDate(b.bill_date),
+        Vendor: b.vendor,
+        Items: b.items_summary,
+        'SMC Res No': b.smc_res_no,
+        'Total (Rs)': calc.fromPaise(eb.amountPaise),
+        'Paid (Rs)': calc.fromPaise(eb.paidPaise),
+        'Remaining (Rs)': calc.fromPaise(eb.remainingPaise),
+        Status: eb.status,
+        'Drive URL': b.drive_url
+      };
+    });
+
+    const donorRows = snap.donors.map(function (d) {
+      return {
+        'Receipt No': d.receipt_no,
+        Date: calc.fmtDate(d.donor_date),
+        'Donor Name': d.donor_name,
+        'Village / Org': d.village_org,
+        Type: d.donation_type,
+        Account: d.account_code || '-',
+        Item: d.item_desc,
+        Occasion: d.occasion,
+        'Amount / Value (Rs)': calc.fromPaise(d.amount_paise)
+      };
+    });
+
+    const assetRows = snap.assets.map(function (a) {
+      return {
+        'Page / Code': a.register_page || a.asset_code,
+        'Item Name': a.item_name,
+        Category: a.category,
+        Specs: a.specs,
+        Qty: a.qty,
+        'Rate (Rs)': calc.fromPaise(a.rate_paise),
+        'Total Cost (Rs)': calc.fromPaise(a.total_paise),
+        Date: calc.fmtDate(a.acquired_date),
+        Source: a.source,
+        Room: a.room_location,
+        Condition: a.condition,
+        'Write-Off SMC Res': a.writeoff_smc_res,
+        'Last Verified': a.last_verified_date ? calc.fmtDate(a.last_verified_date) : ''
+      };
+    });
+
+    exportSheets([
+      { name: '3-Account Summary', rows: accRows },
+      { name: 'Cashbook Ledger', rows: txRows },
+      { name: 'Grants', rows: grantRows },
+      { name: 'Bill Vault', rows: billRows },
+      { name: 'Donors', rows: donorRows },
+      { name: 'Dead Stock', rows: assetRows }
+    ], 'School_Finance_FY_' + snap.fy);
+  }
+
+  global.SS_EXCEL = { exportSheets, exportGrWorkbook, exportResultWorkbook, exportFinanceWorkbook };
 })(window);

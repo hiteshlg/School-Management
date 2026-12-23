@@ -17,6 +17,7 @@
     gr:      { icon: '🗂️',  key: 'navGr' },
     exam:    { icon: '📝',  key: 'navExam' },
     result:  { icon: '🏆',  key: 'navResult' },
+    finance: { icon: '💰',  key: 'navFinance' },
     reports: { icon: '📄',  key: 'navReports' },
     setting: { icon: '⚙️',  key: 'navSetting' }
   };
@@ -257,6 +258,7 @@
       gr:      global.SS_MOD_GR,
       exam:    global.SS_MOD_EXAM,
       result:  global.SS_MOD_RESULT,
+      finance: global.SS_MOD_FINANCE,
       reports: global.SS_MOD_REPORTS,
       setting: global.SS_MOD_SETTING
     };

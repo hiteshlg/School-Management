@@ -19,6 +19,7 @@
       navGr: 'GR રજિસ્ટર',
       navExam: 'પરીક્ષા',
       navResult: 'પરિણામ',
+      navFinance: 'હિસાબ અને બિલ',
       navReports: 'રિપોર્ટ્સ',
       navSetting: 'સેટિંગ',
       mobHome: 'હોમ',
@@ -95,6 +96,7 @@
       qaExamPlan: 'પરીક્ષા આયોજન',
       qaStaffSubject: 'સ્ટાફ અને વિષય',
       qaTimetable: 'ટાઇમટેબલ',
+      qaFinance: 'હિસાબ અને બિલ',
       qaReports: 'રિપોર્ટ્સ અને PDF',
       qaSettings: 'શાળા વિગત ભરો',
 
@@ -119,11 +121,12 @@
 
       // Main Sections Grid
       mainSectionsTitle: 'એપના મુખ્ય વિભાગો',
-      mainSectionsSub: 'શાળા સંચાલન અને પરિણામના તમામ 7 વિભાગો ઓફલાઈન અને ક્લાઉડ સિંક સાથે ઉપલબ્ધ છે.',
+      mainSectionsSub: 'શાળા સંચાલન, પરિણામ અને હિસાબના તમામ 8 વિભાગો ઓફલાઈન અને ક્લાઉડ સિંક સાથે ઉપલબ્ધ છે.',
       modStaffDesc: 'શિક્ષક યાદી, સહી, ધોરણ 9–12 પરીક્ષા ગુણ, વિભાગ A–E અને ટાઇમટેબલ.',
       modGrDesc: 'માસ્ટર GR રજિસ્ટર, ફોટો, ID કાર્ડ, બોનાફાઈડ, LC અને તારીજ.',
       modExamDesc: 'પરીક્ષા ટાઇમટેબલ, બેન્ચ બેઠક વ્યવસ્થા, સ્ટીકર, હોલ ટિકિટ અને નિરીક્ષણ.',
       modResultDesc: 'વિભાગવાર ગુણ એન્ટ્રી, ગુણપત્રક, પરીક્ષા સરખામણી, ઉપચાર અને જાતિવાર પરિણામ.',
+      modFinanceDesc: 'રોકડ, આચાર્ય ખાતું, SMC ખાતું, ગ્રાન્ટ, બિલ વોલ્ટ, દાતા રજીસ્ટર અને ડેડસ્ટોક.',
       modReportsDesc: 'તમામ A4 PDF ગુણપત્રકો, માર્ક સ્લિપ, ID, LC અને Excel ડાઉનલોડ હબ.',
       modSettingDesc: 'શાળા પ્રોફાઈલ, લોગો, સહી, ગ્રેડ કટ-ઓફ, PIN લોક અને JSON બેકઅપ.',
 
@@ -158,6 +161,7 @@
       navGr: 'GR Register',
       navExam: 'Exam',
       navResult: 'Result',
+      navFinance: 'Accounts & Bills',
       navReports: 'Reports',
       navSetting: 'Setting',
       mobHome: 'Home',
@@ -234,6 +238,7 @@
       qaExamPlan: 'Exam Planning',
       qaStaffSubject: 'Staff & Subject',
       qaTimetable: 'Time Table',
+      qaFinance: 'Accounts & Bills',
       qaReports: 'Reports & PDF',
       qaSettings: 'School Profile',
 
@@ -258,11 +263,12 @@
 
       // Main Sections Grid
       mainSectionsTitle: 'Main App Modules',
-      mainSectionsSub: 'All 7 school management & result modules work offline-first with automatic cloud sync.',
+      mainSectionsSub: 'All 8 school management, result & accounts modules work offline-first with automatic cloud sync.',
       modStaffDesc: 'Staff directory, signatures, Classes 9–12 exam totals, inline Section A–E & Timetable.',
       modGrDesc: 'Master GR Register, photos, horizontal ID cards, Bonafide, LC & Tarij.',
       modExamDesc: 'Exam timetable, visual bench seating, desk stickers, hall tickets & invigilation.',
       modResultDesc: 'Section-first marks, marksheets, cross-exam comparison, diagnostics & category result.',
+      modFinanceDesc: 'Cash, Principal & SMC accounts, grants, split-grant bill vault, donors & dead stock.',
       modReportsDesc: 'Central A4 PDF & Excel download hub for marksheets, slips, IDs, LC & analytics.',
       modSettingDesc: 'School profile, logo, signatures, grade cut-offs, PIN lock & JSON backup.',
 
