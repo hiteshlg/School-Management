@@ -457,9 +457,48 @@
         Status: l.status
       };
     });
+    const noticeRows = (st.prn_notices || []).map(function (n, i) {
+      return {
+        'Sr No': i + 1,
+        'Notice No': n.notice_no,
+        Date: calc.fmtDate(n.notice_date),
+        Type: n.notice_type,
+        Target: n.target_label,
+        Subject: n.subject,
+        Body: n.body_text
+      };
+    });
+    const visitorRows = (st.prn_visitors || []).map(function (v, i) {
+      return {
+        'Sr No': i + 1,
+        Date: calc.fmtDate(v.visit_date),
+        'Visitor Name': v.visitor_name,
+        'Org / Desig': v.org_desig,
+        Mobile: v.mobile,
+        Purpose: v.purpose,
+        'In Time': v.in_time,
+        'Out Time': v.out_time,
+        Remarks: v.remarks
+      };
+    });
+    const moveRows = (st.prn_movements || []).map(function (m, i) {
+      return {
+        'Sr No': i + 1,
+        Date: calc.fmtDate(m.move_date),
+        'Staff Name': m.staff_name,
+        Reason: m.reason,
+        'Out Time': m.out_time,
+        'In Time': m.in_time,
+        Status: m.status,
+        Remarks: m.remarks
+      };
+    });
     const ay = (st.school && st.school.academic_year) || '2026-27';
     exportSheets([
       { name: 'Circulars', rows: circRows },
+      { name: 'Official Notices', rows: noticeRows },
+      { name: 'Visitor Register', rows: visitorRows },
+      { name: 'Movement Register', rows: moveRows },
       { name: 'Meetings', rows: meetRows },
       { name: 'Principal Logbook', rows: logRows }
     ], 'Principal_Desk_' + ay);

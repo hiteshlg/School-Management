@@ -40,6 +40,25 @@
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1);
   }
 
+  function currentTimeHHMM() {
+    const d = new Date();
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
+  function nextNoticeNo(notices, ay) {
+    const pref = 'NOT/' + (ay || '2026-27') + '/';
+    let maxN = 0;
+    (notices || []).forEach(function (n) {
+      const v = String(n.notice_no || '').trim().toUpperCase();
+      const m = v.match(/(\d+)$/);
+      if (m) {
+        const num = parseInt(m[1], 10);
+        if (Number.isFinite(num) && num > maxN) maxN = num;
+      }
+    });
+    return pref + String(maxN + 1).padStart(3, '0');
+  }
+
   function fmtDate(iso) {
     if (!iso) return '—';
     const p = String(iso).slice(0, 10).split('-');
@@ -460,6 +479,109 @@
     };
   }
 
+  /* ---------- CLASS OVERALL PERFORMANCE & GRADING ENGINE (#14) ---------- */
+  function scoreToClassGrade(pct) {
+    if (pct === null || pct === undefined || isNaN(pct)) return '—';
+    if (pct >= 88) return 'A+';
+    if (pct >= 74) return 'A';
+    if (pct >= 58) return 'B';
+    return 'C';
+  }
+
+  function computeRubricEntry(e) {
+    const c = Math.max(0, Math.min(10, Number(e.cleanliness_score || 0)));
+    const b = Math.max(0, Math.min(10, Number(e.behaviour_score || 0)));
+    const a = Math.max(0, Math.min(10, Number(e.assembly_score || 0)));
+    const h = Math.max(0, Math.min(10, Number(e.homework_score || 0)));
+    const s = Math.max(0, Math.min(10, Number(e.achievement_score || 0)));
+    const total50 = c + b + a + h + s;
+    const pct = Math.round((total50 / 50) * 1000) / 10;
+    return {
+      cleanliness: c, behaviour: b, assembly: a, homework: h, achievement: s,
+      total50: total50, pct: pct, grade: scoreToClassGrade(pct)
+    };
+  }
+
+  function computeClassPerformanceSummary(st, classId) {
+    const cls = (st.classes || []).find(function (c) { return c.id === classId; }) || null;
+    const teacher = cls && cls.class_teacher_id ? (st.staff || []).find(function (t) { return t.id === cls.class_teacher_id; }) : null;
+    const students = cls ? getClassStudents(st, cls) : [];
+    const monthAtt = cls ? computeClassMonthlyAttendance(st, cls, currentYm()) : null;
+
+    // Pull live academic result performance from SS_RES_CALC (Term 1 / Term 2 / Annual)
+    const examResults = {};
+    let latestExamAvg = null;
+    let latestPassPct = null;
+    if (cls && global.SS_RES_CALC) {
+      ['term1', 'term2', 'annual'].forEach(function (et) {
+        try {
+          const r = global.SS_RES_CALC.computeClassResult(st, cls.id, et);
+          examResults[et] = r.summary;
+          if (r.summary && r.summary.appeared > 0) {
+            latestExamAvg = r.summary.avgPct;
+            latestPassPct = r.summary.passPct;
+          }
+        } catch (err) {
+          examResults[et] = null;
+        }
+      });
+    }
+
+    // Class co-scholastic & achievements grading records (cls_performance)
+    const entries = (st.cls_performance || []).filter(function (p) {
+      return p.class_id === classId;
+    }).sort(function (a, b) {
+      return String(b.eval_date || '').localeCompare(String(a.eval_date || ''));
+    }).map(function (p) {
+      return { row: p, score: computeRubricEntry(p) };
+    });
+
+    let rubricAvgPct = null;
+    const dimAvgs = { cleanliness: null, behaviour: null, assembly: null, homework: null, achievement: null };
+    if (entries.length) {
+      let sC = 0, sB = 0, sA = 0, sH = 0, sAc = 0, sPct = 0;
+      entries.forEach(function (en) {
+        sC += en.score.cleanliness;
+        sB += en.score.behaviour;
+        sA += en.score.assembly;
+        sH += en.score.homework;
+        sAc += en.score.achievement;
+        sPct += en.score.pct;
+      });
+      const n = entries.length;
+      dimAvgs.cleanliness = Math.round((sC / n) * 10) / 10;
+      dimAvgs.behaviour   = Math.round((sB / n) * 10) / 10;
+      dimAvgs.assembly    = Math.round((sA / n) * 10) / 10;
+      dimAvgs.homework    = Math.round((sH / n) * 10) / 10;
+      dimAvgs.achievement = Math.round((sAc / n) * 10) / 10;
+      rubricAvgPct = Math.round((sPct / n) * 10) / 10;
+    }
+
+    // Weighted overall class score: combines available dimensions cleanly
+    // Academic Result (40%) + Co-Scholastic/Cleanliness/Behaviour/Achievements (40%) + Attendance (20%)
+    let wSum = 0, wTot = 0;
+    if (latestExamAvg !== null) { wSum += latestExamAvg * 0.4; wTot += 0.4; }
+    if (rubricAvgPct !== null)  { wSum += rubricAvgPct * 0.4;  wTot += 0.4; }
+    if (monthAtt && monthAtt.classAvgPct !== null) { wSum += monthAtt.classAvgPct * 0.2; wTot += 0.2; }
+    const overallPct = wTot > 0 ? Math.round((wSum / wTot) * 10) / 10 : null;
+    const overallGrade = scoreToClassGrade(overallPct);
+
+    return {
+      cls: cls,
+      teacher: teacher,
+      studentCount: students.length,
+      examResults: examResults,
+      latestExamAvg: latestExamAvg,
+      latestPassPct: latestPassPct,
+      monthAttPct: monthAtt ? monthAtt.classAvgPct : null,
+      rubricAvgPct: rubricAvgPct,
+      dimAvgs: dimAvgs,
+      entries: entries,
+      overallPct: overallPct,
+      overallGrade: overallGrade
+    };
+  }
+
   /* ---------- PRINCIPAL DESK: CROSS-MODULE EXECUTIVE SNAPSHOT ---------- */
   function computePrincipalSnapshot(st, dateIso) {
     const dt = dateIso || todayIso();
@@ -503,6 +625,12 @@
     const openLogs = logs.filter(function (l) { return l.status !== 'DONE' && (l.log_type === 'TASK' || Boolean(l.followup_date)); });
     const openClassTasks = (st.cls_notes || []).filter(function (n) { return n.entry_type === 'TASK' && n.status !== 'DONE'; });
 
+    const notices = (st.prn_notices || []).slice().sort(function (a, b) { return String(b.notice_date || '').localeCompare(String(a.notice_date || '')); });
+    const visitors = (st.prn_visitors || []).slice().sort(function (a, b) { return String(b.visit_date || '').localeCompare(String(a.visit_date || '')); });
+    const todayVisitors = visitors.filter(function (v) { return String(v.visit_date || '').slice(0, 10) === dt; });
+    const movements = (st.prn_movements || []).slice().sort(function (a, b) { return String(b.move_date || '').localeCompare(String(a.move_date || '')); });
+    const currentlyOutStaff = movements.filter(function (m) { return m.status === 'OUT'; });
+
     return {
       dateIso: dt,
       activeTotal: activeStudents.length,
@@ -524,7 +652,12 @@
       meetings: meetings,
       logs: logs,
       openLogs: openLogs,
-      openClassTasks: openClassTasks
+      openClassTasks: openClassTasks,
+      notices: notices,
+      visitors: visitors,
+      todayVisitors: todayVisitors,
+      movements: movements,
+      currentlyOutStaff: currentlyOutStaff
     };
   }
 
@@ -658,6 +791,11 @@
     computeStaffMonthlyAttendance,
     analyzeClassRolls,
     buildRollAutoPlan,
+    currentTimeHHMM,
+    nextNoticeNo,
+    scoreToClassGrade,
+    computeRubricEntry,
+    computeClassPerformanceSummary,
     computeClassMgmtSnapshot,
     computePrincipalSnapshot,
     runOpsSelfDiagnostics

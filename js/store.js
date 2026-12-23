@@ -21,7 +21,9 @@
     'fin_grants', 'fin_bills', 'fin_donors', 'fin_transactions',
     'fin_assets', 'fin_consumables', 'fin_reconciliations',
     'att_student_daily', 'att_holidays', 'att_staff_daily',
-    'cls_notes', 'prn_circulars', 'prn_meetings', 'prn_logs'
+    'cls_notes', 'cls_performance',
+    'prn_circulars', 'prn_meetings', 'prn_logs',
+    'prn_notices', 'prn_visitors', 'prn_movements'
   ];
 
   const FIN_TABLES = [
@@ -32,6 +34,10 @@
   const OPS_TABLES = [
     'att_student_daily', 'att_holidays', 'att_staff_daily',
     'cls_notes', 'prn_circulars', 'prn_meetings', 'prn_logs'
+  ];
+
+  const PATCH85_TABLES = [
+    'cls_performance', 'prn_notices', 'prn_visitors', 'prn_movements'
   ];
 
   function genUuid() {
@@ -118,9 +124,13 @@
       att_holidays: [],
       att_staff_daily: [],
       cls_notes: [],
+      cls_performance: [],
       prn_circulars: [],
       prn_meetings: [],
       prn_logs: [],
+      prn_notices: [],
+      prn_visitors: [],
+      prn_movements: [],
       lastSyncedAt: null
     };
   }
@@ -418,6 +428,23 @@
         console.warn('Phase 8 hydrate warning (run sql/phase8_ops.sql in Supabase):', opsErr);
       }
 
+      // Phase 8.5 Stabilisation Patch tables (Class Performance, Notices, Visitors, Movements) — hydrated safely
+      try {
+        const p85Queries = await Promise.all(PATCH85_TABLES.map(function (tbl) {
+          return supabaseClient.from(tbl).select('*').eq('school_id', schoolId);
+        }));
+        p85Queries.forEach(function (q, idx) {
+          const tbl = PATCH85_TABLES[idx];
+          if (!q.error && Array.isArray(q.data)) {
+            state[tbl] = q.data;
+          } else if (q.error) {
+            console.warn('Patch 8.5 table hydrate skipped (' + tbl + '):', q.error.message || q.error);
+          }
+        });
+      } catch (p85Err) {
+        console.warn('Phase 8.5 hydrate warning (run sql/phase8_5_patch.sql in Supabase):', p85Err);
+      }
+
       state.lastSyncedAt = new Date().toISOString();
 
       persistLocal();
@@ -462,9 +489,13 @@
       att_holidays: state.att_holidays,
       att_staff_daily: state.att_staff_daily,
       cls_notes: state.cls_notes,
+      cls_performance: state.cls_performance,
       prn_circulars: state.prn_circulars,
       prn_meetings: state.prn_meetings,
-      prn_logs: state.prn_logs
+      prn_logs: state.prn_logs,
+      prn_notices: state.prn_notices,
+      prn_visitors: state.prn_visitors,
+      prn_movements: state.prn_movements
     };
   }
 
@@ -481,13 +512,23 @@
 
     ARRAY_TABLES.forEach(function (tbl) {
       const arr = Array.isArray(parsed[tbl]) ? parsed[tbl] : [];
-      state[tbl] = arr.map(function (row) {
-        const clean = Object.assign({}, row, {
+      const cleanedRows = arr.map(function (row) {
+        return Object.assign({}, row, {
           id: row.id || genUuid(),
           school_id: activeSchoolId
         });
+      });
+      // Ensure self-referencing REVERSAL transactions always sync AFTER their parent transaction
+      if (tbl === 'fin_transactions') {
+        cleanedRows.sort(function (a, b) {
+          const aRev = a.tx_type === 'REVERSAL' ? 1 : 0;
+          const bRev = b.tx_type === 'REVERSAL' ? 1 : 0;
+          return aRev - bRev;
+        });
+      }
+      state[tbl] = cleanedRows;
+      cleanedRows.forEach(function (clean) {
         pendingOps.push({ type: 'upsert', table: tbl, id: clean.id, row: clean });
-        return clean;
       });
     });
 

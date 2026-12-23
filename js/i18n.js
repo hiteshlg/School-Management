@@ -29,6 +29,8 @@
       mobGr: 'GR',
       mobExam: 'પરીક્ષા',
       mobResult: 'પરિણામ',
+      mobClass: 'ક્લાસ',
+      mobPrincipal: 'આચાર્ય',
       mobReports: 'રિપોર્ટ્સ',
 
       // Sidebar & Topbar Status
@@ -133,8 +135,8 @@
       modExamDesc: 'પરીક્ષા ટાઇમટેબલ, બેન્ચ બેઠક વ્યવસ્થા, સ્ટીકર, હોલ ટિકિટ અને નિરીક્ષણ.',
       modResultDesc: 'વિભાગવાર ગુણ એન્ટ્રી, ગુણપત્રક, પરીક્ષા સરખામણી, ઉપચાર અને જાતિવાર પરિણામ.',
       modAttendanceDesc: '1-ક્લિક વિદ્યાર્થી હાજરી, માસિક રજીસ્ટર, <75% એલર્ટ, સ્ટાફ મસ્ટર અને રજા કેલેન્ડર.',
-      modClassMgmtDesc: 'રોલ નંબર, વર્ગ શિક્ષક, હોમવર્ક, વર્તન નોંધ, વાલી કોલ અને વર્ષાંત પ્રમોશન.',
-      modPrincipalDesc: 'શાળા નિરીક્ષણ બ્રીફ, આવક–જાવક પત્રો, SMC/સ્ટાફ ઠરાવો અને લોગબુક.',
+      modClassMgmtDesc: 'રોલ નંબર, વર્ગ શિક્ષક, વર્ગ સમયપત્રક, વર્ગ પરફોર્મન્સ & ગ્રેડિંગ (સ્વચ્છતા/વર્તન/પરિણામ), લોગ અને પ્રમોશન.',
+      modPrincipalDesc: '4-પ્રકારની નોટિસ PDF, આવક–જાવક, લોગબુક, મુલાકાતી રજીસ્ટર, સ્ટાફ મૂવમેન્ટ અને નિરીક્ષણ બ્રીફ.',
       modFinanceDesc: 'રોકડ, આચાર્ય ખાતું, SMC ખાતું, ગ્રાન્ટ, બિલ વોલ્ટ, દાતા રજીસ્ટર અને ડેડસ્ટોક.',
       modReportsDesc: 'તમામ A4 PDF ગુણપત્રકો, માર્ક સ્લિપ, ID, LC અને Excel ડાઉનલોડ હબ.',
       modSettingDesc: 'શાળા પ્રોફાઈલ, લોગો, સહી, ગ્રેડ કટ-ઓફ, PIN લોક અને JSON બેકઅપ.',
@@ -180,6 +182,8 @@
       mobGr: 'GR',
       mobExam: 'Exam',
       mobResult: 'Result',
+      mobClass: 'Class',
+      mobPrincipal: 'Principal',
       mobReports: 'Reports',
 
       // Sidebar & Topbar Status
@@ -284,8 +288,8 @@
       modExamDesc: 'Exam timetable, visual bench seating, desk stickers, hall tickets & invigilation.',
       modResultDesc: 'Section-first marks, marksheets, cross-exam comparison, diagnostics & category result.',
       modAttendanceDesc: 'One-tap daily roll call, monthly register, <75% alerts, staff muster & holiday calendar.',
-      modClassMgmtDesc: 'Roll numbers, class teacher, homework, behaviour logs, parent calls & safe promotion.',
-      modPrincipalDesc: 'Executive inspection brief, inward/outward circulars, SMC/staff minutes & logbook.',
+      modClassMgmtDesc: 'Roll numbers, class teacher, timetable, overall class grading (results, cleanliness, behaviour & achievements), logs & promotion.',
+      modPrincipalDesc: '4-type printable notices, inward/outward letters, logbook, visitor register, staff movement & inspection brief.',
       modFinanceDesc: 'Cash, Principal & SMC accounts, grants, split-grant bill vault, donors & dead stock.',
       modReportsDesc: 'Central A4 PDF & Excel download hub for marksheets, slips, IDs, LC & analytics.',
       modSettingDesc: 'School profile, logo, signatures, grade cut-offs, PIN lock & JSON backup.',

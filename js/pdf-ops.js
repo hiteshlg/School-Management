@@ -535,6 +535,228 @@
     await global.SS_PDF.renderPagesToPdf([{ label: subtitle, html: html }], global.SS_PDF.cleanFilename('Principal_Brief_' + snap.dateIso) + '.pdf', { orientation: 'portrait' });
   }
 
+  /* ---------- 9. CLASS OVERALL PERFORMANCE & GRADING REPORT (PORTRAIT) ---------- */
+  async function exportClassPerformancePdf(perf, school, lang) {
+    const calc = global.SS_OPS_CALC;
+    const { esc, pickBi } = global.SS_I18N;
+    const isGu = lang === 'gu';
+    const { logoUrl, signUrl } = await loadBranding(school);
+    const clsName = perf.cls && global.SS_EXAM_CALC ? global.SS_EXAM_CALC.classLabel(perf.cls, isGu) : 'Class';
+    const trName = perf.teacher ? pickBi(perf.teacher.name_en, perf.teacher.name_gu) : '—';
+    const subtitle = (isGu ? 'વર્ગ એકંદર પરફોર્મન્સ અને ગ્રેડિંગ પત્રક — ' : 'CLASS OVERALL PERFORMANCE & GRADING — ') + clsName;
+    const subMeta = (isGu ? 'વર્ગ શિક્ષક: ' : 'Class Teacher: ') + trName + ' • ' + (isGu ? 'શૈક્ષણિક વર્ષ: ' : 'AY: ') + (school.academic_year || '2026-27');
+
+    const examRows = ['term1', 'term2', 'annual'].map(function (et) {
+      const lbl = et === 'term1' ? (isGu ? 'પ્રથમ સત્ર' : 'First Term') : et === 'term2' ? (isGu ? 'દ્વિતીય સત્ર' : 'Second Term') : (isGu ? 'વાર્ષિક પરીક્ષા' : 'Annual Exam');
+      const sm = perf.examResults && perf.examResults[et];
+      return '<tr>' +
+        '<td>' + cell('<strong>' + esc(lbl) + '</strong>', 'pdf-cell-left', 'font-size:9.5px;') + '</td>' +
+        '<td>' + cell(sm ? String(sm.appeared) : '—', '', 'font-size:9.5px;') + '</td>' +
+        '<td>' + cell(sm && sm.appeared > 0 ? (sm.passed + ' (' + sm.passPct + '%)') : '—', '', 'font-size:9.5px;color:#15803D;font-weight:700;') + '</td>' +
+        '<td>' + cell(sm && sm.appeared > 0 ? (sm.avgPct + '%') : '—', '', 'font-size:9.5px;font-weight:700;color:#1E3A5F;') + '</td>' +
+      '</tr>';
+    }).join('');
+
+    const rubricRows = perf.entries.length ? perf.entries.slice(0, 10).map(function (en) {
+      const p = en.row;
+      const sc = en.score;
+      return '<tr>' +
+        '<td>' + cell(esc(calc.fmtDate(p.eval_date)), '', 'font-size:8.8px;') + '</td>' +
+        '<td>' + cell(esc(p.period_label || '—'), 'pdf-cell-left', 'font-size:8.8px;font-weight:600;') + '</td>' +
+        '<td>' + cell(sc.cleanliness + '/10', '', 'font-size:8.8px;') + '</td>' +
+        '<td>' + cell(sc.behaviour + '/10', '', 'font-size:8.8px;') + '</td>' +
+        '<td>' + cell(sc.assembly + '/10', '', 'font-size:8.8px;') + '</td>' +
+        '<td>' + cell(sc.homework + '/10', '', 'font-size:8.8px;') + '</td>' +
+        '<td>' + cell(sc.achievement + '/10', '', 'font-size:8.8px;') + '</td>' +
+        '<td>' + cell('<strong>' + esc(sc.grade) + '</strong> (' + sc.pct + '%)', '', 'font-size:8.8px;color:#0F766E;') + '</td>' +
+        '<td>' + cell(esc([p.achievements_text, p.remarks].filter(Boolean).join(' • ') || '—'), 'pdf-cell-left', 'font-size:8.5px;') + '</td>' +
+      '</tr>';
+    }).join('') : '<tr><td colspan="9">' + cell(isGu ? 'હજુ કોઈ વર્ગ ગ્રેડિંગ નોંધ ઉમેરેલ નથી.' : 'No class grading evaluations logged yet.', '', 'color:#64748B;') + '</tr>';
+
+    const html = '<div class="pdf-page"><div class="pdf-sheet">' +
+      '<div>' +
+        docHeaderHtml(school, lang, subtitle, subMeta, logoUrl, false) +
+        '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;">' +
+          '<div style="border:1.5px solid #1E3A5F;border-radius:9px;padding:8px;background:#EEF4FA;text-align:center;"><div style="font-size:8.8px;color:#1E3A5F;font-weight:700;">' + (isGu ? 'એકંદર વર્ગ ગ્રેડ' : 'Overall Grade') + '</div><div style="font-size:20px;font-weight:700;color:#1E3A5F;">' + esc(perf.overallGrade) + '</div><div style="font-size:8.5px;color:#475569;">' + (perf.overallPct !== null ? (perf.overallPct + '%') : '—') + '</div></div>' +
+          '<div style="border:1px solid #BBF7D0;border-radius:9px;padding:8px;background:#F0FDF4;text-align:center;"><div style="font-size:8.8px;color:#15803D;font-weight:600;">' + (isGu ? 'પરિણામ સરેરાશ' : 'Academic Result') + '</div><div style="font-size:15px;font-weight:700;color:#15803D;">' + (perf.latestExamAvg !== null ? (perf.latestExamAvg + '%') : '—') + '</div><div style="font-size:8.5px;color:#64748B;">' + (perf.latestPassPct !== null ? ('Pass: ' + perf.latestPassPct + '%') : '—') + '</div></div>' +
+          '<div style="border:1px solid #99F6E4;border-radius:9px;padding:8px;background:#F0FDFA;text-align:center;"><div style="font-size:8.8px;color:#0F766E;font-weight:600;">' + (isGu ? 'સ્વચ્છતા / વર્તન / સિદ્ધિ' : 'Co-Scholastic Avg') + '</div><div style="font-size:15px;font-weight:700;color:#0F766E;">' + (perf.rubricAvgPct !== null ? (perf.rubricAvgPct + '%') : '—') + '</div><div style="font-size:8.5px;color:#64748B;">' + perf.entries.length + ' ' + (isGu ? 'મૂલ્યાંકન' : 'Reviews') + '</div></div>' +
+          '<div style="border:1px solid #FDE68A;border-radius:9px;padding:8px;background:#FFFBEB;text-align:center;"><div style="font-size:8.8px;color:#92400E;font-weight:600;">' + (isGu ? 'માસિક હાજરી %' : 'Monthly Att. %') + '</div><div style="font-size:15px;font-weight:700;color:#92400E;">' + (perf.monthAttPct !== null ? (perf.monthAttPct + '%') : '—') + '</div><div style="font-size:8.5px;color:#64748B;">' + perf.studentCount + ' ' + (isGu ? 'વિદ્યાર્થી' : 'Students') + '</div></div>' +
+        '</div>' +
+
+        '<div style="font-size:10.5px;font-weight:700;color:#1E3A5F;margin:6px 0 4px;">' + (isGu ? '1. પરીક્ષા પરિણામ પ્રદર્શન (Result Performance)' : '1. Academic Exam Performance') + '</div>' +
+        '<table class="pdf-table" style="margin-bottom:12px;">' +
+          '<thead><tr style="background:#EEF4FA;">' +
+            '<th style="width:32%;">' + cell(isGu ? 'પરીક્ષા સત્ર' : 'Exam Term', 'pdf-cell-left', 'font-size:9.2px;font-weight:700;') + '</th>' +
+            '<th style="width:18%;">' + cell(isGu ? 'ઉપસ્થિત' : 'Appeared', '', 'font-size:9.2px;font-weight:700;') + '</th>' +
+            '<th style="width:26%;">' + cell(isGu ? 'ઉત્તીર્ણ (Pass %)' : 'Passed (Pass %)', '', 'font-size:9.2px;font-weight:700;') + '</th>' +
+            '<th style="width:24%;">' + cell(isGu ? 'વર્ગ સરેરાશ %' : 'Class Avg %', '', 'font-size:9.2px;font-weight:700;') + '</th>' +
+          '</tr></thead><tbody>' + examRows + '</tbody>' +
+        '</table>' +
+
+        '<div style="font-size:10.5px;font-weight:700;color:#1E3A5F;margin:6px 0 4px;">' + (isGu ? '2. સ્વચ્છતા, શિસ્ત/વર્તન, પ્રાર્થના, હોમવર્ક અને વિદ્યાર્થી સિદ્ધિઓ મૂલ્યાંકન' : '2. Cleanliness, Behaviour, Assembly, Notebooks & Achievements Log') + '</div>' +
+        '<table class="pdf-table">' +
+          '<thead><tr style="background:#EEF4FA;">' +
+            '<th style="width:10%;">' + cell(isGu ? 'તારીખ' : 'Date', '', 'font-size:8.6px;font-weight:700;') + '</th>' +
+            '<th style="width:12%;">' + cell(isGu ? 'માસ/સત્ર' : 'Period', 'pdf-cell-left', 'font-size:8.6px;font-weight:700;') + '</th>' +
+            '<th style="width:7.5%;">' + cell(isGu ? 'સ્વચ્છ.' : 'Clean', '', 'font-size:8.2px;font-weight:700;') + '</th>' +
+            '<th style="width:7.5%;">' + cell(isGu ? 'વર્તન' : 'Behav', '', 'font-size:8.2px;font-weight:700;') + '</th>' +
+            '<th style="width:7.5%;">' + cell(isGu ? 'પ્રાર્થ.' : 'Assem', '', 'font-size:8.2px;font-weight:700;') + '</th>' +
+            '<th style="width:7.5%;">' + cell(isGu ? 'હોમ.' : 'HW', '', 'font-size:8.2px;font-weight:700;') + '</th>' +
+            '<th style="width:7.5%;">' + cell(isGu ? 'સિદ્ધિ' : 'Achiev', '', 'font-size:8.2px;font-weight:700;') + '</th>' +
+            '<th style="width:11.5%;">' + cell(isGu ? 'ગ્રેડ' : 'Grade', '', 'font-size:8.6px;font-weight:700;') + '</th>' +
+            '<th style="width:29%;">' + cell(isGu ? 'સિદ્ધિઓ / નોંધ' : 'Highlights / Remarks', 'pdf-cell-left', 'font-size:8.6px;font-weight:700;') + '</th>' +
+          '</tr></thead><tbody>' + rubricRows + '</tbody>' +
+        '</table>' +
+      '</div>' +
+      sigFooterHtml(school, lang, signUrl, isGu ? 'વર્ગ શિક્ષક સહી' : 'Class Teacher Sign', (isGu ? 'પ્રિન્ટ તારીખ: ' : 'Printed: ') + calc.fmtDate(calc.todayIso())) +
+    '</div></div>';
+
+    await global.SS_PDF.renderPagesToPdf([{ label: subtitle, html: html }], global.SS_PDF.cleanFilename('Class_Performance_' + clsName) + '.pdf', { orientation: 'portrait' });
+  }
+
+  /* ---------- 10. OFFICIAL 4-TYPE NOTICE PDF (PORTRAIT) ---------- */
+  async function exportOfficialNoticePdf(notice, school, lang) {
+    const calc = global.SS_OPS_CALC;
+    const { esc } = global.SS_I18N;
+    const isGu = lang === 'gu';
+    const { logoUrl, signUrl } = await loadBranding(school);
+    const typeLabels = {
+      TEACHER: isGu ? 'શિક્ષક / સ્ટાફ નોટિસ (Teacher Notice)' : 'TEACHER / STAFF NOTICE',
+      SCHOOL:  isGu ? 'જાહેર શાળા નોટિસ (School Notice)' : 'GENERAL SCHOOL NOTICE',
+      CLASS:   isGu ? 'વર્ગ નોટિસ (Class Notice)' : 'CLASS NOTICE',
+      PARENT:  isGu ? 'વિદ્યાર્થી – વાલી નોટિસ (Parent Notice)' : 'STUDENT & PARENT NOTICE'
+    };
+    const subtitle = typeLabels[notice.notice_type] || typeLabels.SCHOOL;
+    const subMeta = (notice.notice_no ? ((isGu ? 'નોટિસ નં.: ' : 'Notice No.: ') + notice.notice_no + ' • ') : '') +
+      (isGu ? 'તારીખ: ' : 'Date: ') + calc.fmtDate(notice.notice_date);
+
+    const html = '<div class="pdf-page"><div class="pdf-sheet" style="padding:26px 28px;">' +
+      '<div>' +
+        docHeaderHtml(school, lang, subtitle, subMeta, logoUrl, false) +
+        '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border:1px solid #CBD5E1;border-radius:8px;background:#F8FAFC;font-size:11px;margin-bottom:14px;">' +
+          '<span><strong>' + (isGu ? 'નોટિસ નં.: ' : 'Notice No.: ') + '</strong>' + esc(notice.notice_no || '—') + '</span>' +
+          '<span><strong>' + (isGu ? 'પ્રતિ: ' : 'To: ') + '</strong>' + esc(notice.target_label || (isGu ? 'સંબંધિત સર્વે' : 'All Concerned')) + '</span>' +
+          '<span><strong>' + (isGu ? 'તારીખ: ' : 'Date: ') + '</strong>' + esc(calc.fmtDate(notice.notice_date)) + '</span>' +
+        '</div>' +
+        '<div style="padding:10px 14px;border-left:4px solid #1E3A5F;background:#EEF4FA;border-radius:6px;margin-bottom:16px;font-size:12.5px;font-weight:700;color:#1E3A5F;">' +
+          (isGu ? 'વિષય: ' : 'Subject: ') + esc(notice.subject || '—') +
+        '</div>' +
+        '<div style="border:1.2px solid #CBD5E1;border-radius:10px;padding:18px 20px;min-height:420px;font-size:12.5px;line-height:1.95;white-space:pre-wrap;color:#0F172A;background:#FFFFFF;">' +
+          esc(notice.body_text || '') +
+        '</div>' +
+      '</div>' +
+      sigFooterHtml(school, lang, signUrl, notice.notice_type === 'TEACHER' ? (isGu ? 'નોટિસ જોયાની સ્ટાફ સહી' : 'Staff Acknowledgment Sign') : (isGu ? 'શાળાનો સિક્કો' : 'School Seal'), '') +
+    '</div></div>';
+
+    await global.SS_PDF.renderPagesToPdf([{ label: subtitle, html: html }], global.SS_PDF.cleanFilename('Notice_' + (notice.notice_no || notice.notice_date)) + '.pdf', { orientation: 'portrait' });
+  }
+
+  /* ---------- 11. VISITOR REGISTER PDF (LANDSCAPE) ---------- */
+  async function exportVisitorRegisterPdf(visitors, school, lang) {
+    const calc = global.SS_OPS_CALC;
+    const { esc } = global.SS_I18N;
+    const isGu = lang === 'gu';
+    const { logoUrl, signUrl } = await loadBranding(school);
+    const list = (visitors || []).slice().sort(function (a, b) {
+      return String(b.visit_date || '').localeCompare(String(a.visit_date || ''));
+    });
+    const subtitle = isGu ? 'શાળા મુલાકાતી રજીસ્ટર (Visitor Register)' : 'SCHOOL VISITOR REGISTER';
+    const chunks = paginate(list, 15);
+
+    const pages = chunks.map(function (chunk, idx) {
+      const body = chunk.length ? chunk.map(function (v, i) {
+        return '<tr>' +
+          '<td>' + cell(String(idx * 15 + i + 1), '', 'font-size:9px;') + '</td>' +
+          '<td>' + cell(esc(calc.fmtDate(v.visit_date)), '', 'font-size:9px;') + '</td>' +
+          '<td>' + cell(esc(v.visitor_name), 'pdf-cell-left', 'font-size:9.2px;font-weight:700;') + '</td>' +
+          '<td>' + cell(esc(v.org_desig || '—'), 'pdf-cell-left', 'font-size:9px;') + '</td>' +
+          '<td>' + cell(esc(v.mobile || '—'), '', 'font-size:9px;') + '</td>' +
+          '<td>' + cell(esc(v.purpose || '—'), 'pdf-cell-left', 'font-size:9px;') + '</td>' +
+          '<td>' + cell(esc(v.in_time || '—'), '', 'font-size:9px;font-weight:700;color:#15803D;') + '</td>' +
+          '<td>' + cell(esc(v.out_time || '—'), '', 'font-size:9px;font-weight:700;color:#1E3A5F;') + '</td>' +
+          '<td>' + cell(esc(v.remarks || '—'), 'pdf-cell-left', 'font-size:8.8px;') + '</td>' +
+        '</tr>';
+      }).join('') : '<tr><td colspan="9">' + cell(isGu ? 'કોઈ મુલાકાતી નોંધાયેલ નથી.' : 'No visitors logged.', '', 'min-height:36px;color:#64748B;') + '</tr>';
+
+      return {
+        label: subtitle,
+        html: '<div class="pdf-page landscape"><div class="pdf-sheet" style="padding:16px 18px;">' +
+          '<div>' +
+            docHeaderHtml(school, lang, subtitle, (isGu ? 'શૈક્ષણિક વર્ષ: ' : 'AY: ') + (school.academic_year || '2026-27'), logoUrl, true) +
+            '<table class="pdf-table">' +
+              '<thead><tr style="background:#EEF4FA;">' +
+                '<th style="width:4%;">' + cell('#', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:10%;">' + cell(isGu ? 'તારીખ' : 'Date', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:17%;">' + cell(isGu ? 'મુલાકાતીનું નામ' : 'Visitor Name', 'pdf-cell-left', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:15%;">' + cell(isGu ? 'હોદ્દો / સંસ્થા' : 'Org / Designation', 'pdf-cell-left', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:11%;">' + cell(isGu ? 'મોબાઇલ' : 'Mobile', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:17%;">' + cell(isGu ? 'મુલાકાતનું કારણ' : 'Purpose', 'pdf-cell-left', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:7%;">' + cell(isGu ? 'આવ્યા' : 'In', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:7%;">' + cell(isGu ? 'ગયા' : 'Out', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:12%;">' + cell(isGu ? 'નોંધ / સહી' : 'Remarks', 'pdf-cell-left', 'font-size:9px;font-weight:700;') + '</th>' +
+              '</tr></thead><tbody>' + body + '</tbody>' +
+            '</table>' +
+          '</div>' +
+          sigFooterHtml(school, lang, signUrl, isGu ? 'નોંધણીકાર સહી' : 'Register Keeper Sign', (isGu ? 'પેજ ' : 'Page ') + (idx + 1) + ' / ' + chunks.length) +
+        '</div></div>'
+      };
+    });
+
+    await global.SS_PDF.renderPagesToPdf(pages, global.SS_PDF.cleanFilename('Visitor_Register_' + (school.academic_year || '2026-27')) + '.pdf', { orientation: 'landscape' });
+  }
+
+  /* ---------- 12. STAFF MOVEMENT REGISTER PDF (LANDSCAPE) ---------- */
+  async function exportMovementRegisterPdf(movements, school, lang) {
+    const calc = global.SS_OPS_CALC;
+    const { esc } = global.SS_I18N;
+    const isGu = lang === 'gu';
+    const { logoUrl, signUrl } = await loadBranding(school);
+    const list = (movements || []).slice().sort(function (a, b) {
+      return String(b.move_date || '').localeCompare(String(a.move_date || ''));
+    });
+    const subtitle = isGu ? 'સ્ટાફ મૂવમેન્ટ રજીસ્ટર (Staff Movement Register)' : 'STAFF MOVEMENT REGISTER';
+    const chunks = paginate(list, 15);
+
+    const pages = chunks.map(function (chunk, idx) {
+      const body = chunk.length ? chunk.map(function (m, i) {
+        return '<tr>' +
+          '<td>' + cell(String(idx * 15 + i + 1), '', 'font-size:9px;') + '</td>' +
+          '<td>' + cell(esc(calc.fmtDate(m.move_date)), '', 'font-size:9px;') + '</td>' +
+          '<td>' + cell(esc(m.staff_name || '—'), 'pdf-cell-left', 'font-size:9.2px;font-weight:700;') + '</td>' +
+          '<td>' + cell(esc(m.reason || '—'), 'pdf-cell-left', 'font-size:9px;') + '</td>' +
+          '<td>' + cell(esc(m.out_time || '—'), '', 'font-size:9px;font-weight:700;color:#BE123C;') + '</td>' +
+          '<td>' + cell(esc(m.in_time || '—'), '', 'font-size:9px;font-weight:700;color:#15803D;') + '</td>' +
+          '<td>' + cell(m.status === 'RETURNED' ? (isGu ? 'પરત આવ્યા' : 'Returned') : (isGu ? 'બહાર છે' : 'Out'), '', 'font-size:8.8px;font-weight:700;') + '</td>' +
+          '<td>' + cell(esc(m.remarks || '—'), 'pdf-cell-left', 'font-size:8.8px;') + '</td>' +
+        '</tr>';
+      }).join('') : '<tr><td colspan="8">' + cell(isGu ? 'કોઈ મૂવમેન્ટ નોંધાયેલ નથી.' : 'No staff movements logged.', '', 'min-height:36px;color:#64748B;') + '</tr>';
+
+      return {
+        label: subtitle,
+        html: '<div class="pdf-page landscape"><div class="pdf-sheet" style="padding:16px 18px;">' +
+          '<div>' +
+            docHeaderHtml(school, lang, subtitle, (isGu ? 'શૈક્ષણિક વર્ષ: ' : 'AY: ') + (school.academic_year || '2026-27'), logoUrl, true) +
+            '<table class="pdf-table">' +
+              '<thead><tr style="background:#EEF4FA;">' +
+                '<th style="width:4%;">' + cell('#', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:10%;">' + cell(isGu ? 'તારીખ' : 'Date', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:20%;">' + cell(isGu ? 'શિક્ષક / કર્મચારી નામ' : 'Staff Name', 'pdf-cell-left', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:25%;">' + cell(isGu ? 'જવાનું કારણ / સ્થળ' : 'Reason / Destination', 'pdf-cell-left', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:9%;">' + cell(isGu ? 'જવા સમય' : 'Out Time', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:9%;">' + cell(isGu ? 'પરત સમય' : 'Return', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:10%;">' + cell(isGu ? 'સ્થિતિ' : 'Status', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:13%;">' + cell(isGu ? 'નોંધ / સહી' : 'Remarks', 'pdf-cell-left', 'font-size:9px;font-weight:700;') + '</th>' +
+              '</tr></thead><tbody>' + body + '</tbody>' +
+            '</table>' +
+          '</div>' +
+          sigFooterHtml(school, lang, signUrl, isGu ? 'કર્મચારી સહી' : 'Staff Sign', (isGu ? 'પેજ ' : 'Page ') + (idx + 1) + ' / ' + chunks.length) +
+        '</div></div>'
+      };
+    });
+
+    await global.SS_PDF.renderPagesToPdf(pages, global.SS_PDF.cleanFilename('Movement_Register_' + (school.academic_year || '2026-27')) + '.pdf', { orientation: 'landscape' });
+  }
+
   global.SS_OPS_PDF = {
     exportMonthlyAttendancePdf,
     exportAbsenteeListPdf,
@@ -543,6 +765,10 @@
     exportClassLogsPdf,
     exportCircularRegisterPdf,
     exportMeetingMinutesPdf,
-    exportPrincipalBriefPdf
+    exportPrincipalBriefPdf,
+    exportClassPerformancePdf,
+    exportOfficialNoticePdf,
+    exportVisitorRegisterPdf,
+    exportMovementRegisterPdf
   };
 })(window);
