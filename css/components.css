@@ -1373,3 +1373,68 @@ tr.res-row-ab {
   justify-content: flex-end;
   gap: 8px;
 }
+
+
+/* ==========================================================================
+   PHASE 7 UI COMPONENTS — PROGRESS BARS, TABULAR NUMERALS & FINANCE HEALTH
+   ========================================================================== */
+.progress-track {
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: #E2E8F0;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #1E3A5F, #0F766E);
+  transition: width 0.28s var(--ease);
+}
+
+.fin-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+.fin-health-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 9px;
+}
+
+@media (min-width: 720px) {
+  .fin-health-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.fin-health-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 13px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid transparent;
+}
+
+.fin-health-ok {
+  background: var(--success-50);
+  border-color: #BBF7D0;
+  color: var(--success-700);
+}
+
+.fin-health-warn {
+  background: var(--warn-50);
+  border-color: #FDE68A;
+  color: var(--warn-800);
+}
+
+.fin-health-err {
+  background: var(--danger-50);
+  border-color: #FECDD3;
+  color: var(--danger-700);
+}
