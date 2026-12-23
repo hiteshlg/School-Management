@@ -509,6 +509,333 @@
     await global.SS_PDF.renderPagesToPdf([{ label: subtitle, html: html }], global.SS_PDF.cleanFilename('PTA_' + mode + '_' + meeting.meeting_date) + '.pdf', { orientation: 'portrait' });
   }
 
+
+  /* ---------- 8. BAL SAMITI INDIVIDUAL REGISTER PDF (A4 PORTRAIT) ---------- */
+  function stuDisp(s, isGu) {
+    if (!s) return '—';
+    const nm = isGu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu);
+    return nm + (s.standard ? (' (' + s.standard + (s.division ? '-' + s.division : '') + ')') : '');
+  }
+
+  function clsDisp(clsList, cid, isGu) {
+    const c = (clsList || []).find(function (x) { return x.id === cid; });
+    if (!c) return cid || '—';
+    return (isGu ? 'ધો. ' : 'Std ') + c.standard + (c.division ? '-' + c.division : '');
+  }
+
+  function balAuthorityStripHtml(bs, stuMap, staffMap, isGu) {
+    const { esc, pickBi } = global.SS_I18N;
+    const pres = bs.president_student_id ? stuMap[bs.president_student_id] : null;
+    const guide = bs.guide_staff_id ? staffMap[bs.guide_staff_id] : null;
+    const memIds = Array.isArray(bs.member_student_ids) ? bs.member_student_ids : [];
+    const allIds = Array.from(new Set((bs.president_student_id ? [bs.president_student_id] : []).concat(memIds)));
+    let boys = 0, girls = 0;
+    allIds.forEach(function (sid) {
+      const s = stuMap[sid];
+      if (!s) return;
+      if (s.gender === 'Boy' || s.gender === 'Male' || s.gender === 'કુમાર') boys++;
+      else if (s.gender === 'Girl' || s.gender === 'Female' || s.gender === 'કન્યા') girls++;
+    });
+    return '<div style="border:1px solid #CBD5E1;border-radius:8px;background:#F8FAFC;padding:7px 11px;margin-bottom:9px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:9.3px;color:#0F172A;">' +
+      '<div><strong>' + (isGu ? 'માર્ગદર્શક શિક્ષક: ' : 'Guide Teacher: ') + '</strong>' + esc(guide ? pickBi(guide.name_en, guide.name_gu) : '—') + '</div>' +
+      '<div><strong>' + (isGu ? 'પ્રમુખ / મંત્રી: ' : 'President: ') + '</strong>' + esc(stuDisp(pres, isGu)) + '</div>' +
+      '<div><strong>' + (isGu ? 'સભ્યો: ' : 'Members: ') + '</strong>' + allIds.length + ' (' + (isGu ? ('કુમાર ' + boys + ' • કન્યા ' + girls) : ('Boys ' + boys + ' • Girls ' + girls)) + ')</div>' +
+    '</div>';
+  }
+
+  async function exportBalSamitiRegisterPdf(bs, dataObj, kind, stuMap, staffMap, classes, school, lang) {
+    const { esc, pickBi } = global.SS_I18N;
+    const isGu = lang === 'gu';
+    const { logoUrl, signUrl } = await loadBranding(school);
+    const commName = pickBi(bs.committee_name_en, bs.committee_name_gu);
+    const d = dataObj || {};
+    let headers = [];
+    let rows = [];
+    let regLabel = isGu ? 'કાર્યવાહી રજીસ્ટર' : 'Activity Register';
+
+    if (kind === 'prayer') {
+      regLabel = isGu ? 'પ્રાર્થના વારા અને વિશેષ દિવસ રજીસ્ટર' : 'Prayer Turns & Special Days Register';
+      headers = isGu
+        ? ['#', 'તારીખ / વાર', 'ધોરણ / જૂથ', 'પ્રાર્થના / પ્રતિજ્ઞા', 'સમાચાર', 'સુવિચાર', 'સ્થિતિ']
+        : ['#', 'Date / Day', 'Class / Group', 'Prayer / Pledge', 'News', 'Thought', 'Status'];
+      rows = (d.prayerTurns || []).map(function (r, i) {
+        return [String(i + 1), fmtDate(r.date) + (r.day ? (' (' + r.day + ')') : ''), r.group || '—', r.prayerStudent || '—', r.newsStudent || '—', r.thoughtStudent || '—', r.status || '—'];
+      });
+      if ((d.prayerSpecial || []).length) {
+        (d.prayerSpecial || []).forEach(function (sp) {
+          rows.push(['★', fmtDate(sp.date), isGu ? 'વિશેષ દિવસ' : 'Special Day', sp.occasion || '—', sp.speaker || '—', '—', sp.status || '—']);
+        });
+      }
+    } else if (kind === 'cleanliness') {
+      regLabel = isGu ? 'સ્વચ્છતા ગુણાંકન અને સફાઈ વારા રજીસ્ટર' : 'Cleanliness Ratings & Cleaning Turns';
+      headers = isGu
+        ? ['#', 'તારીખ / વાર', 'વર્ગ / વિસ્તાર', 'વિગત / જૂથ', 'સ્ટાર રેટિંગ', 'નોંધ']
+        : ['#', 'Date / Day', 'Class / Zone', 'Details / Group', 'Rating', 'Note'];
+      (d.cleanRatings || []).forEach(function (r, i) {
+        rows.push([String(i + 1), fmtDate(r.date), clsDisp(classes, r.classId, isGu), isGu ? 'સ્વચ્છતા નિરીક્ષણ' : 'Inspection', String(r.rating || 5) + ' ★ / 5', r.note || '—']);
+      });
+      (d.cleanTurns || []).forEach(function (t) {
+        rows.push(['↻', t.day || '—', t.zone || '—', t.group || '—', isGu ? 'સફાઈ વારો' : 'Turn', '—']);
+      });
+    } else if (kind === 'health') {
+      regLabel = isGu ? 'પ્રાથમિક સારવાર અને ફર્સ્ટ-એઇડ સ્ટોક રજીસ્ટર' : 'Primary Treatment & First-Aid Stock';
+      headers = isGu
+        ? ['#', 'તારીખ', 'વિદ્યાર્થી / વસ્તુ', 'લક્ષણ / જથ્થો', 'સારવાર / એક્સપાયરી', 'વાલી જાણ / સ્થિતિ']
+        : ['#', 'Date', 'Student / Item', 'Symptom / Qty', 'Treatment / Expiry', 'Parent / Outcome'];
+      (d.healthTreatments || []).forEach(function (r, i) {
+        rows.push([String(i + 1), fmtDate(r.date), stuDisp(stuMap[r.studentId], isGu), r.symptom || '—', r.treatment || '—', (r.parentInformed || '—') + ' • ' + (r.outcome || '—')]);
+      });
+      (d.healthStock || []).forEach(function (sk) {
+        rows.push(['+', isGu ? 'સ્ટોક' : 'Stock', sk.item || '—', sk.qty || '—', fmtDate(sk.expiry), isGu ? 'ફર્સ્ટ-એઇડ બોક્સ' : 'First-Aid Box']);
+      });
+    } else if (kind === 'library') {
+      regLabel = isGu ? 'પુસ્તકાલય પુસ્તક આપ-લે રજીસ્ટર' : 'Library Book Issue & Return Register';
+      headers = isGu
+        ? ['#', 'ઈશ્યુ તા.', 'પુસ્તક નં.', 'પુસ્તકનું નામ', 'વિદ્યાર્થી (ધોરણ)', 'મુદત તા.', 'સ્થિતિ']
+        : ['#', 'Issue Date', 'Book No.', 'Book Name', 'Student (Std)', 'Due Date', 'Status'];
+      const todayIso = new Date().toISOString().slice(0, 10);
+      rows = (d.libraryIssues || []).map(function (r, i) {
+        const stTxt = r.returnDate
+          ? (isGu ? ('પરત (' + fmtDate(r.returnDate) + ')') : ('Returned (' + fmtDate(r.returnDate) + ')'))
+          : ((r.dueDate && r.dueDate < todayIso) ? (isGu ? 'મુદત વીતી' : 'Overdue') : (isGu ? 'આપેલ' : 'Issued'));
+        return [String(i + 1), fmtDate(r.issueDate), r.bookNo || '—', r.bookName || '—', stuDisp(stuMap[r.studentId], isGu), fmtDate(r.dueDate), stTxt];
+      });
+    } else if (kind === 'sports_cultural') {
+      regLabel = isGu ? 'રમતગમત અને સાંસ્કૃતિક કાર્યક્રમ રજીસ્ટર' : 'Sports & Cultural Activities Register';
+      headers = isGu
+        ? ['#', 'તારીખ', 'કાર્યક્રમ / સાધન', 'પ્રકાર / જથ્થો', 'વિજેતા / વિદ્યાર્થી', 'અહેવાલ / સ્થિતિ']
+        : ['#', 'Date', 'Event / Equipment', 'Type / Qty', 'Winner / Student', 'Report / Status'];
+      (d.activityEvents || []).forEach(function (ev, i) {
+        const wins = [ev.winner1Id, ev.winner2Id, ev.winner3Id].map(function (wid, wi) {
+          return wid && stuMap[wid] ? ((wi + 1) + '. ' + stuDisp(stuMap[wid], isGu)) : '';
+        }).filter(Boolean).join(', ');
+        rows.push([String(i + 1), fmtDate(ev.date), ev.name || '—', (ev.type || '—') + ' (B:' + (ev.boys || 0) + '/G:' + (ev.girls || 0) + ')', wins || '—', ev.report || '—']);
+      });
+      (d.sportsIssues || []).forEach(function (si) {
+        rows.push(['⚽', fmtDate(si.date), (si.item || '—') + ' (' + (si.qty || 1) + ')', si.timeSlot || '—', stuDisp(stuMap[si.studentId], isGu), si.returned ? (isGu ? 'પરત મળેલ' : 'Returned') : (isGu ? 'બાકી' : 'Pending')]);
+      });
+      (d.sportsStock || []).forEach(function (sk) {
+        rows.push(['📦', isGu ? 'સ્ટોક' : 'Stock', sk.item || '—', (isGu ? 'કુલ: ' : 'Total: ') + (sk.total || 0), (isGu ? 'ચાલુ: ' : 'Working: ') + (sk.working || 0), (isGu ? 'તૂટેલ: ' : 'Damaged: ') + (sk.damaged || 0)]);
+      });
+    } else if (kind === 'discipline') {
+      regLabel = isGu ? 'શિસ્ત નિયમો અને તપાસ રજીસ્ટર' : 'Discipline Rules & Incident Register';
+      headers = isGu
+        ? ['#', 'તારીખ / શ્રેણી', 'વિદ્યાર્થી', 'નિયમ / ઘટના વિગત', 'પગલાં', 'સ્થિતિ']
+        : ['#', 'Date / Category', 'Student', 'Rule / Incident', 'Action Taken', 'Status'];
+      (d.disciplineCases || []).forEach(function (c, i) {
+        rows.push([String(i + 1), fmtDate(c.date), stuDisp(stuMap[c.studentId], isGu), c.incident || '—', c.action || '—', c.status || '—']);
+      });
+      (d.disciplineRules || []).forEach(function (rl) {
+        rows.push(['★', rl.category || (isGu ? 'નિયમ' : 'Rule'), '—', rl.rule || '—', '—', isGu ? 'શાળા નિયમ' : 'Rule']);
+      });
+    } else {
+      regLabel = isGu ? 'કાર્યવાહી અને પ્રવૃત્તિ રજીસ્ટર' : 'Committee Activity Register';
+      headers = isGu
+        ? ['#', 'તારીખ', 'પ્રવૃત્તિ / કાર્યની વિગત', 'જવાબદાર વિદ્યાર્થી', 'સ્થિતિ', 'નોંધ']
+        : ['#', 'Date', 'Activity / Task', 'Student Incharge', 'Status', 'Remarks'];
+      rows = (d.general || []).map(function (g, i) {
+        return [String(i + 1), fmtDate(g.date), g.title || '—', g.studentId ? stuDisp(stuMap[g.studentId], isGu) : '—', g.status || '—', g.note || '—'];
+      });
+    }
+
+    const subtitle = commName + ' — ' + regLabel;
+    const chunks = paginate(rows, 15);
+    const pages = chunks.map(function (chunk, idx) {
+      const body = chunk.length ? chunk.map(function (r) {
+        return '<tr>' + r.map(function (val, ci) {
+          return '<td>' + cell(esc(val), ci === 0 ? '' : 'pdf-cell-left', 'font-size:8.6px;min-height:26px;' + (ci === 0 ? 'font-weight:700;' : '')) + '</td>';
+        }).join('') + '</tr>';
+      }).join('') : '<tr><td colspan="' + headers.length + '">' + cell(isGu ? 'હજુ કોઈ નોંધ ઉમેરેલ નથી.' : 'No entries recorded yet.', '', 'min-height:36px;color:#64748B;') + '</tr>';
+
+      return {
+        label: subtitle,
+        html: '<div class="pdf-page"><div class="pdf-sheet" style="padding:18px 22px;">' +
+          '<div>' +
+            docHeaderHtml(school, lang, subtitle, (isGu ? 'શૈક્ષણિક વર્ષ: ' : 'AY: ') + (school.academic_year || '2026-27'), logoUrl, true) +
+            balAuthorityStripHtml(bs, stuMap, staffMap, isGu) +
+            '<table class="pdf-table"><thead><tr style="background:#EEF4FA;">' +
+              headers.map(function (h, ci) {
+                return '<th' + (ci === 0 ? ' style="width:6%;"' : '') + '>' + cell(esc(h), ci === 0 ? '' : 'pdf-cell-left', 'font-size:8.6px;font-weight:700;') + '</th>';
+              }).join('') +
+            '</tr></thead><tbody>' + body + '</tbody></table>' +
+          '</div>' +
+          sigFooterHtml(school, lang, signUrl, isGu ? 'માર્ગદર્શક શિક્ષક સહી' : 'Guide Teacher Sign', (isGu ? 'પેજ ' : 'Page ') + (idx + 1) + ' / ' + chunks.length) +
+        '</div></div>'
+      };
+    });
+
+    await global.SS_PDF.renderPagesToPdf(pages, global.SS_PDF.cleanFilename('BalSamiti_' + (bs.committee_name_en || bs.committee_name_gu || 'Register') + '_' + (school.academic_year || '2026-27')) + '.pdf', { orientation: 'portrait' });
+  }
+
+  /* ---------- 9. BAL SAMITI MEETINGS & RESOLUTIONS PDF (A4 PORTRAIT) ---------- */
+  async function exportBalSamitiMeetingsPdf(bs, meetings, stuMap, staffMap, school, lang) {
+    const { esc, pickBi } = global.SS_I18N;
+    const isGu = lang === 'gu';
+    const { logoUrl, signUrl } = await loadBranding(school);
+    const commName = pickBi(bs.committee_name_en, bs.committee_name_gu);
+    const subtitle = commName + ' — ' + (isGu ? 'મીટિંગ અને ઠરાવ મિનિટ્સ' : 'MEETINGS & RESOLUTIONS MINUTES');
+    const chunks = paginate(meetings || [], 5);
+
+    const pages = chunks.map(function (chunk, idx) {
+      const blocks = chunk.length ? chunk.map(function (m) {
+        const names = (Array.isArray(m.attendeeIds) ? m.attendeeIds : []).map(function (sid) {
+          return stuMap[sid] ? stuDisp(stuMap[sid], isGu) : '';
+        }).filter(Boolean).join(', ');
+        return '<div style="border:1.1px solid #CBD5E1;border-radius:8px;padding:10px 12px;margin-bottom:9px;background:#FFFFFF;">' +
+          '<div style="display:flex;justify-content:space-between;font-size:9.8px;font-weight:700;color:#1E3A5F;border-bottom:1px solid #E2E8F0;padding-bottom:4px;margin-bottom:5px;">' +
+            '<span>' + (isGu ? 'મીટિંગ નં. ' : 'Meeting No. ') + esc(m.meetingNo || '1') + '</span>' +
+            '<span>' + (isGu ? 'તારીખ: ' : 'Date: ') + esc(fmtDate(m.date)) + '</span>' +
+          '</div>' +
+          '<div style="font-size:8.8px;color:#334155;margin-bottom:4px;"><strong>' + (isGu ? 'હાજર સભ્યો (' + (m.attendeeIds || []).length + '): ' : 'Present Members (' + (m.attendeeIds || []).length + '): ') + '</strong>' + esc(names || '—') + '</div>' +
+          '<div style="font-size:9.1px;color:#0F172A;margin-bottom:4px;"><strong>' + (isGu ? 'ચર્ચાના મુદ્દા: ' : 'Agenda: ') + '</strong>' + esc(m.agenda || '—') + '</div>' +
+          '<div style="font-size:9.1px;color:#0B5D57;background:#F0FDFA;border:1px solid #CCFBF1;border-radius:6px;padding:5px 8px;"><strong>' + (isGu ? 'ઠરાવ / નિર્ણય: ' : 'Decisions / Resolutions: ') + '</strong>' + esc(m.resolutions || '—') + '</div>' +
+        '</div>';
+      }).join('') : '<div style="border:1px dashed #CBD5E1;border-radius:8px;padding:24px;text-align:center;font-size:10px;color:#64748B;">' + (isGu ? 'હજુ કોઈ મીટિંગ નોંધાયેલ નથી.' : 'No meetings logged yet.') + '</div>';
+
+      return {
+        label: subtitle,
+        html: '<div class="pdf-page"><div class="pdf-sheet" style="padding:18px 22px;">' +
+          '<div>' +
+            docHeaderHtml(school, lang, subtitle, (isGu ? 'શૈક્ષણિક વર્ષ: ' : 'AY: ') + (school.academic_year || '2026-27'), logoUrl, true) +
+            balAuthorityStripHtml(bs, stuMap, staffMap, isGu) +
+            blocks +
+          '</div>' +
+          sigFooterHtml(school, lang, signUrl, isGu ? 'માર્ગદર્શક શિક્ષક સહી' : 'Guide Teacher Sign', (isGu ? 'પેજ ' : 'Page ') + (idx + 1) + ' / ' + chunks.length) +
+        '</div></div>'
+      };
+    });
+
+    await global.SS_PDF.renderPagesToPdf(pages, global.SS_PDF.cleanFilename('BalSamiti_Meetings_' + (bs.committee_name_en || bs.committee_name_gu || 'Minutes')) + '.pdf', { orientation: 'portrait' });
+  }
+
+  /* ---------- 10. BAL SAMITI CUT-READY STUDENT LEADER ID BADGES PDF (8 PER A4) ---------- */
+  async function exportBalSamitiBadgesPdf(samitis, scopeId, stuMap, staffMap, school, lang) {
+    const { esc, pickBi } = global.SS_I18N;
+    const isGu = lang === 'gu';
+    const sName = pickBi(school.school_name_en, school.school_name_gu, isGu ? 'શાળાનું નામ' : 'School Name');
+    const ay = school.academic_year || '2026-27';
+    const badges = [];
+
+    const palette = ['#1E3A5F', '#0F766E', '#B45309', '#4338CA', '#BE123C', '#0369A1', '#6D28D9', '#15803D'];
+    (samitis || []).forEach(function (bs, idx) {
+      if (scopeId !== 'ALL_PRESIDENTS' && scopeId !== 'ALL_MEMBERS' && bs.id !== scopeId) return;
+      const color = palette[idx % palette.length];
+      const guide = bs.guide_staff_id ? staffMap[bs.guide_staff_id] : null;
+      const pres = bs.president_student_id ? stuMap[bs.president_student_id] : null;
+      if (pres) {
+        badges.push({ bs: bs, stu: pres, guide: guide, role: isGu ? 'પ્રમુખ / મંત્રી' : 'President / Minister', color: color });
+      }
+      if (scopeId !== 'ALL_PRESIDENTS') {
+        (Array.isArray(bs.member_student_ids) ? bs.member_student_ids : []).forEach(function (sid) {
+          if (sid === bs.president_student_id) return;
+          const s = stuMap[sid];
+          if (s) badges.push({ bs: bs, stu: s, guide: guide, role: isGu ? 'સમિતિ સભ્ય' : 'Committee Member', color: color });
+        });
+      }
+    });
+
+    if (!badges.length) {
+      if (global.SS_UI) global.SS_UI.showToast(isGu ? 'બેજ બનાવવા માટે પહેલા સમિતિમાં વિદ્યાર્થી પસંદ કરો.' : 'Assign students to committee first.', 'error');
+      return;
+    }
+
+    const chunks = paginate(badges, 8);
+    const pages = chunks.map(function (chunk) {
+      const cards = chunk.map(function (b) {
+        const stNm = isGu ? (b.stu.full_name_gu || b.stu.full_name_en) : (b.stu.full_name_en || b.stu.full_name_gu);
+        const stdTxt = (isGu ? 'ધોરણ ' : 'Std ') + (b.stu.standard || '—') + (b.stu.division ? '-' + b.stu.division : '') + (b.stu.gr_no ? (' • GR: ' + b.stu.gr_no) : '');
+        return '<div style="border:1.5px dashed #94A3B8;padding:7px;border-radius:10px;">' +
+          '<div style="border:2px solid ' + b.color + ';border-radius:9px;overflow:hidden;background:#FFFFFF;height:218px;display:flex;flex-direction:column;justify-content:space-between;">' +
+            '<div style="background:' + b.color + ';color:#FFFFFF;padding:8px 10px;text-align:center;">' +
+              '<div style="font-size:9.2px;font-weight:600;opacity:0.95;line-height:1.25;">' + esc(sName) + '</div>' +
+              '<div style="font-size:12.5px;font-weight:700;margin-top:2px;line-height:1.25;">' + esc(pickBi(b.bs.committee_name_en, b.bs.committee_name_gu)) + '</div>' +
+            '</div>' +
+            '<div style="padding:10px 8px;text-align:center;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;">' +
+              '<div style="display:inline-flex;align-items:center;justify-content:center;background:#F1F5F9;color:' + b.color + ';border:1px solid #CBD5E1;padding:2px 11px;border-radius:999px;font-size:10px;font-weight:700;margin-bottom:6px;">⭐ ' + esc(b.role) + '</div>' +
+              '<div style="font-size:14px;font-weight:700;color:#0F172A;line-height:1.3;">' + esc(stNm) + '</div>' +
+              '<div style="font-size:10.5px;font-weight:600;color:#475569;margin-top:3px;">' + esc(stdTxt) + '</div>' +
+            '</div>' +
+            '<div style="background:#F8FAFC;border-top:1px solid #E2E8F0;padding:5px 9px;display:flex;justify-content:space-between;font-size:8.5px;color:#475569;font-weight:600;">' +
+              '<span>' + (isGu ? 'વર્ષ: ' : 'AY: ') + esc(ay) + '</span>' +
+              '<span>' + (isGu ? 'માર્ગદર્શક: ' : 'Guide: ') + esc(b.guide ? pickBi(b.guide.name_en, b.guide.name_gu) : '—') + '</span>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+
+      return {
+        label: isGu ? 'બાળ સમિતિ હોદ્દેદાર બેજ' : 'Bal Samiti ID Badges',
+        html: '<div class="pdf-page"><div class="pdf-sheet" style="padding:18px 20px;">' +
+          '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">' + cards + '</div>' +
+        '</div></div>'
+      };
+    });
+
+    await global.SS_PDF.renderPagesToPdf(pages, global.SS_PDF.cleanFilename('BalSamiti_Badges_' + ay) + '.pdf', { orientation: 'portrait' });
+  }
+
+  /* ---------- 11. BAL SAMITI APPRECIATION CERTIFICATE PDF (A4 PORTRAIT) ---------- */
+  async function exportBalSamitiCertificatePdf(bs, stu, roleText, staffMap, school, lang) {
+    const { esc, pickBi } = global.SS_I18N;
+    const isGu = lang === 'gu';
+    const { logoUrl, signUrl } = await loadBranding(school);
+    const sName = pickBi(school.school_name_en, school.school_name_gu, isGu ? 'શાળાનું નામ' : 'School Name');
+    const addr = pickBi(school.address_en, school.address_gu, pickBi(school.subtitle_en, school.subtitle_gu, ''));
+    const ay = school.academic_year || '2026-27';
+    const stNm = isGu ? (stu.full_name_gu || stu.full_name_en) : (stu.full_name_en || stu.full_name_gu);
+    const stdTxt = (isGu ? 'ધોરણ ' : 'Std ') + (stu.standard || '—') + (stu.division ? '-' + stu.division : '');
+    const commName = pickBi(bs.committee_name_en, bs.committee_name_gu);
+    const guide = bs.guide_staff_id ? staffMap[bs.guide_staff_id] : null;
+    const pName = pickBi(school.principal_name_en, school.principal_name_gu, '');
+    const pDesig = isGu ? (school.principal_desig_gu || 'આચાર્યશ્રી') : (school.principal_desig_en || 'Principal');
+    const today = fmtDate(new Date().toISOString().slice(0, 10));
+
+    const html = '<div class="pdf-page"><div class="pdf-sheet" style="padding:26px;">' +
+      '<div style="flex:1;border:7px double #1E3A5F;border-radius:16px;padding:34px 30px;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(180deg,#F0F6FC 0%,#FFFFFF 32%,#FFFFFF 100%);text-align:center;">' +
+        '<div>' +
+          (logoUrl ? '<img src="' + logoUrl + '" style="width:62px;height:62px;object-fit:contain;margin:0 auto 10px;border:1px solid #CBD5E1;border-radius:10px;padding:3px;background:#FFFFFF;" />' : '') +
+          '<div style="font-size:21px;font-weight:700;color:#1E3A5F;line-height:1.3;">' + esc(sName) + '</div>' +
+          (addr ? '<div style="font-size:11.5px;color:#475569;margin-top:3px;">' + esc(addr) + '</div>' : '') +
+          '<div style="font-size:10.5px;color:#64748B;margin-top:2px;">UDISE: ' + esc(school.udise_code || '—') + '</div>' +
+          '<div style="margin:26px auto 20px;display:inline-flex;align-items:center;justify-content:center;background:#1E3A5F;color:#FFFFFF;padding:8px 34px;border-radius:999px;font-size:22px;font-weight:700;letter-spacing:0.6px;">' + (isGu ? 'પ્રશસ્તિ પત્ર' : 'CERTIFICATE OF APPRECIATION') + '</div>' +
+          '<div style="font-size:14.5px;color:#1E293B;line-height:2.15;margin:18px auto;max-width:600px;">' +
+            (isGu
+              ? ('આથી પ્રમાણિત કરવામાં આવે છે કે શૈક્ષણિક વર્ષ <strong>' + esc(ay) + '</strong> દરમિયાન<br/>' +
+                 '<span style="display:inline-block;font-size:22px;font-weight:700;color:#0F766E;border-bottom:2px solid #0F766E;padding:0 14px;margin:6px 0;">' + esc(stNm) + '</span><br/>' +
+                 '(<strong>' + esc(stdTxt) + '</strong>) એ શાળાની <strong>' + esc(commName) + '</strong> માં<br/>' +
+                 '<strong>' + esc(roleText) + '</strong> તરીકે ઉત્કૃષ્ટ, નિષ્ઠાવાન અને પ્રેરણાદાયી સેવા પ્રદાન કરી છે.<br/>' +
+                 'શાળા પરિવાર તેમના ઉજ્જવળ ભવિષ્ય માટે હાર્દિક શુભેચ્છાઓ પાઠવે છે.')
+              : ('This is to certify that during the Academic Year <strong>' + esc(ay) + '</strong>,<br/>' +
+                 '<span style="display:inline-block;font-size:22px;font-weight:700;color:#0F766E;border-bottom:2px solid #0F766E;padding:0 14px;margin:6px 0;">' + esc(stNm) + '</span><br/>' +
+                 '(<strong>' + esc(stdTxt) + '</strong>) rendered dedicated and exemplary service as <strong>' + esc(roleText) + '</strong> in the <strong>' + esc(commName) + '</strong>.<br/>' +
+                 'We wish them continued success in all future endeavours.')) +
+          '</div>' +
+        '</div>' +
+        '<div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:flex-end;padding:0 24px;margin-top:34px;font-size:12px;font-weight:700;color:#1E3A5F;">' +
+            '<div style="width:42%;text-align:center;">' +
+              '<div style="height:36px;"></div>' +
+              '<div style="border-top:1.5px solid #475569;padding-top:6px;">' + (isGu ? 'માર્ગદર્શક શિક્ષક' : 'Guide Teacher') +
+                (guide ? ('<div style="font-size:10.5px;font-weight:500;color:#475569;">' + esc(pickBi(guide.name_en, guide.name_gu)) + '</div>') : '') +
+              '</div>' +
+            '</div>' +
+            '<div style="width:42%;text-align:center;">' +
+              '<div style="height:36px;display:flex;align-items:center;justify-content:center;">' +
+                (signUrl ? '<img src="' + signUrl + '" style="max-height:34px;max-width:130px;object-fit:contain;" />' : '') +
+              '</div>' +
+              '<div style="border-top:1.5px solid #475569;padding-top:6px;">' + esc(pDesig) +
+                (pName ? ('<div style="font-size:10.5px;font-weight:500;color:#475569;">' + esc(pName) + '</div>') : '') +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="margin-top:20px;font-size:10.5px;color:#64748B;">' + (isGu ? 'તારીખ: ' : 'Date: ') + esc(today) + '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div></div>';
+
+    await global.SS_PDF.renderPagesToPdf([{ label: isGu ? 'પ્રશસ્તિ પત્ર' : 'Certificate', html: html }], global.SS_PDF.cleanFilename('Certificate_' + (stu.full_name_en || stu.full_name_gu || 'Student')) + '.pdf', { orientation: 'portrait' });
+  }
+
   global.SS_COMM_PDF = {
     ROLE_GU,
     ROLE_EN,
@@ -518,6 +845,10 @@
     exportSmcResolutionBookPdf,
     exportSmcWorkPlanPdf,
     exportBalSamitiPdf,
+    exportBalSamitiRegisterPdf,
+    exportBalSamitiMeetingsPdf,
+    exportBalSamitiBadgesPdf,
+    exportBalSamitiCertificatePdf,
     exportPtaMeetingPdf
   };
 })(window);
