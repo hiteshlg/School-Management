@@ -72,12 +72,15 @@
     const schoolDisplayName = pickBi(school.school_name_en, school.school_name_gu, t('appTitle'));
 
     const modulesList = [
-      { id: 'staff',   icon: '👨‍🏫', bg: '#E6FAF7', title: t('navStaff'),   desc: t('modStaffDesc') },
+      { id: 'attendance', icon: '✅',  bg: '#DCFCE7', title: t('navAttendance'), desc: t('modAttendanceDesc') },
+      { id: 'class_mgmt', icon: '🏫',  bg: '#E0F2FE', title: t('navClassMgmt'),  desc: t('modClassMgmtDesc') },
+      { id: 'staff',      icon: '👨‍🏫', bg: '#E6FAF7', title: t('navStaff'),      desc: t('modStaffDesc') },
       { id: 'gr',      icon: '🗂️',  bg: '#EFF6FF', title: t('navGr'),      desc: t('modGrDesc') },
       { id: 'exam',    icon: '📝',  bg: '#FEF3C7', title: t('navExam'),    desc: t('modExamDesc') },
       { id: 'result',  icon: '🏆',  bg: '#F0FDF4', title: t('navResult'),  desc: t('modResultDesc') },
-      { id: 'finance', icon: '💰',  bg: '#ECFDF5', title: t('navFinance'), desc: t('modFinanceDesc') },
-      { id: 'reports', icon: '📄',  bg: '#F5F3FF', title: t('navReports'), desc: t('modReportsDesc') },
+      { id: 'finance',    icon: '💰',  bg: '#ECFDF5', title: t('navFinance'),   desc: t('modFinanceDesc') },
+      { id: 'principal',  icon: '🎖️',  bg: '#FEF3C7', title: t('navPrincipal'), desc: t('modPrincipalDesc') },
+      { id: 'reports',    icon: '📄',  bg: '#F5F3FF', title: t('navReports'),   desc: t('modReportsDesc') },
       { id: 'setting', icon: '⚙️',  bg: '#EEF4FA', title: t('navSetting'), desc: t('modSettingDesc') }
     ];
 
@@ -140,12 +143,15 @@
           '<div class="card-pad stack-md">' +
             '<h3 class="card-title"><span>⚡</span><span>' + esc(t('quickActionsTitle')) + '</span></h3>' +
             '<div class="quick-actions-wrap">' +
+              '<button type="button" class="qa-btn qa-btn-navy" data-nav="attendance"><span>✅</span><span>' + esc(t('qaAttendance')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-navy" data-nav="gr"><span>🗂️</span><span>' + esc(t('qaAddStudent')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-teal" data-nav="result"><span>🏆</span><span>' + esc(t('qaEnterMarks')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="exam"><span>📝</span><span>' + esc(t('qaExamPlan')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="staff"><span>👨‍🏫</span><span>' + esc(t('qaStaffSubject')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="staff"><span>📅</span><span>' + esc(t('qaTimetable')) + '</span></button>' +
+              '<button type="button" class="qa-btn qa-btn-soft" data-nav="class_mgmt"><span>🏫</span><span>' + esc(t('qaClassMgmt')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="finance"><span>💰</span><span>' + esc(t('qaFinance')) + '</span></button>' +
+              '<button type="button" class="qa-btn qa-btn-soft" data-nav="principal"><span>🎖️</span><span>' + esc(t('qaPrincipal')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="reports"><span>📄</span><span>' + esc(t('qaReports')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="setting"><span>🏫</span><span>' + esc(t('qaSettings')) + '</span></button>' +
             '</div>' +

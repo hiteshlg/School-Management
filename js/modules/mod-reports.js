@@ -35,6 +35,9 @@
 
   let finFy = '';
 
+  let opsClassId = '';
+  let opsYm = '';
+
   function openForStudent(studentId) {
     activeTab = 'gr';
     grStudentId = studentId || '';
@@ -75,7 +78,8 @@
       { id: 'exam',      icon: '📝', label: isGu ? 'પરીક્ષા આયોજન' : 'Exam Planning' },
       { id: 'gr',        icon: '🗂️', label: isGu ? 'GR અને પ્રમાણપત્રો' : 'GR & Certificates' },
       { id: 'timetable', icon: '📅', label: isGu ? 'સ્ટાફ અને ટાઇમટેબલ' : 'Staff & Time Table' },
-      { id: 'finance',   icon: '💰', label: isGu ? 'હિસાબ અને બિલ' : 'Accounts & Bills' }
+      { id: 'finance',   icon: '💰', label: isGu ? 'હિસાબ અને બિલ' : 'Accounts & Bills' },
+      { id: 'ops',       icon: '✅', label: isGu ? 'હાજરી, ક્લાસ & આચાર્ય' : 'Attendance, Class & Principal' }
     ];
 
     let bodyHtml = '';
@@ -83,7 +87,8 @@
     else if (activeTab === 'exam') bodyHtml = renderExamReports(st, isGu, esc);
     else if (activeTab === 'gr') bodyHtml = renderGrReports(st, isGu, esc);
     else if (activeTab === 'timetable') bodyHtml = renderTimetableReports(st, isGu, esc);
-    else bodyHtml = renderFinanceReports(st, isGu, esc);
+    else if (activeTab === 'finance') bodyHtml = renderFinanceReports(st, isGu, esc);
+    else bodyHtml = renderOpsReports(st, isGu, esc);
 
     container.innerHTML =
       '<div class="stack-lg">' +
@@ -594,6 +599,75 @@
     );
   }
 
+
+  /* ========================================================================
+     TAB 6: ATTENDANCE, CLASS MANAGEMENT & PRINCIPAL DESK REPORTS (PHASE 8)
+     ======================================================================== */
+  function renderOpsReports(st, isGu, esc) {
+    const calc = global.SS_OPS_CALC;
+    const exCalc = global.SS_EXAM_CALC;
+    if (!calc) return '';
+    const classes = st.classes || [];
+    if (!opsClassId || !classes.some(function (c) { return c.id === opsClassId; })) {
+      opsClassId = (classes[0] && classes[0].id) || '';
+    }
+    if (!opsYm) opsYm = calc.currentYm();
+
+    return (
+      '<div class="stack-lg">' +
+        '<div class="card"><div class="card-pad form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (isGu ? 'ધોરણ / વર્ગ (હાજરી અને યાદી માટે)' : 'Class / Division') + '</label>' +
+            '<select id="rep-ops-cls" class="select-control" style="height:40px;">' +
+              (classes.length
+                ? classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === opsClassId ? ' selected' : '') + '>' + esc(exCalc ? exCalc.classLabel(c, isGu) : ('Std ' + c.standard + '-' + c.division)) + '</option>'; }).join('')
+                : '<option value="">—</option>') +
+            '</select></div>' +
+          '<div class="field-group"><label class="field-label">' + (isGu ? 'માસ પસંદ કરો (માસિક રજીસ્ટર / સ્ટાફ મસ્ટર)' : 'Month (Monthly Register / Staff Muster)') + '</label>' +
+            '<input type="month" id="rep-ops-ym" class="input-control" style="height:40px;" value="' + esc(opsYm) + '" /></div>' +
+        '</div></div>' +
+
+        '<div class="grid-2">' +
+          reportTile('📅', '#DCFCE7',
+            isGu ? 'માસિક વિદ્યાર્થી હાજરી પત્રક PDF' : 'Monthly Student Attendance Register PDF',
+            isGu ? '1 થી 31 તારીખ, રવિવાર/રજા, P/A/L અને % સાથે A4 લેન્ડસ્કેપ હાજરી પત્રક.' : 'A4 Landscape 1–31 monthly register with Sundays/holidays, P/A/L & %.',
+            'A4 Landscape',
+            '<div class="btn-row"><button type="button" id="btn-rep-ops-att-pdf" class="btn btn-primary btn-sm">⬇️ PDF</button><button type="button" id="btn-rep-ops-att-xl" class="btn btn-teal btn-sm">📊 Excel</button></div>'
+          ) +
+          reportTile('🚨', '#FFF1F2',
+            isGu ? 'ઓછી હાજરી (<75%) & ગેરહાજર યાદી PDF' : 'Low Attendance (<75%) & Absence List PDF',
+            isGu ? 'સત્ર દરમિયાન 75% થી ઓછી હાજરી અથવા સતત 3+ દિવસ ગેરહાજર વિદ્યાર્થીઓ.' : 'Students below 75% attendance or 3+ consecutive absent days.',
+            'A4 Portrait',
+            '<button type="button" id="btn-rep-ops-alerts-pdf" class="btn btn-primary btn-sm">⬇️ PDF</button>'
+          ) +
+          reportTile('👨‍🏫', '#E6FAF7',
+            isGu ? 'સ્ટાફ હાજરી અને CL મસ્ટર રોલ PDF' : 'Staff Monthly Muster & CL Roll PDF',
+            isGu ? 'તમામ સ્ટાફની માસિક હાજરી, CL, ML, EL, OD અને વર્ષના કુલ CL સાથે.' : 'Monthly staff muster roll with P/CL/ML/EL/OD & YTD CL count.',
+            'A4 Landscape',
+            '<div class="btn-row"><button type="button" id="btn-rep-ops-staff-pdf" class="btn btn-primary btn-sm">⬇️ PDF</button><button type="button" id="btn-rep-ops-staff-xl" class="btn btn-teal btn-sm">📊 Excel</button></div>'
+          ) +
+          reportTile('👥', '#EFF6FF',
+            isGu ? 'વર્ગ વિદ્યાર્થી યાદી (Class Roster) PDF' : 'Class Student Roster PDF & Excel',
+            isGu ? 'રોલ નંબર, GR, નામ, જાતિ, કેટેગરી અને વાલી મોબાઇલ સાથે વર્ગ યાદી.' : 'Roll no, GR, full name, gender, category & parent mobile roster.',
+            'A4 Portrait',
+            '<div class="btn-row"><button type="button" id="btn-rep-ops-roster-pdf" class="btn btn-primary btn-sm">⬇️ PDF</button><button type="button" id="btn-rep-ops-roster-xl" class="btn btn-teal btn-sm">📊 Excel</button></div>'
+          ) +
+          reportTile('🎖️', '#FEF3C7',
+            isGu ? 'આચાર્ય શાળા નિરીક્ષણ બ્રીફ PDF' : 'Principal Executive Inspection Brief PDF',
+            isGu ? 'GR સંખ્યા, આજની હાજરી, સ્ટાફ, ભંડોળ અને બાકી પત્રોનો 1-પેજ સારાંશ.' : 'One-page executive summary across GR, attendance, staff, funds & letters.',
+            'A4 Portrait',
+            '<button type="button" id="btn-rep-ops-brief-pdf" class="btn btn-teal btn-sm">⬇️ PDF</button>'
+          ) +
+          reportTile('📨', '#F5F3FF',
+            isGu ? 'આવક–જાવક પત્ર રજીસ્ટર & આચાર્ય Excel' : 'Circular Register PDF & Principal Excel',
+            isGu ? 'આવક–જાવક પત્રોનું A4 રજીસ્ટર અને સભા-લોગબુકની 3-શીટ Excel વર્કબુક.' : 'Inward/Outward A4 register PDF plus 3-sheet Principal Excel workbook.',
+            'PDF + XLSX',
+            '<div class="btn-row"><button type="button" id="btn-rep-ops-circ-pdf" class="btn btn-primary btn-sm">⬇️ PDF</button><button type="button" id="btn-rep-ops-prn-xl" class="btn btn-teal btn-sm">📊 Excel</button></div>'
+          ) +
+        '</div>' +
+      '</div>'
+    );
+  }
+
   /* ========================================================================
      BIND ALL CENTRAL REPORT DOWNLOAD EVENTS
      ======================================================================== */
@@ -994,6 +1068,60 @@
     bindFinBtn('btn-rep-fin-donors',  function () { global.SS_FIN_PDF.exportDonorRegisterPdf(getFinSnap(), st.school, lang); });
     bindFinBtn('btn-rep-fin-assets',  function () { global.SS_FIN_PDF.exportDeadStockPdf(getFinSnap(), st.school, lang, ''); });
     bindFinBtn('btn-rep-fin-xl',      function () { global.SS_EXCEL.exportFinanceWorkbook(getFinSnap(), lang); });
+
+    /* --- TAB 6: PHASE 8 OPS REPORTS EVENTS --- */
+    const oClsSel = document.getElementById('rep-ops-cls');
+    const oYmInp  = document.getElementById('rep-ops-ym');
+    if (oClsSel) oClsSel.addEventListener('change', function () { opsClassId = oClsSel.value; });
+    if (oYmInp)  oYmInp.addEventListener('change',  function () { opsYm = oYmInp.value || global.SS_OPS_CALC.currentYm(); });
+
+    const getOpsCls = function () { return (st.classes || []).find(function (c) { return c.id === opsClassId; }) || (st.classes || [])[0] || null; };
+    const bindOpsBtn = function (id, fn) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', fn);
+    };
+    bindOpsBtn('btn-rep-ops-att-pdf', function () {
+      const cls = getOpsCls(); if (!cls) { global.SS_UI.showToast(isGu ? 'પહેલા ધોરણ ઉમેરો.' : 'Add a class first.', 'error'); return; }
+      const md = global.SS_OPS_CALC.computeClassMonthlyAttendance(st, cls, opsYm || global.SS_OPS_CALC.currentYm());
+      global.SS_OPS_PDF.exportMonthlyAttendancePdf(md, cls, st.school, lang);
+    });
+    bindOpsBtn('btn-rep-ops-att-xl', function () {
+      const cls = getOpsCls(); if (!cls) { global.SS_UI.showToast(isGu ? 'પહેલા ધોરણ ઉમેરો.' : 'Add a class first.', 'error'); return; }
+      global.SS_EXCEL.exportAttendanceWorkbook(st, cls, opsYm || global.SS_OPS_CALC.currentYm(), lang);
+    });
+    bindOpsBtn('btn-rep-ops-alerts-pdf', function () {
+      const cls = getOpsCls(); if (!cls) { global.SS_UI.showToast(isGu ? 'પહેલા ધોરણ ઉમેરો.' : 'Add a class first.', 'error'); return; }
+      const def = global.SS_OPS_CALC.getTermDateRange(ay, 'annual');
+      const rg = global.SS_OPS_CALC.computeStudentAttendanceRange(st, cls.id, def.from, global.SS_OPS_CALC.todayIso());
+      global.SS_OPS_PDF.exportAbsenteeListPdf(rg, st.school, lang);
+    });
+    bindOpsBtn('btn-rep-ops-staff-pdf', function () {
+      const sd = global.SS_OPS_CALC.computeStaffMonthlyAttendance(st, opsYm || global.SS_OPS_CALC.currentYm());
+      global.SS_OPS_PDF.exportStaffMusterPdf(sd, st.school, lang);
+    });
+    bindOpsBtn('btn-rep-ops-staff-xl', function () {
+      global.SS_EXCEL.exportStaffMusterWorkbook(st, opsYm || global.SS_OPS_CALC.currentYm(), lang);
+    });
+    bindOpsBtn('btn-rep-ops-roster-pdf', function () {
+      const cls = getOpsCls(); if (!cls) { global.SS_UI.showToast(isGu ? 'પહેલા ધોરણ ઉમેરો.' : 'Add a class first.', 'error'); return; }
+      const snap = global.SS_OPS_CALC.computeClassMgmtSnapshot(st, cls.id);
+      global.SS_OPS_PDF.exportClassRosterPdf(snap, st.school, lang);
+    });
+    bindOpsBtn('btn-rep-ops-roster-xl', function () {
+      const cls = getOpsCls(); if (!cls) { global.SS_UI.showToast(isGu ? 'પહેલા ધોરણ ઉમેરો.' : 'Add a class first.', 'error'); return; }
+      const snap = global.SS_OPS_CALC.computeClassMgmtSnapshot(st, cls.id);
+      global.SS_EXCEL.exportClassRosterWorkbook(snap, lang);
+    });
+    bindOpsBtn('btn-rep-ops-brief-pdf', function () {
+      const snap = global.SS_OPS_CALC.computePrincipalSnapshot(st, global.SS_OPS_CALC.todayIso());
+      global.SS_OPS_PDF.exportPrincipalBriefPdf(snap, st.school, lang);
+    });
+    bindOpsBtn('btn-rep-ops-circ-pdf', function () {
+      global.SS_OPS_PDF.exportCircularRegisterPdf(st.prn_circulars || [], 'ALL', st.school, lang);
+    });
+    bindOpsBtn('btn-rep-ops-prn-xl', function () {
+      global.SS_EXCEL.exportPrincipalWorkbook(st, lang);
+    });
   }
 
   global.SS_MOD_REPORTS = { render, openForStudent };
