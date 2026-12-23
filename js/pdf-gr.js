@@ -498,6 +498,179 @@
     return pages;
   }
 
+  /* ---------- 8. CHARACTER CERTIFICATE (ચારિત્ર્ય પ્રમાણપત્ર — A4 PORTRAIT) ---------- */
+  function buildCharacterCertPage(stu, school, lang, logoUrl, signUrl, photoUrl) {
+    const { esc, pickBi } = global.SS_I18N;
+    const calc = global.SS_GR_CALC;
+    const isGu = lang === 'gu';
+    const today = calc.formatDisplayDate(new Date().toISOString().slice(0, 10));
+    const sName = pickBi(school.school_name_en, school.school_name_gu, '');
+    const pDesig = isGu ? (school.principal_desig_gu || 'આચાર્યશ્રી') : (school.principal_desig_en || 'Principal');
+    const stNm = isGu ? (stu.full_name_gu || stu.full_name_en) : (stu.full_name_en || stu.full_name_gu);
+    const stdTxt = stu.standard + (stu.stream ? (' (' + stu.stream + ')') : '') + (stu.division ? ('-' + stu.division) : '');
+
+    const para = isGu
+      ? 'આથી પ્રમાણિત કરવામાં આવે છે કે કુમાર / કુમારી <strong>' + esc(stNm) + '</strong> (પિતાનું નામ: <strong>' + esc(stu.father_name || '—') + '</strong>), જનરલ રજીસ્ટર (GR) નં. <strong>' + esc(stu.gr_no) + '</strong>, અમારી શાળાના શૈક્ષણિક વર્ષ <strong>' + esc(school.academic_year || '2026-27') + '</strong> માં ધોરણ <strong>' + esc(stdTxt) + '</strong> ના વિદ્યાર્થી ' + (stu.status === 'active' ? 'છે' : 'હતા') + '. અમારી જાણ અને શાળાના રેકોર્ડ મુજબ તેમનું વર્તન શિસ્તબદ્ધ અને <strong>ઉત્તમ ચારિત્ર્ય (Good Moral Character)</strong> ધરાવે છે. અમે તેમના ઉજ્જવળ ભવિષ્ય માટે શુભેચ્છા પાઠવીએ છીએ.'
+      : 'This is to certify that Master / Kumari <strong>' + esc(stNm) + '</strong> (Son/Daughter of <strong>' + esc(stu.father_name || '—') + '</strong>), General Register (GR) No. <strong>' + esc(stu.gr_no) + '</strong>, ' + (stu.status === 'active' ? 'is' : 'was') + ' a student of this school in Standard <strong>' + esc(stdTxt) + '</strong> during the academic year <strong>' + esc(school.academic_year || '2026-27') + '</strong>. To the best of my knowledge and as per school records, their conduct has been disciplined and they bear a <strong>Good Moral Character</strong>. We wish them every success in future endeavours.';
+
+    return '<div class="pdf-page"><div class="pdf-sheet" style="padding:32px 34px;border:2px solid #1E3A5F;">' +
+      docHeaderHtml(school, lang, isGu ? 'ચારિત્ર્ય પ્રમાણપત્ર (CHARACTER CERTIFICATE)' : 'CHARACTER CERTIFICATE', logoUrl, false) +
+      '<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:22px;">' +
+        '<div style="display:flex;justify-content:space-between;font-size:13px;padding:8px 14px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;">' +
+          '<span><strong>GR No.:</strong> ' + esc(stu.gr_no) + '</span>' +
+          '<span><strong>' + (isGu ? 'તારીખ: ' : 'Date: ') + '</strong>' + esc(today) + '</span>' +
+        '</div>' +
+        '<div style="display:flex;gap:20px;align-items:flex-start;">' +
+          '<div style="flex:1;font-size:14.5px;line-height:2.05;text-align:justify;color:#0F172A;">' + para + '</div>' +
+          (photoUrl ? '<img src="' + photoUrl + '" style="width:94px;height:112px;object-fit:cover;border-radius:8px;border:1.5px solid #1E3A5F;flex-shrink:0;" />' : '') +
+        '</div>' +
+      '</div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:flex-end;padding-top:32px;font-size:12px;font-weight:700;color:#1E3A5F;">' +
+        '<div style="width:160px;text-align:center;border-top:1px dashed #64748B;padding-top:6px;">' + (isGu ? 'શાળાનો સિક્કો' : 'School Seal') + '</div>' +
+        '<div style="width:220px;text-align:center;">' +
+          (signUrl ? '<img src="' + signUrl + '" style="max-height:42px;max-width:160px;object-fit:contain;margin-bottom:4px;" />' : '<div style="height:36px;"></div>') +
+          '<div style="border-top:1px solid #1E3A5F;padding-top:6px;">' + esc(pDesig) + '</div>' +
+          '<div style="font-size:10px;font-weight:500;color:#475569;margin-top:2px;">' + esc(sName) + '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div></div>';
+  }
+
+  /* ---------- 9. STUDY CERTIFICATE (અભ્યાસ પ્રમાણપત્ર — A4 PORTRAIT) ---------- */
+  function buildStudyCertPage(stu, school, lang, logoUrl, signUrl, photoUrl) {
+    const { esc, pickBi } = global.SS_I18N;
+    const calc = global.SS_GR_CALC;
+    const isGu = lang === 'gu';
+    const today = calc.formatDisplayDate(new Date().toISOString().slice(0, 10));
+    const sName = pickBi(school.school_name_en, school.school_name_gu, '');
+    const pDesig = isGu ? (school.principal_desig_gu || 'આચાર્યશ્રી') : (school.principal_desig_en || 'Principal');
+    const stNm = isGu ? (stu.full_name_gu || stu.full_name_en) : (stu.full_name_en || stu.full_name_gu);
+
+    const para = isGu
+      ? 'આથી પ્રમાણિત કરવામાં આવે છે કે કુમાર / કુમારી <strong>' + esc(stNm) + '</strong> (GR નં. <strong>' + esc(stu.gr_no) + '</strong>, પ્રવેશ તારીખ: <strong>' + esc(calc.formatDisplayDate(stu.admission_date)) + '</strong>) અમારી શાળામાં શૈક્ષણિક વર્ષ <strong>' + esc(school.academic_year || '2026-27') + '</strong> દરમિયાન ધોરણ <strong>' + esc(stu.standard + (stu.stream ? (' (' + stu.stream + ')') : '')) + '</strong> વર્ગ <strong>' + esc(stu.division || 'A') + '</strong> માં નિયમિત વિદ્યાર્થી તરીકે અભ્યાસ ' + (stu.status === 'active' ? 'કરે છે' : 'કરતા હતા') + '. આ પ્રમાણપત્ર વિદ્યાર્થીની અરજી અનુસાર શિષ્યવૃત્તિ / બસ પાસ / શૈક્ષણિક હેતુ માટે આપવામાં આવેલ છે.'
+      : 'This is to certify that Master / Kumari <strong>' + esc(stNm) + '</strong> (GR No. <strong>' + esc(stu.gr_no) + '</strong>, Date of Admission: <strong>' + esc(calc.formatDisplayDate(stu.admission_date)) + '</strong>) ' + (stu.status === 'active' ? 'is currently studying' : 'studied') + ' as a regular student in Standard <strong>' + esc(stu.standard + (stu.stream ? (' (' + stu.stream + ')') : '')) + '</strong> Division <strong>' + esc(stu.division || 'A') + '</strong> during the academic year <strong>' + esc(school.academic_year || '2026-27') + '</strong>. This certificate is issued upon request for scholarship, bus pass, or academic verification purposes.';
+
+    return '<div class="pdf-page"><div class="pdf-sheet" style="padding:32px 34px;border:2px solid #1E3A5F;">' +
+      docHeaderHtml(school, lang, isGu ? 'અભ્યાસ પ્રમાણપત્ર (STUDY CERTIFICATE)' : 'STUDY CERTIFICATE', logoUrl, false) +
+      '<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:20px;">' +
+        '<div style="display:flex;justify-content:space-between;font-size:13px;padding:8px 14px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;">' +
+          '<span><strong>GR No.:</strong> ' + esc(stu.gr_no) + '</span>' +
+          '<span><strong>' + (isGu ? 'તારીખ: ' : 'Date: ') + '</strong>' + esc(today) + '</span>' +
+        '</div>' +
+        '<div style="display:flex;gap:20px;align-items:flex-start;">' +
+          '<div style="flex:1;font-size:14.5px;line-height:2.0;text-align:justify;color:#0F172A;">' + para + '</div>' +
+          (photoUrl ? '<img src="' + photoUrl + '" style="width:94px;height:112px;object-fit:cover;border-radius:8px;border:1.5px solid #1E3A5F;flex-shrink:0;" />' : '') +
+        '</div>' +
+        '<table class="pdf-table"><tbody>' +
+          '<tr><td style="width:36%;background:#F8FAFC;font-weight:700;">' + cell(isGu ? 'વિદ્યાર્થીનું નામ' : 'Student Name', 'pdf-cell-left') + '</td><td>' + cell(esc(stNm), 'pdf-cell-left', 'font-weight:700;') + '</td></tr>' +
+          '<tr><td style="background:#F8FAFC;font-weight:700;">' + cell(isGu ? 'ધોરણ / વર્ગ / રોલ નં.' : 'Std / Div / Roll', 'pdf-cell-left') + '</td><td>' + cell(esc((stu.standard || '—') + '-' + (stu.division || 'A') + (stu.roll_no ? (' (Roll ' + stu.roll_no + ')') : '')), 'pdf-cell-left') + '</td></tr>' +
+          '<tr><td style="background:#F8FAFC;font-weight:700;">' + cell(isGu ? 'જન્મ તારીખ' : 'Date of Birth', 'pdf-cell-left') + '</td><td>' + cell(esc(calc.formatDisplayDate(stu.dob)), 'pdf-cell-left') + '</td></tr>' +
+          '<tr><td style="background:#F8FAFC;font-weight:700;">' + cell('PEN / Child UID / APAAR', 'pdf-cell-left') + '</td><td>' + cell(esc((stu.pen_id || '—') + ' / ' + (stu.child_uid || '—') + ' / ' + (stu.apaar_id || '—')), 'pdf-cell-left') + '</td></tr>' +
+        '</tbody></table>' +
+      '</div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:flex-end;padding-top:26px;font-size:12px;font-weight:700;color:#1E3A5F;">' +
+        '<div style="width:160px;text-align:center;border-top:1px dashed #64748B;padding-top:6px;">' + (isGu ? 'શાળાનો સિક્કો' : 'School Seal') + '</div>' +
+        '<div style="width:220px;text-align:center;">' +
+          (signUrl ? '<img src="' + signUrl + '" style="max-height:42px;max-width:160px;object-fit:contain;margin-bottom:4px;" />' : '<div style="height:36px;"></div>') +
+          '<div style="border-top:1px solid #1E3A5F;padding-top:6px;">' + esc(pDesig) + '</div>' +
+          '<div style="font-size:10px;font-weight:500;color:#475569;margin-top:2px;">' + esc(sName) + '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div></div>';
+  }
+
+  /* ---------- 10. GR DOB & CASTE EXTRACT (જન્મ તારીખ અને જાતિ ઉતારો — A4 PORTRAIT) ---------- */
+  function buildDobCasteExtractPage(stu, school, lang, logoUrl, signUrl) {
+    const { esc, pickBi } = global.SS_I18N;
+    const calc = global.SS_GR_CALC;
+    const isGu = lang === 'gu';
+    const today = calc.formatDisplayDate(new Date().toISOString().slice(0, 10));
+    const sName = pickBi(school.school_name_en, school.school_name_gu, '');
+    const pDesig = isGu ? (school.principal_desig_gu || 'આચાર્યશ્રી') : (school.principal_desig_en || 'Principal');
+    const dobW = calc.dobToWords(stu.dob, lang);
+
+    const rows = [
+      [isGu ? 'જનરલ રજીસ્ટર (GR) નંબર' : 'General Register (GR) No.', stu.gr_no || '—'],
+      [isGu ? 'વિદ્યાર્થીનું પૂરું નામ (ગુજરાતી)' : 'Full Name (Gujarati)', stu.full_name_gu || '—'],
+      [isGu ? 'વિદ્યાર્થીનું પૂરું નામ (અંગ્રેજી)' : 'Full Name (English)', stu.full_name_en || '—'],
+      [isGu ? 'પિતાનું પૂરું નામ' : "Father's Full Name", stu.father_name || '—'],
+      [isGu ? 'માતાનું પૂરું નામ' : "Mother's Full Name", stu.mother_full_name || '—'],
+      [isGu ? 'જન્મ તારીખ (અંકમાં)' : 'Date of Birth (in Figures)', calc.formatDisplayDate(stu.dob)],
+      [isGu ? 'જન્મ તારીખ (શબ્દોમાં)' : 'Date of Birth (in Words)', dobW || '—'],
+      [isGu ? 'જન્મ સ્થળ / મૂળ વતન' : 'Birthplace / Native Place', [stu.birth_place, stu.native_place].filter(Boolean).join(' / ') || '—'],
+      [isGu ? 'ધર્મ અને જાતિ (કેટેગરી)' : 'Religion & Caste (Category)', (stu.religion || '—') + ' / ' + (stu.caste || '—') + ' (' + (stu.category || '—') + ')'],
+      [isGu ? 'શાળામાં પ્રવેશ તારીખ અને ધોરણ' : 'Date of Admission & Std', calc.formatDisplayDate(stu.admission_date) + ' — Std ' + (stu.admitted_std || stu.standard || '—')],
+      [isGu ? 'હાલનું / છેલ્લું ધોરણ' : 'Current / Last Standard', 'Std ' + (stu.standard || '—') + (stu.stream ? (' (' + stu.stream + ')') : '') + ' — Div ' + (stu.division || 'A')],
+      [isGu ? 'અગાઉની શાળા' : 'Previous School', stu.previous_school || '—']
+    ];
+
+    return '<div class="pdf-page"><div class="pdf-sheet" style="padding:26px 28px;border:2px solid #1E3A5F;">' +
+      docHeaderHtml(school, lang, isGu ? 'જનરલ રજીસ્ટર (GR) ઉતારો — જન્મ તારીખ અને જાતિ' : 'GENERAL REGISTER (GR) EXTRACT — DOB & CASTE', logoUrl, false) +
+      '<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px;">' +
+        '<div style="display:flex;justify-content:space-between;font-size:12px;padding:7px 12px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;">' +
+          '<span><strong>GR No.:</strong> ' + esc(stu.gr_no) + '</span>' +
+          '<span><strong>' + (isGu ? 'ઉતારો આપ્યા તારીખ: ' : 'Issue Date: ') + '</strong>' + esc(today) + '</span>' +
+        '</div>' +
+        '<table class="pdf-table"><tbody>' +
+          rows.map(function (r, idx) {
+            return '<tr>' +
+              '<td style="width:7%;background:#F8FAFC;font-weight:700;">' + cell(String(idx + 1), '', 'min-height:30px;font-size:10px;') + '</td>' +
+              '<td style="width:38%;background:#F8FAFC;font-weight:700;">' + cell(esc(r[0]), 'pdf-cell-left', 'min-height:30px;font-size:10.5px;') + '</td>' +
+              '<td style="width:55%;">' + cell(esc(r[1]), 'pdf-cell-left', 'min-height:30px;font-size:10.8px;font-weight:700;color:#0F172A;') + '</td>' +
+            '</tr>';
+          }).join('') +
+        '</tbody></table>' +
+        '<div style="padding:8px 12px;border:1px solid #CBD5E1;border-radius:8px;background:#F0FDFA;font-size:11px;text-align:center;font-weight:600;color:#0B5D57;">' +
+          (isGu ? 'આથી પ્રમાણિત કરવામાં આવે છે કે ઉપરોક્ત તમામ વિગતો શાળાના અસલ જનરલ રજીસ્ટર (GR) મુજબ ખરી અને સાચી છે.' : 'Certified that the above extract is a true and correct copy from the Original School General Register (GR).') +
+        '</div>' +
+      '</div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:flex-end;padding-top:24px;font-size:11.5px;font-weight:700;color:#1E3A5F;">' +
+        '<div style="width:160px;text-align:center;border-top:1px dashed #64748B;padding-top:5px;">' + (isGu ? 'તૈયાર કરનાર / ક્લાર્ક' : 'Prepared By / Clerk') + '</div>' +
+        '<div style="width:220px;text-align:center;">' +
+          (signUrl ? '<img src="' + signUrl + '" style="max-height:38px;max-width:150px;object-fit:contain;margin-bottom:3px;" />' : '<div style="height:32px;"></div>') +
+          '<div style="border-top:1px solid #1E3A5F;padding-top:5px;">' + esc(pDesig) + '</div>' +
+          '<div style="font-size:9.5px;font-weight:500;color:#475569;margin-top:2px;">' + esc(sName) + '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div></div>';
+  }
+
+  /* ---------- 11. TRANSFER / MIGRATION RECOMMENDATION LETTER (A4 PORTRAIT) ---------- */
+  function buildTransferLetterPage(stu, school, lang, logoUrl, signUrl) {
+    const { esc, pickBi } = global.SS_I18N;
+    const calc = global.SS_GR_CALC;
+    const isGu = lang === 'gu';
+    const today = calc.formatDisplayDate(new Date().toISOString().slice(0, 10));
+    const sName = pickBi(school.school_name_en, school.school_name_gu, '');
+    const pDesig = isGu ? (school.principal_desig_gu || 'આચાર્યશ્રી') : (school.principal_desig_en || 'Principal');
+    const stNm = isGu ? (stu.full_name_gu || stu.full_name_en) : (stu.full_name_en || stu.full_name_gu);
+
+    const bodyTxt = isGu
+      ? 'પ્રતિ,\nસંબંધિત શાળાના આચાર્યશ્રી / પ્રવેશ અધિકારીશ્રી,\n\nવિષય: વિદ્યાર્થી ફેરબદલી / માઇગ્રેશન તથા બાકી લેણાં ન હોવા અંગેનું પ્રમાણપત્ર.\n\nસવિનય જણાવવાનું કે કુમાર / કુમારી ' + stNm + ' (GR નં. ' + (stu.gr_no || '—') + ', PEN ID: ' + (stu.pen_id || '—') + ', જન્મ તારીખ: ' + calc.formatDisplayDate(stu.dob) + ') અમારી શાળાના શૈક્ષણિક વર્ષ ' + (school.academic_year || '2026-27') + ' માં ધોરણ ' + (stu.standard || '—') + (stu.stream ? (' (' + stu.stream + ')') : '') + ' માં અભ્યાસ કરે છે.\n\nવાલીની અરજી અનુસાર તેઓ અન્ય શાળા / સંસ્થામાં પ્રવેશ મેળવવા ઇચ્છે છે. શાળાના રેકોર્ડ મુજબ વિદ્યાર્થીની કોઈ ફી, પુસ્તકાલય પુસ્તક કે અન્ય કોઈ લેણાં બાકી નથી (No Dues). અન્ય શાળામાં પ્રવેશ મળ્યેથી નિયમાનુસાર સત્તાવાર શાળા છોડ્યાનું પ્રમાણપત્ર (LC) તથા UDISE+ ઓનલાઈન ટ્રાન્સફર આપવામાં આવશે.'
+      : 'To,\nThe Principal / Admission Authority,\n\nSubject: Transfer / Migration Recommendation & No-Dues Confirmation.\n\nThis is to certify that Master / Kumari ' + stNm + ' (GR No.: ' + (stu.gr_no || '—') + ', PEN ID: ' + (stu.pen_id || '—') + ', DOB: ' + calc.formatDisplayDate(stu.dob) + ') is enrolled in Standard ' + (stu.standard || '—') + (stu.stream ? (' (' + stu.stream + ')') : '') + ' during the academic year ' + (school.academic_year || '2026-27') + '.\n\nAs requested by the parent/guardian for admission to another institution, it is confirmed that there are NO DUES pending against the student regarding library books or school records. Upon admission confirmation, the official Leaving Certificate (LC) and UDISE+ online transfer will be issued as per Gujarat Education Department norms.';
+
+    return '<div class="pdf-page"><div class="pdf-sheet" style="padding:30px 34px;border:2px solid #1E3A5F;">' +
+      docHeaderHtml(school, lang, isGu ? 'શાળા ફેરબદલી / માઇગ્રેશન અને નો-ડ્યુઝ પત્ર' : 'TRANSFER / MIGRATION & NO-DUES LETTER', logoUrl, false) +
+      '<div style="flex:1;display:flex;flex-direction:column;justify-content:center;gap:16px;">' +
+        '<div style="display:flex;justify-content:space-between;font-size:12.5px;padding:8px 12px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;">' +
+          '<span><strong>GR No.:</strong> ' + esc(stu.gr_no) + (stu.lc_no ? (' &bull; <strong>LC:</strong> ' + esc(stu.lc_no)) : '') + '</span>' +
+          '<span><strong>' + (isGu ? 'તારીખ: ' : 'Date: ') + '</strong>' + esc(today) + '</span>' +
+        '</div>' +
+        '<div style="border:1.2px solid #CBD5E1;border-radius:10px;padding:18px 20px;font-size:13.5px;line-height:1.95;white-space:pre-wrap;color:#0F172A;background:#FFFFFF;">' +
+          esc(bodyTxt) +
+        '</div>' +
+      '</div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:flex-end;padding-top:26px;font-size:12px;font-weight:700;color:#1E3A5F;">' +
+        '<div style="width:160px;text-align:center;border-top:1px dashed #64748B;padding-top:6px;">' + (isGu ? 'શાળાનો સિક્કો' : 'School Seal') + '</div>' +
+        '<div style="width:220px;text-align:center;">' +
+          (signUrl ? '<img src="' + signUrl + '" style="max-height:42px;max-width:160px;object-fit:contain;margin-bottom:4px;" />' : '<div style="height:36px;"></div>') +
+          '<div style="border-top:1px solid #1E3A5F;padding-top:6px;">' + esc(pDesig) + '</div>' +
+          '<div style="font-size:10px;font-weight:500;color:#475569;margin-top:2px;">' + esc(sName) + '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div></div>';
+  }
+
   global.SS_PDF_GR = {
     buildAdmissionFormPage,
     buildSingleIdCardPage,
@@ -506,6 +679,10 @@
     buildBilingualLcPage,
     buildVaypatrakPages,
     buildInwardOutwardPage,
-    buildTarijPages
+    buildTarijPages,
+    buildCharacterCertPage,
+    buildStudyCertPage,
+    buildDobCasteExtractPage,
+    buildTransferLetterPage
   };
 })(window);

@@ -504,6 +504,100 @@
     ], 'Principal_Desk_' + ay);
   }
 
+  function exportDivyangWorkbook(st, lang) {
+    const isGu = lang === 'gu';
+    const stuMap = {};
+    (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+    const rows = (st.gr_divyang || []).map(function (d, i) {
+      const s = stuMap[d.student_id] || {};
+      return {
+        'Sr No': i + 1,
+        'GR No': s.gr_no || '',
+        'Student Name (GU)': s.full_name_gu || '',
+        'Student Name (EN)': s.full_name_en || '',
+        Std: (s.standard || '') + '-' + (s.division || ''),
+        Status: s.status || '',
+        'Disability Type': d.disability_type,
+        'Disability %': d.disability_pct,
+        'UDID No': d.udid_no,
+        'Cert No': d.cert_no,
+        'Assistive Aids': d.assistive_aids,
+        'Exam Writer': d.reader_writer_needed ? 'YES' : 'NO',
+        'Escort Allowance': d.escort_allowance ? 'YES' : 'NO',
+        Scholarship: d.scholarship_status,
+        'IEP Notes': d.iep_notes
+      };
+    });
+    const ay = (st.school && st.school.academic_year) || '2026-27';
+    exportSheets([{ name: 'Divyang CWSN Register', rows: rows }], 'Divyang_CWSN_' + ay);
+  }
+
+  function exportStaffMasterWorkbook(st, lang) {
+    const { pickBi } = global.SS_I18N;
+    const ay = (st.school && st.school.academic_year) || '2026-27';
+    const rec = (st.timetables || []).find(function (x) { return x.academic_year === ay; });
+    const val = global.SS_TIMETABLE ? global.SS_TIMETABLE.validateGrid((rec && rec.grid_data) || {}, st) : { teacherCounts: {} };
+    const staffMap = {};
+    (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
+
+    const staffRows = (st.staff || []).map(function (t, i) {
+      return {
+        'Sr No': i + 1,
+        'Name (GU)': t.name_gu || '',
+        'Name (EN)': t.name_en || '',
+        'Designation (GU)': t.designation_gu || '',
+        'Designation (EN)': t.designation_en || '',
+        Qualification: t.qualification || '',
+        'Subject Specialty': t.subject_specialty || '',
+        'Joining Date': t.joining_date || '',
+        'GPF/CPF/PRAN': t.gpf_cpf_no || '',
+        'Pay Level': t.pay_grade || '',
+        Mobile: t.mobile || '',
+        'CL Quota': t.cl_quota || 12,
+        'Assigned Periods': (val.teacherCounts && val.teacherCounts[t.id]) || 0,
+        'Weekly Limit': t.weekly_period_limit || 36
+      };
+    });
+
+    const leaveRows = (st.staff_leaves || []).map(function (lv, i) {
+      const t = staffMap[lv.staff_id];
+      const inc = lv.incharge_staff_id ? staffMap[lv.incharge_staff_id] : null;
+      return {
+        'Sr No': i + 1,
+        'Staff Name': t ? pickBi(t.name_en, t.name_gu) : '',
+        'Leave Type': lv.leave_type,
+        From: lv.from_date,
+        To: lv.to_date,
+        Days: lv.days_count,
+        Reason: lv.reason,
+        Incharge: inc ? pickBi(inc.name_en, inc.name_gu) : '',
+        Status: lv.status
+      };
+    });
+
+    const trainRows = (st.staff_trainings || []).map(function (tr, i) {
+      const t = staffMap[tr.staff_id];
+      return {
+        'Sr No': i + 1,
+        'Staff Name': t ? pickBi(t.name_en, t.name_gu) : '',
+        'Training Title': tr.training_title,
+        Organizer: tr.organizer,
+        From: tr.from_date,
+        To: tr.to_date,
+        Days: tr.days_count,
+        Mode: tr.mode,
+        Venue: tr.venue,
+        'Cert No': tr.cert_no
+      };
+    });
+
+    exportSheets([
+      { name: 'Staff Profiles', rows: staffRows },
+      { name: 'Leave Register', rows: leaveRows },
+      { name: 'Training Register', rows: trainRows }
+    ], 'Staff_Master_' + ay);
+  }
+
   global.SS_EXCEL = {
     exportSheets,
     exportGrWorkbook,
@@ -512,6 +606,8 @@
     exportAttendanceWorkbook,
     exportStaffMusterWorkbook,
     exportClassRosterWorkbook,
-    exportPrincipalWorkbook
+    exportPrincipalWorkbook,
+    exportDivyangWorkbook,
+    exportStaffMasterWorkbook
   };
 })(window);

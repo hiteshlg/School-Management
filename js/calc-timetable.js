@@ -638,6 +638,141 @@
     '</div></div>';
   }
 
+  /* ---------- AUTO-PROXY ENGINE (v2.1) ---------- */
+  function getDayKeyFromIso(isoDate) {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(isoDate))) return 'Monday';
+    const p = String(isoDate).split('-').map(Number);
+    const dow = new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay(); // 0=Sun..6=Sat
+    const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    return names[dow] || 'Monday';
+  }
+
+  function detectAbsentStaffForDate(st, isoDate) {
+    const dt = String(isoDate || '').slice(0, 10);
+    const absentSet = new Set();
+    if (!dt) return [];
+
+    // 1. Check daily staff muster (att_staff_daily)
+    const dayRec = (st.att_staff_daily || []).find(function (r) {
+      return String(r.att_date || '').slice(0, 10) === dt;
+    });
+    if (dayRec && dayRec.records) {
+      Object.keys(dayRec.records).forEach(function (tid) {
+        const entry = dayRec.records[tid];
+        const code = entry ? (typeof entry === 'string' ? entry : (entry.status || '')) : '';
+        if (code && code !== 'P' && code !== 'HD') absentSet.add(tid);
+      });
+    }
+
+    // 2. Check approved leave applications (staff_leaves)
+    (st.staff_leaves || []).forEach(function (lv) {
+      if (lv.status === 'REJECTED') return;
+      const fr = String(lv.from_date || '').slice(0, 10);
+      const to = String(lv.to_date || '').slice(0, 10);
+      if (fr && to && dt >= fr && dt <= to && !lv.is_half_day) {
+        absentSet.add(lv.staff_id);
+      }
+    });
+
+    return Array.from(absentSet);
+  }
+
+  function generateAutoProxies(st, ttRecord, isoDate, absentStaffIds) {
+    const dayKey = getDayKeyFromIso(isoDate);
+    if (dayKey === 'Sunday') {
+      return { ok: false, dayKey: dayKey, error: 'Selected date is Sunday (no regular classes).' };
+    }
+    const ctx = buildContext(st);
+    const grid = (ttRecord && ttRecord.grid_data) || {};
+    const absentSet = new Set(absentStaffIds || []);
+    const dayCfg = DAYS_CONFIG.find(function (d) { return d.key === dayKey; });
+    if (!dayCfg) return { ok: false, dayKey: dayKey, error: 'Invalid day.' };
+
+    const presentStaff = ctx.staff.filter(function (t) { return !absentSet.has(t.id); });
+    const startP = dayKey === 'Saturday' ? 1 : 0;
+
+    // Count baseline daily periods for each present teacher + which classes they teach
+    const baseDailyLoad = {};
+    const proxyAssignedCount = {};
+    const teacherClassesMap = {};
+    presentStaff.forEach(function (t) {
+      baseDailyLoad[t.id] = 0;
+      proxyAssignedCount[t.id] = 0;
+      teacherClassesMap[t.id] = new Set();
+    });
+
+    (st.class_subject_map || []).forEach(function (m) {
+      if (m.teacher_id && teacherClassesMap[m.teacher_id]) {
+        teacherClassesMap[m.teacher_id].add(m.class_id);
+      }
+    });
+
+    // Track busy map per period: busyAt[pIdx] = Set of teacherIds
+    const busyAt = {};
+    for (let p = startP; p < dayCfg.periods; p++) {
+      busyAt[p] = new Set();
+      ctx.classes.forEach(function (cls) {
+        const sl = grid[cls.id] && grid[cls.id][dayKey] && grid[cls.id][dayKey][p];
+        if (sl && sl.teacher_id) {
+          busyAt[p].add(sl.teacher_id);
+          if (baseDailyLoad[sl.teacher_id] !== undefined) baseDailyLoad[sl.teacher_id] += 1;
+        }
+      });
+    }
+
+    const arrangements = [];
+    for (let p = startP; p < dayCfg.periods; p++) {
+      ctx.classes.forEach(function (cls) {
+        const sl = grid[cls.id] && grid[cls.id][dayKey] && grid[cls.id][dayKey][p];
+        if (!sl || !sl.teacher_id || !absentSet.has(sl.teacher_id)) return;
+
+        // Free present teachers in period p
+        const candidates = presentStaff.filter(function (t) {
+          return !busyAt[p].has(t.id);
+        }).map(function (t) {
+          const totalLoad = (baseDailyLoad[t.id] || 0) + (proxyAssignedCount[t.id] || 0);
+          const knowsClass = teacherClassesMap[t.id] && teacherClassesMap[t.id].has(cls.id);
+          const busyPrev = p > startP && busyAt[p - 1] && busyAt[p - 1].has(t.id);
+          const busyPrev2 = p > startP + 1 && busyAt[p - 2] && busyAt[p - 2].has(t.id);
+          const busyNext = p + 1 < dayCfg.periods && busyAt[p + 1] && busyAt[p + 1].has(t.id);
+
+          // Higher score = better candidate
+          let score = 1000 - (totalLoad * 120) - ((proxyAssignedCount[t.id] || 0) * 180);
+          if (knowsClass) score += 160;
+          if (busyPrev && busyPrev2) score -= 240; // avoid 3+ consecutive
+          if (busyPrev && busyNext) score -= 90;
+          return { teacher: t, score: score, totalLoad: totalLoad };
+        });
+
+        candidates.sort(function (a, b) { return b.score - a.score; });
+        const picked = candidates.length ? candidates[0].teacher : null;
+
+        if (picked) {
+          busyAt[p].add(picked.id);
+          proxyAssignedCount[picked.id] = (proxyAssignedCount[picked.id] || 0) + 1;
+        }
+
+        arrangements.push({
+          class_id: cls.id,
+          period_idx: p,
+          period_label: dayKey === 'Saturday' ? ('P' + p) : ('P' + (p + 1)),
+          subject_id: sl.subject_id || '',
+          absent_teacher_id: sl.teacher_id,
+          proxy_teacher_id: picked ? picked.id : '',
+          free_teacher_ids: candidates.map(function (c) { return c.teacher.id; })
+        });
+      });
+    }
+
+    return {
+      ok: true,
+      dayKey: dayKey,
+      arrangements: arrangements,
+      proxyAssignedCount: proxyAssignedCount,
+      baseDailyLoad: baseDailyLoad
+    };
+  }
+
   global.SS_TIMETABLE = {
     DAYS_CONFIG,
     createDefaultTimingConfig,
@@ -647,6 +782,9 @@
     buildContext,
     validateGrid,
     generateTimetable,
-    buildTimetablePdfHtml
+    buildTimetablePdfHtml,
+    getDayKeyFromIso,
+    detectAbsentStaffForDate,
+    generateAutoProxies
   };
 })(window);

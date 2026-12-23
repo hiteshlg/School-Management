@@ -130,8 +130,8 @@
       // Main Sections Grid
       mainSectionsTitle: 'એપના મુખ્ય વિભાગો',
       mainSectionsSub: 'શાળા સંચાલન, હાજરી, ક્લાસ, પરિણામ, હિસાબ અને આચાર્ય વિભાગના તમામ 11 વિભાગો ઓફલાઈન અને ક્લાઉડ સિંક સાથે ઉપલબ્ધ છે.',
-      modStaffDesc: 'શિક્ષક યાદી, સહી, ધોરણ 9–12 પરીક્ષા ગુણ, વિભાગ A–E અને ટાઇમટેબલ.',
-      modGrDesc: 'માસ્ટર GR રજિસ્ટર, ફોટો, ID કાર્ડ, બોનાફાઈડ, LC અને તારીજ.',
+      modStaffDesc: 'સ્ટાફ પ્રોફાઈલ, રજા અરજી, તાલીમ રજીસ્ટર, વિષયો અને ઓટો-પ્રોક્સી ટાઇમટેબલ.',
+      modGrDesc: 'માસ્ટર GR, દિવ્યાંગ રજીસ્ટર, ID, બોનાફાઈડ, ચારિત્ર્ય/અભ્યાસ પ્રમાણપત્ર, LC અને તારીજ.',
       modExamDesc: 'પરીક્ષા ટાઇમટેબલ, બેન્ચ બેઠક વ્યવસ્થા, સ્ટીકર, હોલ ટિકિટ અને નિરીક્ષણ.',
       modResultDesc: 'વિભાગવાર ગુણ એન્ટ્રી, ગુણપત્રક, પરીક્ષા સરખામણી, ઉપચાર અને જાતિવાર પરિણામ.',
       modAttendanceDesc: '1-ક્લિક વિદ્યાર્થી હાજરી, માસિક રજીસ્ટર, <75% એલર્ટ, સ્ટાફ મસ્ટર અને રજા કેલેન્ડર.',
@@ -283,8 +283,8 @@
       // Main Sections Grid
       mainSectionsTitle: 'Main App Modules',
       mainSectionsSub: 'All 11 school management, attendance, class, result, accounts & principal modules work offline-first with cloud sync.',
-      modStaffDesc: 'Staff directory, signatures, Classes 9–12 exam totals, inline Section A–E & Timetable.',
-      modGrDesc: 'Master GR Register, photos, horizontal ID cards, Bonafide, LC & Tarij.',
+      modStaffDesc: 'Staff profiles, leave applications, training log, subjects & auto-proxy timetable.',
+      modGrDesc: 'Master GR, Divyang (CWSN) registry, IDs, Bonafide, extra certificates, LC & Tarij.',
       modExamDesc: 'Exam timetable, visual bench seating, desk stickers, hall tickets & invigilation.',
       modResultDesc: 'Section-first marks, marksheets, cross-exam comparison, diagnostics & category result.',
       modAttendanceDesc: 'One-tap daily roll call, monthly register, <75% alerts, staff muster & holiday calendar.',

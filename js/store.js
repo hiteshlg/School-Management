@@ -23,7 +23,8 @@
     'att_student_daily', 'att_holidays', 'att_staff_daily',
     'cls_notes', 'cls_performance',
     'prn_circulars', 'prn_meetings', 'prn_logs',
-    'prn_notices', 'prn_visitors', 'prn_movements'
+    'prn_notices', 'prn_visitors', 'prn_movements',
+    'gr_divyang', 'staff_leaves', 'staff_trainings', 'tt_proxies'
   ];
 
   const FIN_TABLES = [
@@ -38,6 +39,10 @@
 
   const PATCH85_TABLES = [
     'cls_performance', 'prn_notices', 'prn_visitors', 'prn_movements'
+  ];
+
+  const V21_TABLES = [
+    'gr_divyang', 'staff_leaves', 'staff_trainings', 'tt_proxies'
   ];
 
   function genUuid() {
@@ -131,6 +136,10 @@
       prn_notices: [],
       prn_visitors: [],
       prn_movements: [],
+      gr_divyang: [],
+      staff_leaves: [],
+      staff_trainings: [],
+      tt_proxies: [],
       lastSyncedAt: null
     };
   }
@@ -442,7 +451,24 @@
           }
         });
       } catch (p85Err) {
-        console.warn('Phase 8.5 hydrate warning (run sql/phase8_5_patch.sql in Supabase):', p85Err);
+        console.warn('v1.2.1 hydrate warning (run sql/phase8_5_patch.sql in Supabase):', p85Err);
+      }
+
+      // v2.1 Academic & Staff Depth tables (Divyang, Staff Leaves, Trainings, Auto-Proxy) — hydrated safely
+      try {
+        const v21Queries = await Promise.all(V21_TABLES.map(function (tbl) {
+          return supabaseClient.from(tbl).select('*').eq('school_id', schoolId);
+        }));
+        v21Queries.forEach(function (q, idx) {
+          const tbl = V21_TABLES[idx];
+          if (!q.error && Array.isArray(q.data)) {
+            state[tbl] = q.data;
+          } else if (q.error) {
+            console.warn('v2.1 table hydrate skipped (' + tbl + '):', q.error.message || q.error);
+          }
+        });
+      } catch (v21Err) {
+        console.warn('v2.1 hydrate warning (run sql/phase9_v2_academic_staff.sql in Supabase):', v21Err);
       }
 
       state.lastSyncedAt = new Date().toISOString();
@@ -495,7 +521,11 @@
       prn_logs: state.prn_logs,
       prn_notices: state.prn_notices,
       prn_visitors: state.prn_visitors,
-      prn_movements: state.prn_movements
+      prn_movements: state.prn_movements,
+      gr_divyang: state.gr_divyang,
+      staff_leaves: state.staff_leaves,
+      staff_trainings: state.staff_trainings,
+      tt_proxies: state.tt_proxies
     };
   }
 
