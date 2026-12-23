@@ -19,12 +19,19 @@
     'staff', 'classes', 'subjects', 'class_subject_map', 'timetables',
     'students', 'tarij_overrides', 'res_exam_plans', 'res_marks', 'res_student_meta',
     'fin_grants', 'fin_bills', 'fin_donors', 'fin_transactions',
-    'fin_assets', 'fin_consumables', 'fin_reconciliations'
+    'fin_assets', 'fin_consumables', 'fin_reconciliations',
+    'att_student_daily', 'att_holidays', 'att_staff_daily',
+    'cls_notes', 'prn_circulars', 'prn_meetings', 'prn_logs'
   ];
 
   const FIN_TABLES = [
     'fin_grants', 'fin_bills', 'fin_donors', 'fin_transactions',
     'fin_assets', 'fin_consumables', 'fin_reconciliations'
+  ];
+
+  const OPS_TABLES = [
+    'att_student_daily', 'att_holidays', 'att_staff_daily',
+    'cls_notes', 'prn_circulars', 'prn_meetings', 'prn_logs'
   ];
 
   function genUuid() {
@@ -107,6 +114,13 @@
       fin_assets: [],
       fin_consumables: [],
       fin_reconciliations: [],
+      att_student_daily: [],
+      att_holidays: [],
+      att_staff_daily: [],
+      cls_notes: [],
+      prn_circulars: [],
+      prn_meetings: [],
+      prn_logs: [],
       lastSyncedAt: null
     };
   }
@@ -387,6 +401,23 @@
         console.warn('Finance hydrate warning (run sql/phase7_finance.sql in Supabase):', finErr);
       }
 
+      // Phase 8 Operations tables (Attendance, Class Mgmt, Principal) — hydrated safely
+      try {
+        const opsQueries = await Promise.all(OPS_TABLES.map(function (tbl) {
+          return supabaseClient.from(tbl).select('*').eq('school_id', schoolId);
+        }));
+        opsQueries.forEach(function (q, idx) {
+          const tbl = OPS_TABLES[idx];
+          if (!q.error && Array.isArray(q.data)) {
+            state[tbl] = q.data;
+          } else if (q.error) {
+            console.warn('Ops table hydrate skipped (' + tbl + '):', q.error.message || q.error);
+          }
+        });
+      } catch (opsErr) {
+        console.warn('Phase 8 hydrate warning (run sql/phase8_ops.sql in Supabase):', opsErr);
+      }
+
       state.lastSyncedAt = new Date().toISOString();
 
       persistLocal();
@@ -426,7 +457,14 @@
       fin_transactions: state.fin_transactions,
       fin_assets: state.fin_assets,
       fin_consumables: state.fin_consumables,
-      fin_reconciliations: state.fin_reconciliations
+      fin_reconciliations: state.fin_reconciliations,
+      att_student_daily: state.att_student_daily,
+      att_holidays: state.att_holidays,
+      att_staff_daily: state.att_staff_daily,
+      cls_notes: state.cls_notes,
+      prn_circulars: state.prn_circulars,
+      prn_meetings: state.prn_meetings,
+      prn_logs: state.prn_logs
     };
   }
 

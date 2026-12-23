@@ -342,5 +342,137 @@
     ], 'School_Finance_FY_' + snap.fy);
   }
 
-  global.SS_EXCEL = { exportSheets, exportGrWorkbook, exportResultWorkbook, exportFinanceWorkbook };
+
+  function exportAttendanceWorkbook(st, cls, ym, lang) {
+    const calc = global.SS_OPS_CALC;
+    if (!calc || !cls) return;
+    const isGu = lang === 'gu';
+    const mData = calc.computeClassMonthlyAttendance(st, cls, ym);
+    const rows = mData.rows.map(function (r) {
+      const s = r.student;
+      const obj = {
+        'Roll No': s.roll_no || '',
+        'GR No': s.gr_no || '',
+        'Student Name': isGu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu),
+        Gender: s.gender || ''
+      };
+      mData.days.forEach(function (dm) {
+        obj['D' + dm.day] = !dm.isWorking ? dm.code : (r.byDay[dm.day] || '');
+      });
+      obj.Present = r.P;
+      obj.Absent = r.A;
+      obj.Leave = r.L;
+      obj['Pct (%)'] = r.pct !== null ? r.pct : '';
+      return obj;
+    });
+    const clsTag = (cls.standard || '') + (cls.division || '');
+    exportSheets([{ name: 'Monthly Attendance', rows: rows }], 'Attendance_Std' + clsTag + '_' + ym);
+  }
+
+  function exportStaffMusterWorkbook(st, ym, lang) {
+    const calc = global.SS_OPS_CALC;
+    if (!calc) return;
+    const { pickBi } = global.SS_I18N;
+    const sData = calc.computeStaffMonthlyAttendance(st, ym);
+    const rows = sData.rows.map(function (r, idx) {
+      const obj = {
+        'Sr No': idx + 1,
+        'Staff Name': pickBi(r.staff.name_en, r.staff.name_gu),
+        Designation: pickBi(r.staff.designation_en, r.staff.designation_gu)
+      };
+      sData.days.forEach(function (dm) {
+        obj['D' + dm.day] = !dm.isWorking ? dm.code : (r.byDay[dm.day] || '');
+      });
+      obj.Present = r.counts.P;
+      obj.CL = r.counts.CL;
+      obj.ML = r.counts.ML;
+      obj.EL = r.counts.EL;
+      obj.OD = r.counts.OD;
+      obj.HD = r.counts.HD;
+      obj.AB = r.counts.AB;
+      obj['YTD CL'] = r.clYearUsed;
+      return obj;
+    });
+    exportSheets([{ name: 'Staff Muster', rows: rows }], 'Staff_Muster_' + ym);
+  }
+
+  function exportClassRosterWorkbook(clsSnap, lang) {
+    if (!clsSnap || !clsSnap.cls) return;
+    const isGu = lang === 'gu';
+    const rows = (clsSnap.students || []).map(function (s, idx) {
+      return {
+        'Sr No': idx + 1,
+        'Roll No': s.roll_no || '',
+        'GR No': s.gr_no || '',
+        'Full Name (GU)': s.full_name_gu || '',
+        'Full Name (EN)': s.full_name_en || '',
+        Gender: s.gender || '',
+        Category: s.category || '',
+        Mobile: s.contact_no || s.mother_mobile || ''
+      };
+    });
+    const clsTag = (clsSnap.cls.standard || '') + (clsSnap.cls.division || '');
+    exportSheets([{ name: 'Class Roster', rows: rows }], 'Class_Roster_Std' + clsTag);
+  }
+
+  function exportPrincipalWorkbook(st, lang) {
+    const calc = global.SS_OPS_CALC;
+    if (!calc) return;
+    const circRows = (st.prn_circulars || []).map(function (c, i) {
+      return {
+        'Sr No': i + 1,
+        Direction: c.direction,
+        'Ref No': c.ref_no,
+        Date: calc.fmtDate(c.letter_date),
+        'Office / Party': c.party_office,
+        Subject: c.subject,
+        Action: c.action_summary,
+        'Due Date': c.due_date ? calc.fmtDate(c.due_date) : '',
+        Status: c.status,
+        'Drive URL': c.drive_url
+      };
+    });
+    const meetRows = (st.prn_meetings || []).map(function (m, i) {
+      return {
+        'Sr No': i + 1,
+        Type: m.meeting_type,
+        'Meeting No': m.meeting_no,
+        Date: calc.fmtDate(m.meeting_date),
+        Chairperson: m.chairperson,
+        Attendees: m.attendees_text,
+        Agenda: m.agenda,
+        Resolutions: m.resolutions,
+        Status: m.status
+      };
+    });
+    const logRows = (st.prn_logs || []).map(function (l, i) {
+      return {
+        'Sr No': i + 1,
+        Date: calc.fmtDate(l.log_date),
+        Type: l.log_type,
+        'Officer / Staff': l.officer_or_staff,
+        Title: l.title,
+        Details: l.details,
+        'Follow-Up': l.followup_date ? calc.fmtDate(l.followup_date) : '',
+        Status: l.status
+      };
+    });
+    const ay = (st.school && st.school.academic_year) || '2026-27';
+    exportSheets([
+      { name: 'Circulars', rows: circRows },
+      { name: 'Meetings', rows: meetRows },
+      { name: 'Principal Logbook', rows: logRows }
+    ], 'Principal_Desk_' + ay);
+  }
+
+  global.SS_EXCEL = {
+    exportSheets,
+    exportGrWorkbook,
+    exportResultWorkbook,
+    exportFinanceWorkbook,
+    exportAttendanceWorkbook,
+    exportStaffMusterWorkbook,
+    exportClassRosterWorkbook,
+    exportPrincipalWorkbook
+  };
 })(window);

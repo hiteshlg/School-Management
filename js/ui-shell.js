@@ -12,13 +12,16 @@
   let isRestoringCredit = false;
 
   const ROUTE_META = {
-    home:    { icon: '📊', key: 'navHome' },
-    staff:   { icon: '👨‍🏫', key: 'navStaff' },
+    home:       { icon: '📊', key: 'navHome' },
+    attendance: { icon: '✅', key: 'navAttendance' },
+    class_mgmt: { icon: '🏫', key: 'navClassMgmt' },
+    staff:      { icon: '👨‍🏫', key: 'navStaff' },
     gr:      { icon: '🗂️',  key: 'navGr' },
     exam:    { icon: '📝',  key: 'navExam' },
     result:  { icon: '🏆',  key: 'navResult' },
-    finance: { icon: '💰',  key: 'navFinance' },
-    reports: { icon: '📄',  key: 'navReports' },
+    finance:    { icon: '💰',  key: 'navFinance' },
+    principal:  { icon: '🎖️',  key: 'navPrincipal' },
+    reports:    { icon: '📄',  key: 'navReports' },
     setting: { icon: '⚙️',  key: 'navSetting' }
   };
 
@@ -253,13 +256,16 @@
     if (!host || !global.SS_AUTH.getSession()) return;
 
     const moduleMap = {
-      home:    global.SS_MOD_HOME,
-      staff:   global.SS_MOD_STAFF,
+      home:       global.SS_MOD_HOME,
+      attendance: global.SS_MOD_ATTENDANCE,
+      class_mgmt: global.SS_MOD_CLASS_MGMT,
+      staff:      global.SS_MOD_STAFF,
       gr:      global.SS_MOD_GR,
       exam:    global.SS_MOD_EXAM,
       result:  global.SS_MOD_RESULT,
-      finance: global.SS_MOD_FINANCE,
-      reports: global.SS_MOD_REPORTS,
+      finance:    global.SS_MOD_FINANCE,
+      principal:  global.SS_MOD_PRINCIPAL,
+      reports:    global.SS_MOD_REPORTS,
       setting: global.SS_MOD_SETTING
     };
 
