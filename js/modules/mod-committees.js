@@ -223,14 +223,107 @@
     { gu: 'બાળ સંસદ (મંત્રીમંડળ)',        en: 'Bal Sansad (Student Parliament)', duties: 'શાળાના વિદ્યાર્થી પ્રશ્નોની રજૂઆત અને નેતૃત્વ વિકાસ.' }
   ];
 
+  const SMC_ROLE_META = {
+    CHAIRPERSON:      { rank: 1, gu: 'અધ્યક્ષ',                  en: 'Chairperson',           typeGu: 'વાલી સભ્ય',         typeEn: 'Parent Member',  isParent: true,  isStaff: false },
+    VICE_CHAIR:       { rank: 2, gu: 'ઉપાધ્યક્ષ',                en: 'Vice-Chairperson',      typeGu: 'વાલી સભ્ય',         typeEn: 'Parent Member',  isParent: true,  isStaff: false },
+    MEMBER_SECRETARY: { rank: 3, gu: 'સભ્ય સચિવ (આચાર્ય)',        en: 'Member Secretary',      typeGu: 'શાળા પ્રતિનિધિ',     typeEn: 'School Rep',     isParent: false, isStaff: true  },
+    TEACHER:          { rank: 4, gu: 'શિક્ષક પ્રતિનિધિ',         en: 'Teacher Representative',typeGu: 'શાળા પ્રતિનિધિ',     typeEn: 'School Rep',     isParent: false, isStaff: true  },
+    EDUCATIONIST:     { rank: 5, gu: 'શિક્ષણવિદ્',               en: 'Educationist',          typeGu: 'શિક્ષણવિદ્',        typeEn: 'Educationist',   isParent: false, isStaff: false },
+    LOCAL_REP:        { rank: 6, gu: 'સ્થાનિક ચૂંટાયેલ પ્રતિનિધિ', en: 'Local Elected Rep',     typeGu: 'સ્થાનિક પ્રતિનિધિ',  typeEn: 'Local Elected',  isParent: false, isStaff: false },
+    LOCAL_MASON:      { rank: 7, gu: 'કડિયો (સ્થાનિક કડિયો)',     en: 'Local Mason',           typeGu: 'સ્થાનિક કડિયો',      typeEn: 'Local Mason',    isParent: false, isStaff: false },
+    WOMAN_REP:        { rank: 8, gu: 'સભ્ય (મહિલા પ્રતિનિધિ)',    en: 'Member (Women Rep)',    typeGu: 'મહિલા પ્રતિનિધિ',    typeEn: 'Women Rep',      isParent: true,  isStaff: false },
+    PARENT:           { rank: 9, gu: 'વાલી સભ્ય',                en: 'Parent Member',         typeGu: 'વાલી સભ્ય',         typeEn: 'Parent Member',  isParent: true,  isStaff: false }
+  };
+
+  const SMC_ROLE_ORDER = [
+    'CHAIRPERSON', 'VICE_CHAIR', 'MEMBER_SECRETARY', 'TEACHER',
+    'EDUCATIONIST', 'LOCAL_REP', 'LOCAL_MASON', 'WOMAN_REP', 'PARENT'
+  ];
+
+  function smcLockStorageKey(st) {
+    const udise = (st && st.school && st.school.udise_code) || (st && st.udiseCode) || 'LOCAL';
+    const ay = (st && st.school && st.school.academic_year) || '2026-27';
+    return 'ss_smc_lock_' + udise + '_' + ay;
+  }
+
+  function isSmcLocked(st) {
+    try { return localStorage.getItem(smcLockStorageKey(st)) === '1'; } catch (e) { return false; }
+  }
+
+  function setSmcLocked(st, locked) {
+    try {
+      if (locked) localStorage.setItem(smcLockStorageKey(st), '1');
+      else localStorage.removeItem(smcLockStorageKey(st));
+    } catch (e) { /* ignore */ }
+  }
+
+  function getSmcRoleLabel(roleType, gu) {
+    const meta = SMC_ROLE_META[roleType];
+    if (meta) return gu ? meta.gu : meta.en;
+    return roleType || '—';
+  }
+
+  function getSmcTypeLabel(roleType, gu) {
+    const meta = SMC_ROLE_META[roleType];
+    if (meta) return gu ? meta.typeGu : meta.typeEn;
+    return '—';
+  }
+
+  function resolveMemberChild(m, stuMap, gu) {
+    const stu = m.student_id && stuMap ? stuMap[m.student_id] : null;
+    if (stu) {
+      const stdTxt = (gu ? 'ધો. ' : 'Std ') + stu.standard + (stu.division ? '-' + stu.division : '');
+      const nmTxt = gu ? (stu.full_name_gu || stu.full_name_en) : (stu.full_name_en || stu.full_name_gu);
+      const uidTxt = stu.child_uid || m.child_uid || '';
+      return { std: stdTxt, name: nmTxt, uid: uidTxt };
+    }
+    if (m.child_std || m.child_name || m.child_uid) {
+      return { std: m.child_std || '', name: m.child_name || '', uid: m.child_uid || '' };
+    }
+    return { std: '', name: m.child_info || '', uid: '' };
+  }
+
   function getSmcStats(st) {
-    const active = (st.smc_members || []).filter(function (m) { return m.is_active !== false; });
+    const active = (st.smc_members || []).filter(function (m) { return m.is_active !== false; }).slice().sort(function (a, b) {
+      const ra = (SMC_ROLE_META[a.role_type] && SMC_ROLE_META[a.role_type].rank) || 99;
+      const rb = (SMC_ROLE_META[b.role_type] && SMC_ROLE_META[b.role_type].rank) || 99;
+      if (ra !== rb) return ra - rb;
+      return (a.sort_order || 0) - (b.sort_order || 0);
+    });
     const total = active.length;
     const women = active.filter(function (m) { return m.gender === 'Female'; }).length;
-    const parents = active.filter(function (m) { return ['CHAIRPERSON', 'VICE_CHAIR', 'PARENT'].includes(m.role_type); }).length;
+    const parents = active.filter(function (m) {
+      return SMC_ROLE_META[m.role_type] ? SMC_ROLE_META[m.role_type].isParent : ['CHAIRPERSON', 'VICE_CHAIR', 'PARENT', 'WOMAN_REP'].includes(m.role_type);
+    }).length;
+    const teachers = active.filter(function (m) { return m.role_type === 'TEACHER'; }).length;
+    const secretaries = active.filter(function (m) { return m.role_type === 'MEMBER_SECRETARY'; }).length;
     const womenPct = total > 0 ? Math.round((women / total) * 100) : 0;
     const parentPct = total > 0 ? Math.round((parents / total) * 100) : 0;
-    return { active: active, total: total, women: women, parents: parents, womenPct: womenPct, parentPct: parentPct };
+
+    // Live active GR enrolment -> Gujarat SSA SMC size slab
+    const activeStudents = (st.students || []).filter(function (s) { return s.status === 'active'; }).length;
+    let minMembers = 12, maxMembers = 15, slabLabel = '0–100';
+    if (activeStudents > 500) { minMembers = 20; maxMembers = 25; slabLabel = '501+'; }
+    else if (activeStudents > 100) { minMembers = 15; maxMembers = 20; slabLabel = '101–500'; }
+    const countOk = total >= minMembers && total <= maxMembers;
+    const allOk = countOk && womenPct >= 50 && parentPct >= 75 && teachers >= 1 && secretaries >= 1;
+
+    return {
+      active: active,
+      total: total,
+      women: women,
+      parents: parents,
+      teachers: teachers,
+      secretaries: secretaries,
+      womenPct: womenPct,
+      parentPct: parentPct,
+      activeStudents: activeStudents,
+      minMembers: minMembers,
+      maxMembers: maxMembers,
+      slabLabel: slabLabel,
+      countOk: countOk,
+      allOk: allOk
+    };
   }
 
   function getTargetStudentsForPta(st, classId) {
@@ -315,51 +408,203 @@
     bindEvents(container);
   }
 
-  /* ---------- TAB 1: SMC MEMBER REGISTER ---------- */
+  /* ---------- TAB 1: SMC MEMBER REGISTER (SSA STRUCTURE + COMPLIANCE + LOCK) ---------- */
   function buildSmcMembersHtml(st, smc, gu) {
-    const roleMap = global.SS_COMM_PDF ? (gu ? global.SS_COMM_PDF.ROLE_GU : global.SS_COMM_PDF.ROLE_EN) : {};
-    const rteOk = smc.total >= 4 && smc.womenPct >= 50 && smc.parentPct >= 75;
-    const rteBanner = smc.total > 0
-      ? '<div class="tt-banner ' + (rteOk ? 'tt-banner-ok' : 'tt-banner-err') + '">' +
-          '<span>' + (rteOk ? '✅ ' : 'ℹ️ ') +
-          (gu ? ('RTE SMC રચના: કુલ ' + smc.total + ' સભ્યો • મહિલા ' + smc.women + ' (' + smc.womenPct + '% — લક્ષ્ય ≥50%) • વાલી ' + smc.parents + ' (' + smc.parentPct + '% — લક્ષ્ય ≥75%)')
-              : ('RTE SMC Check: ' + smc.total + ' Members • Women ' + smc.women + ' (' + smc.womenPct + '% / ≥50%) • Parents ' + smc.parents + ' (' + smc.parentPct + '% / ≥75%)')) + '</span>' +
-        '</div>'
-      : '';
+    const locked = isSmcLocked(st);
+    const stuMap = {};
+    (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+
+    const chip = function (ok, txt) {
+      return '<span class="badge ' + (ok ? 'badge-success' : 'badge-warn') + '" style="font-size:11.5px;">' + (ok ? '✓ ' : '● ') + esc(txt) + '</span>';
+    };
+
+    const complianceBanner =
+      '<div class="card" style="border-left:4px solid ' + (smc.allOk ? 'var(--success-600)' : 'var(--navy-700)') + ';">' +
+        '<div class="card-pad stack-sm">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+            '<div style="font-size:13px;font-weight:700;color:var(--navy-800);">' +
+              '📊 ' + (gu
+                ? ('SSA SMC પાત્રતા માળખું — ચાલુ GR વિદ્યાર્થીઓ: ' + smc.activeStudents + ' (સ્લેબ ' + smc.slabLabel + ' → ' + smc.minMembers + '–' + smc.maxMembers + ' સભ્યો)')
+                : ('SSA SMC Enrolment Norm — Active GR Students: ' + smc.activeStudents + ' (Slab ' + smc.slabLabel + ' → ' + smc.minMembers + '–' + smc.maxMembers + ' Members)')) +
+            '</div>' +
+            (locked
+              ? '<span class="badge badge-danger">🔒 ' + (gu ? 'SMC માળખું લોક છે' : 'SMC Structure Locked') + '</span>'
+              : '<span class="badge ' + (smc.allOk ? 'badge-success' : 'badge-navy') + '">' + (smc.allOk ? (gu ? '✅ SSA નિયમ પૂર્ણ' : '✅ SSA Compliant') : (gu ? 'માળખું અપડેટ ચાલુ' : 'In Progress')) + '</span>') +
+          '</div>' +
+          '<div class="btn-row">' +
+            chip(smc.countOk, (gu ? 'કુલ સભ્યો: ' : 'Members: ') + smc.total + ' / ' + smc.minMembers + '–' + smc.maxMembers) +
+            chip(smc.parentPct >= 75, (gu ? 'વાલી સભ્યો: ' : 'Parents: ') + smc.parents + ' (' + smc.parentPct + '% / ≥75%)') +
+            chip(smc.womenPct >= 50, (gu ? 'મહિલા: ' : 'Women: ') + smc.women + ' (' + smc.womenPct + '% / ≥50%)') +
+            chip(smc.teachers >= 1, (gu ? 'શિક્ષક: ' : 'Teacher: ') + smc.teachers + '/1') +
+            chip(smc.secretaries >= 1, (gu ? 'સભ્ય સચિવ: ' : 'Secretary: ') + smc.secretaries + '/1') +
+          '</div>' +
+        '</div>' +
+      '</div>';
 
     const rows = smc.active.map(function (m, idx) {
-      const rTxt = m.designation_gu || roleMap[m.role_type] || m.role_type;
+      const roleTxt = getSmcRoleLabel(m.role_type, gu);
+      const typeTxt = getSmcTypeLabel(m.role_type, gu);
+      const ch = resolveMemberChild(m, stuMap, gu);
+      const childDisplay = ch.name
+        ? ('<div><strong>' + esc(ch.name) + '</strong></div>' + (ch.uid ? ('<div class="field-hint fin-num">UID: ' + esc(ch.uid) + '</div>') : ''))
+        : '<span style="color:var(--text-faint);">—</span>';
+      const termHint = (m.term_start || m.term_end)
+        ? (' • ' + esc(m.term_start ? fmtDate(m.term_start) : '—') + ' → ' + esc(m.term_end ? fmtDate(m.term_end) : '—'))
+        : '';
+
       return '<tr>' +
         '<td class="text-center"><strong>' + (idx + 1) + '</strong></td>' +
-        '<td><strong>' + esc(m.member_name) + '</strong><div class="field-hint">' + (m.gender === 'Female' ? (gu ? 'મહિલા' : 'Female') : (gu ? 'પુરુષ' : 'Male')) + ' • ' + esc(m.category || 'GEN') + (m.mobile ? (' • 📞 ' + esc(m.mobile)) : '') + '</div></td>' +
-        '<td><span class="badge badge-navy">' + esc(rTxt) + '</span>' + (m.child_info ? ('<div class="field-hint">👨‍🎓 ' + esc(m.child_info) + '</div>') : '') + '</td>' +
-        '<td>' + esc((m.term_start ? fmtDate(m.term_start) : '—') + ' → ' + (m.term_end ? fmtDate(m.term_end) : '—')) + '</td>' +
-        '<td><div class="btn-row">' +
-          '<button type="button" class="btn btn-outline btn-sm" data-cm2-act="edit-smc-mem" data-id="' + esc(m.id) + '">✏️</button>' +
-          '<button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="del-smc-mem" data-id="' + esc(m.id) + '">🗑️</button>' +
-        '</div></td>' +
+        '<td><span class="badge badge-navy">' + esc(roleTxt) + '</span></td>' +
+        '<td style="font-size:12px;color:var(--text-muted);font-weight:600;">' + esc(typeTxt) + '</td>' +
+        '<td><strong>' + esc(m.member_name) + '</strong><div class="field-hint">' + esc(m.category || 'GEN') + termHint + '</div></td>' +
+        '<td class="text-center">' + (m.gender === 'Female' ? (gu ? 'મહિલા' : 'Female') : (gu ? 'પુરુષ' : 'Male')) + '</td>' +
+        '<td class="fin-num">' + esc(m.mobile || '—') + '</td>' +
+        '<td class="text-center">' + (ch.std ? ('<span class="badge badge-teal">' + esc(ch.std) + '</span>') : '—') + '</td>' +
+        '<td>' + childDisplay + '</td>' +
+        '<td class="text-right" style="white-space:nowrap;">' +
+          (locked
+            ? '<span style="font-size:11.5px;color:var(--text-faint);">🔒</span>'
+            : ('<div class="btn-row" style="justify-content:flex-end;">' +
+                '<button type="button" class="btn btn-outline btn-sm" data-cm2-act="edit-smc-mem" data-id="' + esc(m.id) + '" title="' + (gu ? 'સુધારો' : 'Edit') + '">✏️</button>' +
+                '<button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="del-smc-mem" data-id="' + esc(m.id) + '" title="' + (gu ? 'દૂર કરો' : 'Delete') + '">🗑️</button>' +
+              '</div>')) +
+        '</td>' +
       '</tr>';
     }).join('');
 
     return (
       '<div class="stack-md">' +
-        rteBanner +
+        complianceBanner +
         '<div class="card">' +
           '<div class="card-head">' +
-            '<div><h3 class="card-title"><span>🤝</span><span>' + (gu ? 'શાળા વ્યવસ્થાપન સમિતિ (SMC) સભ્ય રજીસ્ટર' : 'SMC Member Register') + '</span></h3></div>' +
+            '<div><h3 class="card-title"><span>🤝</span><span>' + (gu ? 'શાળા વ્યવસ્થાપન સમિતિ (SMC) નું માળખું' : 'SMC Committee Structure & Members') + '</span></h3>' +
+            '<p class="card-subtitle">' + (gu ? 'વાલી સભ્યો માટે GR વિદ્યાર્થી અને શિક્ષક/સચિવ માટે સ્ટાફ સાથે સીધું લિંક — સભા હાજરી અને ઠરાવ બુકમાં આપમેળે આવશે.' : 'Link Parent members directly to GR students and Teacher/Secretary to Staff — auto-syncs with Attendance & ઠરાવ બુક.') + '</p></div>' +
             '<div class="btn-row">' +
-              '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="pdf-smc-mem">📄 ' + (gu ? 'સભ્ય યાદી PDF' : 'Members PDF') + '</button>' +
-              '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="open-smc-mem">➕ ' + (gu ? 'SMC સભ્ય ઉમેરો' : 'Add Member') + '</button>' +
+              '<button type="button" class="btn ' + (locked ? 'btn-teal' : 'btn-outline') + ' btn-sm" data-cm2-act="toggle-smc-lock">' +
+                (locked ? ('🔓 ' + (gu ? 'અનલોક કરો' : 'Unlock')) : ('🔒 ' + (gu ? 'લોક કરો' : 'Lock'))) +
+              '</button>' +
+              '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="pdf-smc-mem">📄 ' + (gu ? 'SMC માળખું PDF' : 'Structure PDF') + '</button>' +
+              (!locked ? '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="open-smc-mem">➕ ' + (gu ? 'SMC સભ્ય ઉમેરો' : 'Add Member') + '</button>' : '') +
             '</div>' +
           '</div>' +
           '<div class="card-pad">' +
             (smc.active.length
-              ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th class="text-center">#</th><th>' + (gu ? 'સભ્યનું નામ / મોબાઇલ' : 'Member / Mobile') + '</th><th>' + (gu ? 'હોદ્દો / બાળક' : 'Role / Child') + '</th><th>' + (gu ? 'મુદત (Term)' : 'Term') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>')
-              : '<div class="empty-inline-box"><div style="font-size:28px;">🤝</div><strong>' + (gu ? 'હજુ કોઈ SMC સભ્ય ઉમેરેલ નથી' : 'No SMC members added yet') + '</strong><span class="field-hint">' + (gu ? 'અધ્યક્ષ, ઉપાધ્યક્ષ, સભ્ય સચિવ (આચાર્ય) અને વાલી સભ્યો ઉમેરો — તેઓ સભા હાજરી અને ઠરાવ બુકમાં આપમેળે આવશે.' : 'Add Chairperson, Vice-Chair, Member Secretary & Parent members — they auto-populate in Attendance & ઠરાવ બુક.') + '</span></div>') +
+              ? ('<div class="table-wrap"><table class="data-table"><thead><tr>' +
+                  '<th class="text-center">' + (gu ? 'ક્રમ' : '#') + '</th>' +
+                  '<th>' + (gu ? 'હોદ્દો' : 'Role') + '</th>' +
+                  '<th>' + (gu ? 'S.M.C. પ્રકાર' : 'SMC Type') + '</th>' +
+                  '<th>' + (gu ? 'સભ્યનું નામ' : 'Member Name') + '</th>' +
+                  '<th class="text-center">' + (gu ? 'જાતિ' : 'Gender') + '</th>' +
+                  '<th>' + (gu ? 'મોબાઈલ' : 'Mobile') + '</th>' +
+                  '<th class="text-center">' + (gu ? 'બાળકનું ધોરણ' : 'Child Std') + '</th>' +
+                  '<th>' + (gu ? 'બાળકનું નામ & UID' : 'Child Name & UID') + '</th>' +
+                  '<th class="text-right">' + (gu ? 'ક્રિયા' : 'Action') + '</th>' +
+                '</tr></thead><tbody>' + rows + '</tbody></table></div>')
+              : '<div class="empty-inline-box"><div style="font-size:28px;">🤝</div><strong>' + (gu ? 'હજુ કોઈ SMC સભ્ય ઉમેરેલ નથી' : 'No SMC members added yet') + '</strong><span class="field-hint">' + (gu ? 'અધ્યક્ષ, ઉપાધ્યક્ષ, સભ્ય સચિવ (આચાર્ય), શિક્ષક, કડિયો, મહિલા પ્રતિનિધિ અને વાલી સભ્યો ઉમેરો.' : 'Add Chairperson, Vice-Chair, Member Secretary, Teacher, Local Mason, Women Rep & Parent members.') + '</span></div>') +
           '</div>' +
         '</div>' +
       '</div>'
     );
+  }
+
+  /* ---------- SSA-FORMAT SMC STRUCTURE A4 LANDSCAPE PDF (NO QUALIFICATION COLUMN) ---------- */
+  async function exportSmcStructurePdf(st, smc, lang) {
+    const gu = lang === 'gu';
+    const school = st.school || {};
+    if (!global.SS_PDF || !global.SS_PDF.renderPagesToPdf) {
+      if (global.SS_COMM_PDF) await global.SS_COMM_PDF.exportSmcMembersPdf(st.smc_members || [], school, lang);
+      return;
+    }
+    const stuMap = {};
+    (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+
+    const logoUrl = (school.logo_path && global.SS_PHOTOS) ? await global.SS_PHOTOS.getAssetDataUrl(school.logo_path) : '';
+    const signUrl = (school.principal_sign_path && global.SS_PHOTOS) ? await global.SS_PHOTOS.getAssetDataUrl(school.principal_sign_path) : '';
+    const sName = pickBi(school.school_name_en, school.school_name_gu, gu ? 'શાળાનું નામ' : 'School Name');
+    const addr = pickBi(school.address_en, school.address_gu, pickBi(school.subtitle_en, school.subtitle_gu, ''));
+    const ay = school.academic_year || '2026-27';
+    const subtitle = gu ? 'શાળા વ્યવસ્થાપન સમિતિ (S.M.C.) નું માળખું' : 'SCHOOL MANAGEMENT COMMITTEE (S.M.C.) STRUCTURE';
+    const pName = pickBi(school.principal_name_en, school.principal_name_gu, '');
+    const pDesig = gu ? (school.principal_desig_gu || 'આચાર્યશ્રી (સભ્ય સચિવ)') : (school.principal_desig_en || 'Principal (Member Secretary)');
+
+    const cell = function (inner, cls, sty) {
+      return '<div class="pdf-cell ' + (cls || '') + '" style="' + (sty || '') + '">' + inner + '</div>';
+    };
+
+    const list = smc.active || [];
+    const perPage = 16;
+    const chunks = [];
+    for (let i = 0; i < Math.max(1, list.length); i += perPage) chunks.push(list.slice(i, i + perPage));
+
+    const pages = chunks.map(function (chunk, pIdx) {
+      const rows = chunk.length ? chunk.map(function (m, idx) {
+        const roleTxt = getSmcRoleLabel(m.role_type, gu);
+        const typeTxt = getSmcTypeLabel(m.role_type, gu);
+        const ch = resolveMemberChild(m, stuMap, gu);
+        const childTxt = ch.name
+          ? (esc(ch.name) + (ch.uid ? ('<div style="font-size:7.8px;color:#475569;">UID: ' + esc(ch.uid) + '</div>') : ''))
+          : '—';
+        return '<tr>' +
+          '<td>' + cell(String(pIdx * perPage + idx + 1), '', 'font-size:8.8px;font-weight:700;') + '</td>' +
+          '<td>' + cell('<strong>' + esc(roleTxt) + '</strong>', 'pdf-cell-left', 'font-size:8.8px;') + '</td>' +
+          '<td>' + cell(esc(typeTxt), '', 'font-size:8.4px;') + '</td>' +
+          '<td>' + cell('<strong>' + esc(m.member_name) + '</strong>', 'pdf-cell-left', 'font-size:9px;') + '</td>' +
+          '<td>' + cell(m.gender === 'Female' ? (gu ? 'મહિલા' : 'Female') : (gu ? 'પુરુષ' : 'Male'), '', 'font-size:8.6px;') + '</td>' +
+          '<td>' + cell(esc(m.mobile || '—'), '', 'font-size:8.6px;') + '</td>' +
+          '<td>' + cell(esc(ch.std || '—'), '', 'font-size:8.6px;font-weight:600;') + '</td>' +
+          '<td>' + cell(childTxt, 'pdf-cell-left', 'font-size:8.6px;line-height:1.3;') + '</td>' +
+        '</tr>';
+      }).join('') : '<tr><td colspan="8">' + cell(gu ? 'કોઈ SMC સભ્ય નોંધાયેલ નથી.' : 'No SMC members recorded.', '', 'color:#64748B;') + '</td></tr>';
+
+      const normStrip =
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 10px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:6px;margin-bottom:7px;font-size:8.6px;font-weight:600;color:#1E3A5F;">' +
+          '<span>' + (gu ? ('કુલ વિદ્યાર્થી (GR): ' + smc.activeStudents + ' (નિયમ: ' + smc.minMembers + '–' + smc.maxMembers + ' સભ્યો)') : ('Active GR Students: ' + smc.activeStudents + ' (Norm: ' + smc.minMembers + '–' + smc.maxMembers + ')')) + '</span>' +
+          '<span>' + (gu ? ('કુલ SMC સભ્યો: ' + smc.total) : ('Total Members: ' + smc.total)) + '</span>' +
+          '<span>' + (gu ? ('વાલી સભ્યો: ' + smc.parents + ' (' + smc.parentPct + '%)') : ('Parents: ' + smc.parents + ' (' + smc.parentPct + '%)')) + '</span>' +
+          '<span>' + (gu ? ('મહિલા સભ્યો: ' + smc.women + ' (' + smc.womenPct + '%)') : ('Women: ' + smc.women + ' (' + smc.womenPct + '%)')) + '</span>' +
+        '</div>';
+
+      return {
+        label: subtitle + ' (' + (pIdx + 1) + '/' + chunks.length + ')',
+        html: '<div class="pdf-page landscape"><div class="pdf-sheet" style="padding:16px 18px;">' +
+          '<div>' +
+            '<div style="display:flex;align-items:center;justify-content:center;gap:12px;border-bottom:2px solid #1E3A5F;padding-bottom:6px;margin-bottom:7px;">' +
+              (logoUrl ? '<img src="' + logoUrl + '" style="width:42px;height:42px;object-fit:contain;border:1px solid #CBD5E1;border-radius:8px;padding:2px;" />' : '') +
+              '<div style="flex:1;text-align:center;">' +
+                '<div style="font-size:14.5px;font-weight:700;color:#1E3A5F;">' + esc(sName) + '</div>' +
+                (addr ? '<div style="font-size:9px;color:#475569;">' + esc(addr) + '</div>' : '') +
+                '<div style="font-size:9px;font-weight:600;color:#334155;">UDISE: ' + esc(school.udise_code || '—') + ' &bull; ' + (gu ? 'શૈક્ષણિક વર્ષ: ' : 'Academic Year: ') + esc(ay) + '</div>' +
+                '<div style="margin-top:4px;display:inline-flex;padding:3px 14px;border-radius:999px;background:#1E3A5F;color:#FFFFFF;font-size:10px;font-weight:700;">' + esc(subtitle) + '</div>' +
+              '</div>' +
+            '</div>' +
+            normStrip +
+            '<table class="pdf-table"><thead><tr style="background:#EEF4FA;">' +
+              '<th style="width:5%;">' + cell(gu ? 'ક્રમ' : '#', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
+              '<th style="width:16%;">' + cell(gu ? 'હોદ્દો' : 'Role', 'pdf-cell-left', 'font-size:8.8px;font-weight:700;') + '</th>' +
+              '<th style="width:13%;">' + cell(gu ? 'S.M.C. પ્રકાર' : 'SMC Type', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
+              '<th style="width:20%;">' + cell(gu ? 'સભ્યનું નામ' : 'Member Name', 'pdf-cell-left', 'font-size:8.8px;font-weight:700;') + '</th>' +
+              '<th style="width:8%;">' + cell(gu ? 'જાતિ' : 'Gender', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
+              '<th style="width:11%;">' + cell(gu ? 'મોબાઈલ' : 'Mobile', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
+              '<th style="width:9%;">' + cell(gu ? 'બાળકનું ધોરણ' : 'Child Std', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
+              '<th style="width:18%;">' + cell(gu ? 'બાળકનું નામ & UID' : 'Child Name & UID', 'pdf-cell-left', 'font-size:8.8px;font-weight:700;') + '</th>' +
+            '</tr></thead><tbody>' + rows + '</tbody></table>' +
+          '</div>' +
+          '<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding-top:8px;border-top:1px dashed #94A3B8;margin-top:8px;">' +
+            '<div style="text-align:center;min-width:170px;">' +
+              '<div style="height:28px;"></div>' +
+              '<div style="border-top:1px solid #334155;padding-top:3px;font-size:9.6px;font-weight:700;color:#1E3A5F;">' + (gu ? 'SMC અધ્યક્ષશ્રી સહી' : 'SMC Chairperson Sign') + '</div>' +
+            '</div>' +
+            '<div style="font-size:9px;color:#64748B;font-weight:600;">' + (gu ? 'પેજ ' : 'Page ') + (pIdx + 1) + ' / ' + chunks.length + '</div>' +
+            '<div style="text-align:center;min-width:185px;">' +
+              '<div style="height:28px;display:flex;align-items:center;justify-content:center;">' + (signUrl ? '<img src="' + signUrl + '" style="max-height:26px;max-width:110px;object-fit:contain;" />' : '') + '</div>' +
+              '<div style="border-top:1px solid #334155;padding-top:3px;font-size:9.6px;font-weight:700;color:#1E3A5F;">' + esc(pDesig) + (pName ? (' (' + esc(pName) + ')') : '') + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div></div>'
+      };
+    });
+
+    await global.SS_PDF.renderPagesToPdf(pages, global.SS_PDF.cleanFilename('SMC_Structure_' + ay) + '.pdf', { orientation: 'landscape' });
   }
 
   /* ---------- TAB 2: SMC MEETINGS, NOTICE, ATTENDANCE & OFFICIAL ઠરાવ બુક ---------- */
@@ -914,24 +1159,75 @@
   function openSmcMemberModal(editId) {
     const st = global.SS_STORE.getState();
     const gu = isGu();
+    if (isSmcLocked(st)) {
+      global.SS_UI.showToast(gu ? '🔒 SMC માળખું લોક છે — ફેરફાર કરવા પહેલા "અનલોક કરો".' : '🔒 SMC structure is locked — click Unlock first.', 'info');
+      return;
+    }
     const ex = editId ? (st.smc_members || []).find(function (m) { return m.id === editId; }) : null;
-    const roleMap = global.SS_COMM_PDF ? (gu ? global.SS_COMM_PDF.ROLE_GU : global.SS_COMM_PDF.ROLE_EN) : {};
-    const roles = ['CHAIRPERSON', 'VICE_CHAIR', 'MEMBER_SECRETARY', 'PARENT', 'TEACHER', 'LOCAL_REP', 'EDUCATIONIST'];
+    const activeStudents = (st.students || []).filter(function (s) { return s.status === 'active'; }).slice().sort(function (a, b) {
+      if (String(a.standard) !== String(b.standard)) return (parseInt(a.standard, 10) || 0) - (parseInt(b.standard, 10) || 0);
+      return (parseInt(a.roll_no, 10) || 999) - (parseInt(b.roll_no, 10) || 999);
+    });
+    const activeStaff = (st.staff || []).filter(function (t) { return t.is_active !== false; });
+    const initRole = ex ? (ex.role_type || 'PARENT') : 'PARENT';
+    const initStuId = ex ? (ex.student_id || '') : '';
+    const initStaffId = ex ? (ex.staff_id || '') : '';
+
+    const stuOpts = '<option value="">' + (gu ? '— GR વિદ્યાર્થી પસંદ કરો (વૈકલ્પિક ઓટો-ફિલ) —' : '— Link GR Student (Optional Auto-Fill) —') + '</option>' +
+      activeStudents.map(function (s) {
+        const sNm = gu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu);
+        const sStd = (gu ? 'ધો. ' : 'Std ') + s.standard + (s.division ? '-' + s.division : '');
+        return '<option value="' + esc(s.id) + '"' + (initStuId === s.id ? ' selected' : '') + '>' +
+          esc(sStd + ' • ' + sNm + (s.gr_no ? (' (GR ' + s.gr_no + ')') : '')) +
+        '</option>';
+      }).join('');
+
+    const staffOpts = '<option value="">' + (gu ? '— સ્ટાફમાંથી પસંદ કરો (વૈકલ્પિક ઓટો-ફિલ) —' : '— Link School Staff (Optional Auto-Fill) —') + '</option>' +
+      activeStaff.map(function (t) {
+        return '<option value="' + esc(t.id) + '"' + (initStaffId === t.id ? ' selected' : '') + '>' +
+          esc(pickBi(t.name_en, t.name_gu) + ' (' + pickBi(t.designation_en, t.designation_gu) + ')') +
+        '</option>';
+      }).join('');
 
     const body = '<form class="stack-md">' +
       '<div class="form-grid-2">' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'સભ્યનું પૂરું નામ*' : 'Member Full Name*') + '</label><input type="text" id="fsm-name" class="input-control" value="' + esc(ex ? ex.member_name : '') + '" /></div>' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'હોદ્દો / પ્રતિનિધિત્વ*' : 'Role*') + '</label><select id="fsm-role" class="select-control">' +
-          roles.map(function (rk) { return '<option value="' + rk + '"' + (ex && ex.role_type === rk ? ' selected' : '') + '>' + esc(roleMap[rk] || rk) + '</option>'; }).join('') +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'હોદ્દો / પ્રતિનિધિત્વ*' : 'SMC Role*') + '</label><select id="fsm-role" class="select-control">' +
+          SMC_ROLE_ORDER.map(function (rk) {
+            return '<option value="' + rk + '"' + (initRole === rk ? ' selected' : '') + '>' + esc(getSmcRoleLabel(rk, gu)) + ' — ' + esc(getSmcTypeLabel(rk, gu)) + '</option>';
+          }).join('') +
         '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'સભ્યનું પૂરું નામ*' : 'Member Full Name*') + '</label><input type="text" id="fsm-name" class="input-control" value="' + esc(ex ? ex.member_name : '') + '" /></div>' +
       '</div>' +
-      '<div class="form-grid-3">' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'જાતિ' : 'Gender') + '</label><select id="fsm-gen" class="select-control"><option value="Female"' + (ex && ex.gender === 'Female' ? ' selected' : '') + '>' + (gu ? 'મહિલા (Female)' : 'Female') + '</option><option value="Male"' + (!ex || ex.gender === 'Male' ? ' selected' : '') + '>' + (gu ? 'પુરુષ (Male)' : 'Male') + '</option></select></div>' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'કેટેગરી' : 'Category') + '</label><select id="fsm-cat" class="select-control">' + ['GEN', 'SC', 'ST', 'OBC'].map(function (c) { return '<option value="' + c + '"' + (ex && ex.category === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select></div>' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'મોબાઇલ નં.' : 'Mobile No.') + '</label><input type="tel" id="fsm-mob" maxlength="10" class="input-control" value="' + esc(ex ? ex.mobile : '') + '" /></div>' +
+
+      // Staff Link Box (shown for Member Secretary & Teacher)
+      '<div id="fsm-staff-wrap" class="sub-box stack-sm" style="display:none;">' +
+        '<div class="field-group"><label class="field-label">🔗 ' + (gu ? 'શાળા સ્ટાફ સાથે લિંક કરો (નામ, મોબાઈલ અને જાતિ ઓટો-ભરાશે)' : 'Link to School Staff (Auto-fills Name, Mobile & Gender)') + '</label>' +
+          '<select id="fsm-staff-id" class="select-control">' + staffOpts + '</select></div>' +
       '</div>' +
+
+      // GR Student Link Box (shown for Parent / Chairperson / Vice-Chair / Women Rep)
+      '<div id="fsm-stu-wrap" class="sub-box stack-sm" style="display:none;">' +
+        '<div class="field-group"><label class="field-label">🔗 ' + (gu ? 'વાલીના બાળકને GR માંથી પસંદ કરો (ધોરણ, નામ & UID ઓટો-ભરાશે)' : 'Link Child from GR (Auto-fills Std, Name & Child UID)') + '</label>' +
+          '<select id="fsm-stu-id" class="select-control">' + stuOpts + '</select></div>' +
+        '<div class="form-grid-3">' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'બાળકનું ધોરણ' : 'Child Std') + '</label><input type="text" id="fsm-cstd" class="input-control" value="' + esc(ex ? (ex.child_std || '') : '') + '" placeholder="દા.ત. ધો. 9-A" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'બાળકનું નામ' : 'Child Name') + '</label><input type="text" id="fsm-cname" class="input-control" value="' + esc(ex ? (ex.child_name || ex.child_info || '') : '') + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'ચાઈલ્ડ UID' : 'Child UID') + '</label><input type="text" id="fsm-cuid" class="input-control fin-num" value="' + esc(ex ? (ex.child_uid || '') : '') + '" /></div>' +
+        '</div>' +
+      '</div>' +
+
       '<div class="form-grid-3">' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'અભ્યાસ કરતા બાળકની વિગત' : 'Child / Std Info') + '</label><input type="text" id="fsm-child" class="input-control" value="' + esc(ex ? ex.child_info : '') + '" placeholder="દા.ત., ધો. 9-A" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'જાતિ (Gender)' : 'Gender') + '</label><select id="fsm-gen" class="select-control">' +
+          '<option value="Female"' + (ex && ex.gender === 'Female' ? ' selected' : '') + '>' + (gu ? 'મહિલા (Female)' : 'Female') + '</option>' +
+          '<option value="Male"' + (!ex || ex.gender === 'Male' ? ' selected' : '') + '>' + (gu ? 'પુરુષ (Male)' : 'Male') + '</option>' +
+        '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'કેટેગરી' : 'Category') + '</label><select id="fsm-cat" class="select-control">' +
+          ['GEN', 'SC', 'ST', 'OBC'].map(function (c) { return '<option value="' + c + '"' + (ex && ex.category === c ? ' selected' : '') + '>' + c + '</option>'; }).join('') +
+        '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'મોબાઇલ નં.' : 'Mobile No.') + '</label><input type="tel" id="fsm-mob" maxlength="10" inputmode="numeric" class="input-control fin-num" value="' + esc(ex ? ex.mobile : '') + '" /></div>' +
+      '</div>' +
+
+      '<div class="form-grid-2">' +
         '<div class="field-group"><label class="field-label">' + (gu ? 'મુદત શરૂ તારીખ' : 'Term Start') + '</label><input type="date" id="fsm-ts" class="input-control" value="' + esc(ex && ex.term_start ? String(ex.term_start).slice(0, 10) : '') + '" /></div>' +
         '<div class="field-group"><label class="field-label">' + (gu ? 'મુદત પૂર્ણ તારીખ' : 'Term End') + '</label><input type="date" id="fsm-te" class="input-control" value="' + esc(ex && ex.term_end ? String(ex.term_end).slice(0, 10) : '') + '" /></div>' +
       '</div>' +
@@ -940,21 +1236,84 @@
       '<button type="button" id="fsm-save" class="btn btn-teal btn-sm">💾 ' + (gu ? 'સભ્ય સેવ કરો' : 'Save Member') + '</button>';
     global.SS_UI.openModal(ex ? (gu ? '✏️ SMC સભ્ય સુધારો' : '✏️ Edit SMC Member') : (gu ? '🤝 નવો SMC સભ્ય ઉમેરો' : '🤝 Add SMC Member'), body, foot);
 
+    const roleEl = document.getElementById('fsm-role');
+    const staffWrap = document.getElementById('fsm-staff-wrap');
+    const stuWrap = document.getElementById('fsm-stu-wrap');
+    const syncRoleBoxes = function (autoGender) {
+      const rk = roleEl.value;
+      const meta = SMC_ROLE_META[rk] || { isParent: false, isStaff: false };
+      staffWrap.style.display = meta.isStaff ? '' : 'none';
+      stuWrap.style.display = meta.isParent ? '' : 'none';
+      if (autoGender && rk === 'WOMAN_REP') {
+        document.getElementById('fsm-gen').value = 'Female';
+      }
+    };
+    syncRoleBoxes(false);
+    roleEl.addEventListener('change', function () { syncRoleBoxes(true); });
+
+    // Auto-fill from Staff selection
+    document.getElementById('fsm-staff-id').addEventListener('change', function () {
+      const tr = activeStaff.find(function (t) { return t.id === this.value; }, this);
+      if (!tr) return;
+      document.getElementById('fsm-name').value = pickBi(tr.name_en, tr.name_gu);
+      if (tr.mobile) document.getElementById('fsm-mob').value = String(tr.mobile).replace(/\D/g, '').slice(0, 10);
+      if (tr.gender === 'Female' || tr.gender === 'Male') document.getElementById('fsm-gen').value = tr.gender;
+      if (['GEN', 'SC', 'ST', 'OBC'].includes(tr.social_category)) document.getElementById('fsm-cat').value = tr.social_category;
+    });
+
+    // Auto-fill from GR Student selection
+    document.getElementById('fsm-stu-id').addEventListener('change', function () {
+      const s = activeStudents.find(function (x) { return x.id === this.value; }, this);
+      if (!s) return;
+      const sStd = (gu ? 'ધો. ' : 'Std ') + s.standard + (s.division ? '-' + s.division : '');
+      const sNm = gu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu);
+      document.getElementById('fsm-cstd').value = sStd;
+      document.getElementById('fsm-cname').value = sNm;
+      document.getElementById('fsm-cuid').value = s.child_uid || '';
+      const mobEl = document.getElementById('fsm-mob');
+      if (!mobEl.value.trim()) {
+        const ph = s.contact_no || s.mother_mobile || '';
+        if (ph) mobEl.value = String(ph).replace(/\D/g, '').slice(0, 10);
+      }
+      if (['GEN', 'SC', 'ST', 'OBC'].includes(s.category)) {
+        document.getElementById('fsm-cat').value = s.category;
+      }
+      const nmEl = document.getElementById('fsm-name');
+      if (!nmEl.value.trim()) {
+        const isWoman = roleEl.value === 'WOMAN_REP' || document.getElementById('fsm-gen').value === 'Female';
+        const suggested = isWoman ? (s.mother_full_name || s.father_name || '') : (s.father_name || s.mother_full_name || '');
+        if (suggested) nmEl.value = suggested;
+      }
+    });
+
     document.getElementById('fsm-save').addEventListener('click', function () {
       const nm = (document.getElementById('fsm-name').value || '').trim();
       if (!nm) { global.SS_UI.showToast(gu ? 'સભ્યનું નામ દાખલ કરો.' : 'Enter member name.', 'error'); return; }
-      const roleVal = document.getElementById('fsm-role').value;
+      const roleVal = roleEl.value;
+      const meta = SMC_ROLE_META[roleVal] || { isParent: false, isStaff: false };
+      const stuId = meta.isParent ? (document.getElementById('fsm-stu-id').value || null) : null;
+      const staffId = meta.isStaff ? (document.getElementById('fsm-staff-id').value || null) : null;
+      const cStd = meta.isParent ? (document.getElementById('fsm-cstd').value || '').trim() : '';
+      const cName = meta.isParent ? (document.getElementById('fsm-cname').value || '').trim() : '';
+      const cUid = meta.isParent ? (document.getElementById('fsm-cuid').value || '').trim() : '';
+      const combinedChild = [cStd, cName, cUid ? ('UID: ' + cUid) : ''].filter(Boolean).join(' — ');
+
       global.SS_STORE.upsertRow('smc_members', {
         id: ex ? ex.id : undefined,
         academic_year: (st.school && st.school.academic_year) || '2026-27',
         member_name: nm,
         role_type: roleVal,
-        designation_gu: (global.SS_COMM_PDF && global.SS_COMM_PDF.ROLE_GU[roleVal]) || '',
+        designation_gu: getSmcRoleLabel(roleVal, true),
         gender: document.getElementById('fsm-gen').value,
         category: document.getElementById('fsm-cat').value,
-        mobile: (document.getElementById('fsm-mob').value || '').trim(),
-        child_info: (document.getElementById('fsm-child').value || '').trim(),
-        address: '',
+        mobile: (document.getElementById('fsm-mob').value || '').replace(/\D/g, '').slice(0, 10),
+        student_id: stuId,
+        staff_id: staffId,
+        child_std: cStd,
+        child_name: cName,
+        child_uid: cUid,
+        child_info: combinedChild,
+        address: ex ? (ex.address || '') : '',
         term_start: document.getElementById('fsm-ts').value || null,
         term_end: document.getElementById('fsm-te').value || null,
         is_active: true,
@@ -1616,9 +1975,19 @@
       const gu = lang === 'gu';
 
       if (act === 'tab') { activeTab = val; activeBalId = null; refresh(); }
+      else if (act === 'toggle-smc-lock') {
+        const nextLock = !isSmcLocked(st);
+        setSmcLocked(st, nextLock);
+        global.SS_UI.showToast(nextLock ? (gu ? '🔒 SMC માળખું લોક થયું!' : '🔒 SMC structure locked!') : (gu ? '🔓 SMC માળખું અનલોક થયું — હવે ફેરફાર શક્ય છે.' : '🔓 SMC structure unlocked!'), 'info');
+        refresh();
+      }
       else if (act === 'open-smc-mem') { openSmcMemberModal(null); }
       else if (act === 'edit-smc-mem') { openSmcMemberModal(id); }
       else if (act === 'del-smc-mem') {
+        if (isSmcLocked(st)) {
+          global.SS_UI.showToast(gu ? '🔒 SMC માળખું લોક છે — પહેલા અનલોક કરો.' : '🔒 SMC structure is locked.', 'info');
+          return;
+        }
         global.SS_UI.openConfirm(gu ? 'SMC સભ્ય દૂર કરવા છે?' : 'Delete SMC Member?', gu ? 'આ સભ્ય SMC યાદીમાંથી દૂર થશે.' : 'Remove this member from SMC?', function () {
           global.SS_STORE.deleteRow('smc_members', id);
           refresh();
@@ -1847,7 +2216,7 @@
         }
       }
       // PDF & Excel exports
-      else if (act === 'pdf-smc-mem') { await global.SS_COMM_PDF.exportSmcMembersPdf(st.smc_members || [], st.school, lang); }
+      else if (act === 'pdf-smc-mem') { await exportSmcStructurePdf(st, getSmcStats(st), lang); }
       else if (act === 'pdf-smc-notice') {
         const mt = (st.smc_meetings || []).find(function (x) { return x.id === id; });
         if (mt) await global.SS_COMM_PDF.exportSmcNoticePdf(mt, st.smc_members || [], st.school, lang);
