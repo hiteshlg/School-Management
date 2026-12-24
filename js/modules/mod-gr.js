@@ -209,19 +209,25 @@
         }).join('') + '</div>'
       : '<div class="empty-inline-box"><div style="font-size:32px;">🗂️</div><div style="font-weight:700;color:var(--navy-800);">' +
           (students.length === 0 ? (isGu ? 'હજુ કોઈ વિદ્યાર્થી GR માં નોંધાયેલ નથી' : 'No students registered in GR yet') : (isGu ? 'આ ફિલ્ટર મુજબ કોઈ વિદ્યાર્થી મળ્યો નથી.' : 'No students match your filters.')) +
-        '</div><button type="button" class="btn btn-teal btn-sm" style="margin-top:8px;" id="btn-gr-add-empty">➕ ' + (isGu ? 'પ્રથમ વિદ્યાર્થી ઉમેરો' : 'Add First Student') + '</button></div>';
+        '</div><div class="btn-row" style="justify-content:center;margin-top:10px;">' +
+          '<button type="button" class="btn btn-teal btn-sm" id="btn-gr-add-empty">➕ ' + (isGu ? 'પ્રથમ વિદ્યાર્થી ઉમેરો' : 'Add First Student') + '</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" id="btn-gr-bulk-empty">📥 ' + (isGu ? 'બલ્ક Excel ઉમેરો' : 'Bulk Excel Add') + '</button>' +
+          '<button type="button" class="btn btn-outline btn-sm" id="btn-gr-restore-empty">📤 ' + (isGu ? 'GR રિસ્ટોર / Offline GR' : 'Restore GR JSON') + '</button>' +
+        '</div></div>';
 
     return (
       '<div class="stack-lg">' +
         // Quick Tools & Filters Card
         '<div class="card">' +
           '<div class="card-pad stack-md">' +
-            '<div class="btn-row" style="justify-content:space-between;">' +
+            '<div class="btn-row" style="justify-content:space-between;align-items:center;gap:8px;">' +
               '<div class="btn-row">' +
+                '<button type="button" id="btn-gr-bulk-excel" class="btn btn-primary btn-sm">📥 ' + (isGu ? 'બલ્ક Excel ઉમેરો' : 'Bulk Excel Add') + '</button>' +
+                '<button type="button" id="btn-gr-backup" class="btn btn-teal btn-sm">💾 ' + (isGu ? 'GR બેકઅપ' : 'GR Backup') + '</button>' +
+                '<button type="button" id="btn-gr-restore" class="btn btn-outline btn-sm">📤 ' + (isGu ? 'GR રિસ્ટોર / Offline GR' : 'GR Restore / Import') + '</button>' +
                 '<button type="button" id="btn-gr-roll-util" class="chip-preset">🔢 ' + (isGu ? 'રોલ નંબર ગોઠવણી' : 'Roll Assigner') + '</button>' +
                 '<button type="button" id="btn-gr-promo-util" class="chip-preset">🎓 ' + (isGu ? 'વર્ગ બઢતી' : 'Year Promotion') + '</button>' +
               '</div>' +
-              '<span style="font-size:12px;color:var(--text-muted);">' + (isGu ? 'તમામ GR PDF અને Excel રિપોર્ટ્સ વિભાગમાં ઉપલબ્ધ છે.' : 'All GR PDFs & Excel available in Reports.') + '</span>' +
             '</div>' +
 
             '<input type="search" id="gr-search-inp" class="input-control" style="height:42px;" value="' + esc(searchQuery) + '" placeholder="' + (isGu ? 'નામ (ગુજરાતી/અંગ્રેજી), GR નં., મોબાઇલ અથવા PEN થી શોધો...' : 'Search by Name (GU/EN), GR No., Mobile, or PEN...') + '" />' +
@@ -917,6 +923,837 @@
 
 
   /* ---------- BIND MAIN REGISTER / IO / TARIJ EVENTS ---------- */
+
+  /* ========================================================================
+     v2.4.2 GR BACKUP, GR RESTORE (SUITE + OFFLINE-GR) & BULK EXCEL ADD
+     ======================================================================== */
+  function grGujDigitsToEn(v) {
+    const guj = ['૦', '૧', '૨', '૩', '૪', '૫', '૬', '૭', '૮', '૯'];
+    return String(v === null || v === undefined ? '' : v).replace(/[૦-૯]/g, function (ch) {
+      const idx = guj.indexOf(ch);
+      return idx >= 0 ? String(idx) : ch;
+    });
+  }
+
+  function grNormDateIso(raw) {
+    if (raw === null || raw === undefined || raw === '') return null;
+    if (typeof raw === 'number' && Number.isFinite(raw) && raw > 10000 && raw < 80000) {
+      const dt = new Date(Math.round((raw - 25569) * 86400 * 1000));
+      if (!isNaN(dt.getTime())) return dt.toISOString().slice(0, 10);
+    }
+    const s = grGujDigitsToEn(raw).trim();
+    if (!s) return null;
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    const dmy = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/);
+    if (dmy) {
+      const dd = dmy[1].padStart(2, '0');
+      const mm = dmy[2].padStart(2, '0');
+      const yyyy = dmy[3];
+      if (parseInt(mm, 10) >= 1 && parseInt(mm, 10) <= 12 && parseInt(dd, 10) >= 1 && parseInt(dd, 10) <= 31) {
+        return yyyy + '-' + mm + '-' + dd;
+      }
+    }
+    const num = Number(s);
+    if (Number.isFinite(num) && num > 10000 && num < 80000) {
+      const dt2 = new Date(Math.round((num - 25569) * 86400 * 1000));
+      if (!isNaN(dt2.getTime())) return dt2.toISOString().slice(0, 10);
+    }
+    return null;
+  }
+
+  function grNormStd(raw) {
+    const s = grGujDigitsToEn(raw).trim();
+    const m = s.match(/(12|11|10|9)/);
+    return m ? m[1] : '9';
+  }
+
+  function grNormGender(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (!s) return '';
+    if (/^(b|boy|male|m|કુમાર|છોકરો|પુરુષ)/.test(s) || s.indexOf('boy') !== -1 || s.indexOf('કુમાર') !== -1) return 'Boy';
+    if (/^(g|girl|female|f|કન્યા|છોકરી|સ્ત્રી)/.test(s) || s.indexOf('girl') !== -1 || s.indexOf('કન્યા') !== -1) return 'Girl';
+    return '';
+  }
+
+  function grNormCategory(raw) {
+    const s = String(raw || '').trim().toUpperCase();
+    if (!s) return '';
+    if (s.indexOf('OBC') !== -1 || s.indexOf('SEBC') !== -1 || s.indexOf('બક્ષી') !== -1 || s.indexOf('સા.શૈ') !== -1) return 'OBC';
+    if (s === 'ST' || s.indexOf('અનુ. જન') !== -1 || s.indexOf('જનજાતિ') !== -1 || s.indexOf('S.T') !== -1) return 'ST';
+    if (s === 'SC' || s.indexOf('અનુ. જાતિ') !== -1 || s.indexOf('S.C') !== -1) return 'SC';
+    if (s.indexOf('GEN') !== -1 || s.indexOf('OPEN') !== -1 || s.indexOf('બિન') !== -1 || s.indexOf('સામાન્ય') !== -1) return 'GEN';
+    return '';
+  }
+
+  function grNormStream(raw, std) {
+    if (std !== '11' && std !== '12') return '';
+    const s = String(raw || '').trim().toLowerCase();
+    if (/sci|વિજ્ઞાન|સાયન્સ/.test(s)) return 'Science';
+    if (/com|વાણિજ્ય|કોમર્સ/.test(s)) return 'Commerce';
+    if (/art|વિનયન|આર્ટ્સ/.test(s)) return 'Arts';
+    return '';
+  }
+
+  function grNormStatus(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (s === 'active' || s === 'draft' || s === 'lc_issued' || s === 'passed_out') return s;
+    if (s.indexOf('lc') !== -1) return 'lc_issued';
+    if (s.indexOf('pass') !== -1) return 'passed_out';
+    if (s.indexOf('draft') !== -1 || s.indexOf('ડ્રાફ્ટ') !== -1) return 'draft';
+    return 'active';
+  }
+
+  function grNormAdmSource(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (s === 'opening' || s === 'parent_application' || s === 'other_school_lc' || s === 'rte_age') return s;
+    if (s.indexOf('lc') !== -1) return 'other_school_lc';
+    if (s.indexOf('rte') !== -1) return 'rte_age';
+    if (s.indexOf('open') !== -1) return 'opening';
+    return 'parent_application';
+  }
+
+  function grNormLeavingCat(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    if (s === 'lc_issued' || s === 'continuous_absence' || s === 'death_accidental' || s === 'dropout') return s;
+    return '';
+  }
+
+  function grNormMinority(raw) {
+    const s = String(raw || '').trim().toLowerCase();
+    return (s === 'yes' || s === 'true' || s === '1' || s === 'હા') ? 'Yes' : 'No';
+  }
+
+  function grIsUuid(v) {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(v || '').trim());
+  }
+
+  // Maps EITHER Offline-GR camelCase student OR Suite snake_case student into strict 52-column Postgres students row
+  function mapAnyStudentToDbRow(raw, fallbackAy, classes, calc) {
+    const g = function (snake, camel, fb) {
+      if (raw && raw[snake] !== undefined && raw[snake] !== null && String(raw[snake]).trim() !== '') return String(raw[snake]).trim();
+      if (raw && camel && raw[camel] !== undefined && raw[camel] !== null && String(raw[camel]).trim() !== '') return String(raw[camel]).trim();
+      return fb !== undefined ? fb : '';
+    };
+    const std = grNormStd(g('standard', 'standard', '9'));
+    const stream = grNormStream(g('stream', 'stream', ''), std);
+    const div = grGujDigitsToEn(g('division', 'division', 'A')).toUpperCase().slice(0, 4) || 'A';
+    const grNo = grGujDigitsToEn(g('gr_no', 'grNo', '')).trim();
+    const ay = g('academic_year', 'academicYear', fallbackAy || '2026-27');
+
+    const row = {
+      id: grIsUuid(raw && raw.id) ? raw.id : undefined,
+      gr_no: grNo,
+      status: grNormStatus(g('status', 'status', 'active')),
+      academic_year: ay,
+      class_id: null,
+      standard: std,
+      stream: stream,
+      division: div,
+      roll_no: grGujDigitsToEn(g('roll_no', 'rollNo', '')),
+      photo_path: g('photo_path', '', ''),
+      full_name_gu: g('full_name_gu', 'fullNameGuj', ''),
+      full_name_en: g('full_name_en', 'fullNameEng', '').toUpperCase(),
+      gender: grNormGender(g('gender', 'gender', '')),
+      father_name: g('father_name', 'fatherName', ''),
+      dob: grNormDateIso(raw ? (raw.dob !== undefined ? raw.dob : '') : ''),
+      birth_place: g('birth_place', 'birthPlace', ''),
+      admission_date: grNormDateIso(raw ? (raw.admission_date !== undefined ? raw.admission_date : raw.admissionDate) : ''),
+      admission_source: grNormAdmSource(g('admission_source', 'admissionSource', 'parent_application')),
+      admitted_std: grGujDigitsToEn(g('admitted_std', 'admittedStd', std)).slice(0, 4) || std,
+      admitted_div: grGujDigitsToEn(g('admitted_div', 'admittedDiv', div)).toUpperCase().slice(0, 4) || div,
+      previous_school: g('previous_school', 'previousSchool', ''),
+      native_place: g('native_place', 'nativePlace', ''),
+      mother_tongue: g('mother_tongue', 'motherTongue', 'ગુજરાતી'),
+      birthmark: g('birthmark', 'birthmark', ''),
+      fee_exemption: g('fee_exemption', 'feeExemption', 'No'),
+      aadhaar_no: grGujDigitsToEn(g('aadhaar_no', 'aadhaarNo', '')).replace(/\D/g, '').slice(0, 12),
+      child_uid: grGujDigitsToEn(g('child_uid', 'childUid', '')),
+      apaar_id: grGujDigitsToEn(g('apaar_id', 'apaarId', '')).replace(/\D/g, '').slice(0, 12),
+      pen_id: grGujDigitsToEn(g('pen_id', 'penId', '')).replace(/\D/g, '').slice(0, 11),
+      father_first_name: g('father_first_name', 'fatherFirstName', ''),
+      grandfather_name: g('grandfather_name', 'grandfatherName', ''),
+      father_occupation: g('father_occupation', 'fatherOccupation', ''),
+      mother_full_name: g('mother_full_name', 'motherFullName', ''),
+      mother_occupation: g('mother_occupation', 'motherOccupation', ''),
+      contact_no: grGujDigitsToEn(g('contact_no', 'contactNo', '')).replace(/\D/g, '').slice(0, 10),
+      mother_mobile: grGujDigitsToEn(g('mother_mobile', 'motherMobile', '')).replace(/\D/g, '').slice(0, 10),
+      email: g('email', 'email', ''),
+      address: g('address', 'address', ''),
+      village_city: g('village_city', 'villageCity', ''),
+      pincode: grGujDigitsToEn(g('pincode', 'pincode', '')).replace(/\D/g, '').slice(0, 6),
+      category: grNormCategory(g('category', 'category', '')),
+      caste: g('caste', 'caste', ''),
+      sub_caste: g('sub_caste', 'subCaste', ''),
+      religion: g('religion', 'religion', 'હિન્દુ'),
+      minority_status: grNormMinority(g('minority_status', 'minorityStatus', 'No')),
+      blood_group: g('blood_group', 'bloodGroup', '').slice(0, 6),
+      height_cm: grGujDigitsToEn(g('height_cm', 'heightCm', '')),
+      weight_kg: grGujDigitsToEn(g('weight_kg', 'weightKg', '')),
+      bank_name: g('bank_name', 'bankName', ''),
+      bank_branch: g('bank_branch', 'bankBranch', ''),
+      ifsc_code: g('ifsc_code', 'ifscCode', '').toUpperCase().slice(0, 11),
+      account_holder_name: g('account_holder_name', 'accountHolderName', ''),
+      account_no: grGujDigitsToEn(g('account_no', 'accountNo', '')),
+      ration_card_no: g('ration_card_no', 'rationCardNo', ''),
+      board_seat_no: g('board_seat_no', 'boardSeatNo', '').toUpperCase(),
+      board_reg_no: g('board_reg_no', 'boardRegNo', '').toUpperCase(),
+      lc_no: g('lc_no', 'lcNo', ''),
+      leaving_date: grNormDateIso(raw ? (raw.leaving_date !== undefined ? raw.leaving_date : raw.leavingDate) : ''),
+      leaving_reason: g('leaving_reason', 'leavingReason', ''),
+      leaving_category: grNormLeavingCat(g('leaving_category', 'leavingCategory', ''))
+    };
+    return calc.sanitizeStudentForDb(row, classes || []);
+  }
+
+  /* ---------- 1. DEDICATED GR-ONLY JSON BACKUP (WITH STUDENT PHOTOS) ---------- */
+  async function runGrOnlyBackup(st, isGu) {
+    const students = st.students || [];
+    if (!students.length) {
+      global.SS_UI.showToast(isGu ? 'બેકઅપ લેવા માટે GR માં હજુ કોઈ વિદ્યાર્થી નથી.' : 'No GR students to back up yet.', 'error');
+      return;
+    }
+    const photosMap = {};
+    if (global.SS_PHOTOS) {
+      for (let i = 0; i < students.length; i++) {
+        const s = students[i];
+        if (s.photo_path) {
+          try {
+            const url = await global.SS_PHOTOS.getAssetDataUrl(s.photo_path);
+            if (url && url.indexOf('data:image/') === 0) photosMap[s.photo_path] = url;
+          } catch (e) { /* skip unreachable photo */ }
+        }
+      }
+    }
+    const exportedAt = new Date().toISOString();
+    const payload = {
+      format: 'ss_suite_gr_backup_v1',
+      version: 1,
+      exportedAt: exportedAt,
+      udiseCode: (st.school && st.school.udise_code) || 'Local',
+      academicYear: (st.school && st.school.academic_year) || '2026-27',
+      students: students,
+      tarij_overrides: st.tarij_overrides || [],
+      gr_divyang: st.gr_divyang || [],
+      photos: photosMap
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'GR_Backup_' + payload.udiseCode + '_' + exportedAt.slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    global.SS_UI.showToast(
+      isGu
+        ? ('💾 GR બેકઅપ ડાઉનલોડ થયો! (' + students.length + ' વિદ્યાર્થીઓ, ' + Object.keys(photosMap).length + ' ફોટા)')
+        : ('💾 GR Backup downloaded! (' + students.length + ' students, ' + Object.keys(photosMap).length + ' photos)'),
+      'success'
+    );
+  }
+
+  /* ---------- 2. GR RESTORE / IMPORT MODAL (SUPPORTS SUITE GR JSON + OFFLINE GR JSON) ---------- */
+  function openGrRestoreModal(st, isGu, rootContainer) {
+    const calc = getCalc();
+    const { esc } = global.SS_I18N;
+    let parsedBundle = null;
+
+    const body = '<div class="stack-md">' +
+      '<div class="sub-box stack-sm">' +
+        '<div style="font-weight:700;font-size:13px;color:var(--navy-800);">' + (isGu ? '📂 GR બેકઅપ JSON ફાઇલ પસંદ કરો' : '📂 Select GR Backup JSON File') + '</div>' +
+        '<div class="field-hint">' + (isGu ? 'આ ટૂલ બંને ફોર્મેટ ઓળખે છે: (૧) આ એપનો "GR બેકઅપ JSON" અને (૨) અગાઉના "Offline GR Webapp" નો JSON બેકઅપ. સ્ટાફ, હિસાબ, SMC કે OMR ડેટા બિલકુલ બદલાશે નહીં.' : 'Auto-detects both: (1) Suite GR Backup JSON and (2) Standalone Offline GR Webapp JSON backup. Never alters Staff, Finance, SMC, or OMR modules.') + '</div>' +
+        '<input type="file" id="gr-res-file" accept=".json,application/json" class="input-control" />' +
+      '</div>' +
+      '<div id="gr-res-preview" class="sub-box" style="display:none;"></div>' +
+      '<div id="gr-res-opts" class="stack-sm" style="display:none;">' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'ડુપ્લિકેટ GR નંબર માટે નિયમ' : 'Duplicate GR No. Handling') + '</label>' +
+          '<select id="gr-res-dup" class="select-control">' +
+            '<option value="skip">' + (isGu ? 'પહેલેથી રહેલા GR નંબર છોડી દો (Safe Merge — ભલામણ)' : 'Skip existing GR Numbers (Safe Merge — Recommended)') + '</option>' +
+            '<option value="overwrite">' + (isGu ? 'મેચ થતા GR નંબર અપડેટ કરો (Overwrite Matching GR)' : 'Update / Overwrite matching GR Numbers') + '</option>' +
+          '</select>' +
+        '</div>' +
+        '<label class="check-pill"><input type="checkbox" id="gr-res-skipsamp" checked /> ' + (isGu ? 'નમૂના વિદ્યાર્થીઓ (isSample) છોડી દો' : 'Skip demo sample students (isSample)') + '</label>' +
+        '<label class="check-pill"><input type="checkbox" id="gr-res-photos" checked /> ' + (isGu ? 'બેકઅપમાં રહેલા વિદ્યાર્થી ફોટા પણ રિસ્ટોર કરો' : 'Restore embedded student photos (JPEG/PNG)') + '</label>' +
+        '<label class="check-pill"><input type="checkbox" id="gr-res-tarij" checked /> ' + (isGu ? 'GR તારીજ ઓવરરાઈડ પણ રિસ્ટોર કરો' : 'Import GR Tarij overrides as well') + '</label>' +
+      '</div>' +
+    '</div>';
+
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (isGu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="gr-res-run" class="btn btn-teal btn-sm" disabled>📤 ' + (isGu ? 'GR રિસ્ટોર & સિંક કરો' : 'Restore GR & Sync') + '</button>';
+    global.SS_UI.openModal(isGu ? '📤 GR રિસ્ટોર અને Offline GR JSON આયાત' : '📤 GR Restore & Offline GR JSON Import', body, foot);
+
+    document.getElementById('gr-res-file').addEventListener('change', function (e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        try {
+          const json = JSON.parse(ev.target.result);
+          const rawStudents = Array.isArray(json) ? json : (Array.isArray(json.students) ? json.students : null);
+          if (!rawStudents) {
+            throw new Error('No students array found');
+          }
+          const isOfflineGr = Boolean(
+            (json && json.settings && json.settings.schoolNameGuj !== undefined) ||
+            rawStudents.some(function (s) { return s && (s.fullNameGuj !== undefined || s.grNo !== undefined); })
+          );
+          const sampleCnt = rawStudents.filter(function (s) { return s && s.isSample === true; }).length;
+          const realPhotoCnt = rawStudents.filter(function (s) {
+            const p = s && s.photo;
+            return typeof p === 'string' && /^data:image\/(jpeg|jpg|png|webp)/i.test(p);
+          }).length + (json && json.photos ? Object.keys(json.photos).length : 0);
+
+          parsedBundle = { json: json, students: rawStudents, isOfflineGr: isOfflineGr };
+          const prev = document.getElementById('gr-res-preview');
+          const opts = document.getElementById('gr-res-opts');
+          const runBtn = document.getElementById('gr-res-run');
+
+          prev.style.display = 'block';
+          opts.style.display = 'flex';
+          runBtn.disabled = false;
+
+          const fmtLabel = isOfflineGr
+            ? (isGu ? 'Offline GR Webapp JSON બેકઅપ (ઓટો-મેપિંગ તૈયાર)' : 'Offline GR Webapp JSON Backup (Auto-Mapping Ready)')
+            : (isGu ? 'School Suite GR JSON બેકઅપ' : 'School Suite GR JSON Backup');
+
+          prev.innerHTML =
+            '<div style="font-weight:700;color:var(--success-700);margin-bottom:4px;">✅ ' + esc(fmtLabel) + '</div>' +
+            '<div style="font-size:12.5px;color:var(--navy-800);">' +
+              (isGu ? 'કુલ વિદ્યાર્થીઓ: ' : 'Total Students: ') + '<strong>' + rawStudents.length + '</strong>' +
+              (sampleCnt ? (' • ' + (isGu ? 'નમૂના ડેટા: ' : 'Samples: ') + '<strong>' + sampleCnt + '</strong>') : '') +
+              ' • ' + (isGu ? 'ફોટા મળ્યા: ' : 'Photos found: ') + '<strong>' + realPhotoCnt + '</strong>' +
+            '</div>';
+        } catch (err) {
+          parsedBundle = null;
+          document.getElementById('gr-res-preview').style.display = 'block';
+          document.getElementById('gr-res-preview').innerHTML = '<span style="color:var(--danger-700);font-weight:600;">❌ ' + (isGu ? 'અમાન્ય JSON ફાઇલ છે — students યાદી મળી નથી.' : 'Invalid JSON file — no students array found.') + '</span>';
+          document.getElementById('gr-res-opts').style.display = 'none';
+          document.getElementById('gr-res-run').disabled = true;
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById('gr-res-run').addEventListener('click', async function () {
+      if (!parsedBundle) return;
+      const runBtn = document.getElementById('gr-res-run');
+      runBtn.disabled = true;
+      runBtn.textContent = isGu ? '⏳ રિસ્ટોર થઈ રહ્યું છે...' : '⏳ Restoring...';
+
+      try {
+        const curState = global.SS_STORE.getState();
+        const ay = (curState.school && curState.school.academic_year) || '2026-27';
+        const classes = curState.classes || [];
+        const dupMode = document.getElementById('gr-res-dup').value;
+        const skipSamples = Boolean(document.getElementById('gr-res-skipsamp').checked);
+        const doPhotos = Boolean(document.getElementById('gr-res-photos').checked);
+        const doTarij = Boolean(document.getElementById('gr-res-tarij').checked);
+
+        const existingByGr = {};
+        let maxGrNum = 0;
+        (curState.students || []).forEach(function (s) {
+          const g = String(s.gr_no || '').trim();
+          if (g) existingByGr[g] = s;
+          const n = parseInt(g, 10);
+          if (Number.isFinite(n) && n > maxGrNum) maxGrNum = n;
+        });
+
+        const photosDict = (parsedBundle.json && parsedBundle.json.photos && typeof parsedBundle.json.photos === 'object') ? parsedBundle.json.photos : {};
+        const seenInBatch = new Set();
+        let added = 0, updated = 0, skipped = 0, photoSaved = 0;
+
+        for (let i = 0; i < parsedBundle.students.length; i++) {
+          const raw = parsedBundle.students[i];
+          if (!raw || typeof raw !== 'object') { skipped++; continue; }
+          if (skipSamples && raw.isSample === true) { skipped++; continue; }
+
+          const mapped = mapAnyStudentToDbRow(raw, ay, classes, calc);
+          if (!mapped.gr_no) {
+            maxGrNum++;
+            mapped.gr_no = String(maxGrNum);
+          }
+          if (seenInBatch.has(mapped.gr_no)) { skipped++; continue; }
+          seenInBatch.add(mapped.gr_no);
+
+          const ex = existingByGr[mapped.gr_no];
+          if (ex && dupMode === 'skip') { skipped++; continue; }
+
+          const targetId = ex ? ex.id : (mapped.id || global.SS_STORE.genUuid());
+          mapped.id = targetId;
+
+          // Restore real student photo (JPEG/PNG/WEBP — skip SVG placeholder avatars)
+          if (doPhotos && global.SS_PHOTOS) {
+            let photoDataUrl = '';
+            if (typeof raw.photo === 'string' && /^data:image\/(jpeg|jpg|png|webp)/i.test(raw.photo)) {
+              photoDataUrl = raw.photo;
+            } else if (raw.photo_path && typeof photosDict[raw.photo_path] === 'string' && /^data:image\/(jpeg|jpg|png|webp)/i.test(photosDict[raw.photo_path])) {
+              photoDataUrl = photosDict[raw.photo_path];
+            }
+            if (photoDataUrl) {
+              try {
+                mapped.photo_path = await global.SS_PHOTOS.saveAsset('students/' + targetId + '.jpg', photoDataUrl);
+                photoSaved++;
+              } catch (pe) { mapped.photo_path = ex ? (ex.photo_path || '') : ''; }
+            } else if (ex) {
+              mapped.photo_path = ex.photo_path || '';
+            } else {
+              mapped.photo_path = '';
+            }
+          } else {
+            mapped.photo_path = ex ? (ex.photo_path || '') : '';
+          }
+
+          global.SS_STORE.upsertRow('students', mapped);
+          existingByGr[mapped.gr_no] = mapped;
+          if (ex) updated++; else added++;
+        }
+
+        // Restore Tarij Overrides (supports Offline GR object map & Suite array)
+        if (doTarij && parsedBundle.json) {
+          const exTarijByYr = {};
+          (curState.tarij_overrides || []).forEach(function (o) { exTarijByYr[o.academic_year] = o; });
+
+          if (Array.isArray(parsedBundle.json.tarij_overrides)) {
+            parsedBundle.json.tarij_overrides.forEach(function (o) {
+              if (!o || !o.academic_year) return;
+              const exO = exTarijByYr[o.academic_year];
+              global.SS_STORE.upsertRow('tarij_overrides', {
+                id: exO ? exO.id : undefined,
+                academic_year: String(o.academic_year),
+                cutoff_mode: o.cutoff_mode === 'today' ? 'today' : 'july31',
+                row_overrides: (o.row_overrides && typeof o.row_overrides === 'object') ? o.row_overrides : {},
+                remarks: String(o.remarks || '')
+              });
+            });
+          } else if (parsedBundle.json.tarijOverrides && typeof parsedBundle.json.tarijOverrides === 'object') {
+            Object.keys(parsedBundle.json.tarijOverrides).forEach(function (yrKey) {
+              const o = parsedBundle.json.tarijOverrides[yrKey];
+              if (!o || typeof o !== 'object') return;
+              const exO = exTarijByYr[yrKey];
+              global.SS_STORE.upsertRow('tarij_overrides', {
+                id: exO ? exO.id : undefined,
+                academic_year: String(yrKey),
+                cutoff_mode: o.cutoffMode === 'today' ? 'today' : 'july31',
+                row_overrides: (o.rowOverrides && typeof o.rowOverrides === 'object') ? o.rowOverrides : {},
+                remarks: String(o.remarks || '')
+              });
+            });
+          }
+        }
+
+        // Restore gr_divyang if present in Suite GR backup
+        if (parsedBundle.json && Array.isArray(parsedBundle.json.gr_divyang)) {
+          const freshStus = global.SS_STORE.getState().students || [];
+          const validIds = new Set(freshStus.map(function (s) { return s.id; }));
+          parsedBundle.json.gr_divyang.forEach(function (d) {
+            if (d && d.student_id && validIds.has(d.student_id)) {
+              global.SS_STORE.upsertRow('gr_divyang', d);
+            }
+          });
+        }
+
+        if (typeof global.SS_STORE.flushPendingOps === 'function') {
+          await global.SS_STORE.flushPendingOps();
+        }
+        global.SS_UI.closeModal();
+        global.SS_UI.showToast(
+          isGu
+            ? ('✅ GR રિસ્ટોર પૂર્ણ! નવા ઉમેરાયા: ' + added + ' • અપડેટ: ' + updated + ' • છોડેલ: ' + skipped + (photoSaved ? (' • ફોટા: ' + photoSaved) : ''))
+            : ('✅ GR Restored! Added: ' + added + ', Updated: ' + updated + ', Skipped: ' + skipped + (photoSaved ? (', Photos: ' + photoSaved) : '')),
+          'success'
+        );
+        render(rootContainer);
+      } catch (err) {
+        runBtn.disabled = false;
+        runBtn.textContent = isGu ? '📤 GR રિસ્ટોર & સિંક કરો' : '📤 Restore GR & Sync';
+        global.SS_UI.showToast(isGu ? 'રિસ્ટોર કરવામાં ભૂલ આવી.' : 'GR restore failed.', 'error');
+      }
+    });
+  }
+
+  /* ---------- 3. BULK STUDENT ADD VIA FILLED SAMPLE EXCEL (.XLSX) ---------- */
+  function openGrBulkExcelModal(st, isGu, rootContainer) {
+    const calc = getCalc();
+    const { esc } = global.SS_I18N;
+    const ay = (st.school && st.school.academic_year) || '2026-27';
+    let parsedRows = [];
+
+    const body = '<div class="stack-md">' +
+      '<div class="sub-box stack-sm">' +
+        '<div style="font-weight:700;font-size:13px;color:var(--navy-800);">' + (isGu ? 'સ્ટેપ ૧: ભરેલો નમૂના Excel (.xlsx) ડાઉનલોડ કરો' : 'Step 1: Download Filled Sample Excel (.xlsx)') + '</div>' +
+        '<div class="field-hint">' + (isGu ? 'આ Excel માં 3 ભરેલા ઉદાહરણ વિદ્યાર્થીઓ (ધો. 9, 10, 11) અને બીજી શીટમાં ગુજરાતી સૂચનાઓ આપેલ છે. ઉદાહરણ હટાવી તમારા વિદ્યાર્થીઓની યાદી ભરો.' : 'Includes 3 pre-filled sample rows (Std 9, 10, 11) + bilingual guide sheet. Replace sample rows with your school students and upload below.') + '</div>' +
+        '<div><button type="button" id="gr-xl-tpl" class="btn btn-soft btn-sm">📥 ' + (isGu ? 'ભરેલો નમૂના Excel ડાઉનલોડ (.xlsx)' : 'Download Filled Sample Excel (.xlsx)') + '</button></div>' +
+      '</div>' +
+      '<div class="sub-box stack-sm">' +
+        '<div style="font-weight:700;font-size:13px;color:var(--navy-800);">' + (isGu ? 'સ્ટેપ ૨: ભરેલી Excel (.xlsx / .csv) ફાઇલ અપલોડ કરો' : 'Step 2: Upload Filled Excel / CSV File') + '</div>' +
+        '<input type="file" id="gr-xl-file" accept=".xlsx,.xls,.csv" class="input-control" />' +
+        '<div id="gr-xl-preview" class="field-hint">' + (isGu ? 'ફાઇલ પસંદ કરતા જ અહીં વિદ્યાર્થીઓની યાદી અને ચકાસણી દેખાશે...' : 'Upload file to preview students & validate columns...') + '</div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'ડુપ્લિકેટ GR નંબર નિયમ' : 'Duplicate GR No. Handling') + '</label>' +
+          '<select id="gr-xl-dup" class="select-control">' +
+            '<option value="skip">' + (isGu ? 'પહેલેથી રહેલ GR છોડી દો (Safe Merge)' : 'Skip existing GR Numbers (Safe Merge)') + '</option>' +
+            '<option value="overwrite">' + (isGu ? 'મેચ થતા GR અપડેટ કરો' : 'Update existing GR Numbers') + '</option>' +
+          '</select>' +
+        '</div>' +
+        '<div class="field-group"><label class="field-label">' + (isGu ? 'ખાલી GR નંબર હોય તો?' : 'If GR No. is Blank') + '</label>' +
+          '<select id="gr-xl-autogr" class="select-control">' +
+            '<option value="auto">' + (isGu ? 'આપમેળે આગળનો GR નંબર આપો' : 'Auto-assign next sequential GR No.') + '</option>' +
+            '<option value="skip">' + (isGu ? 'GR વગરની હરોળ છોડી દો' : 'Skip rows without GR No.') + '</option>' +
+          '</select>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (isGu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="gr-xl-import" class="btn btn-teal btn-sm" disabled>📥 ' + (isGu ? 'તમામ વિદ્યાર્થીઓ GR માં ઉમેરો' : 'Import All Students to GR') + '</button>';
+    global.SS_UI.openModal(isGu ? '📥 બલ્ક વિદ્યાર્થી ઉમેરો (Filled Sample Excel)' : '📥 Bulk Student Add via Filled Sample Excel', body, foot);
+
+    // Step 1: Download Filled Sample Excel (.xlsx)
+    document.getElementById('gr-xl-tpl').addEventListener('click', function () {
+      if (!global.XLSX) {
+        global.SS_UI.showToast(isGu ? 'Excel લાઇબ્રેરી લોડ થઈ નથી.' : 'XLSX library not loaded.', 'error');
+        return;
+      }
+      const nextGr = parseInt(calc.analyzeGrAndDuplicates(st.students || [], '', '', '').nextGrNo, 10) || 1001;
+      const sampleRows = [
+        {
+          'GR No': String(nextGr),
+          'Full Name (Gujarati)': 'પટેલ આરવ રાજેશભાઈ',
+          'Full Name (English)': 'PATEL AARAV RAJESHBHAI',
+          'Standard': '9',
+          'Division': 'A',
+          'Stream': '',
+          'Roll No': '1',
+          'Gender': 'Boy',
+          "Father's Name": 'રાજેશભાઈ મગનભાઈ પટેલ',
+          'DOB (YYYY-MM-DD)': '2012-08-15',
+          'Admission Date (YYYY-MM-DD)': '2026-06-15',
+          'Admission Source': 'other_school_lc',
+          'Admitted Std': '9',
+          'Previous School': 'સરકારી પ્રાથમિક શાળા, પાલનપુર',
+          'Birthplace': 'પાલનપુર',
+          'Native Place': 'પાલનપુર',
+          'Mother Tongue': 'ગુજરાતી',
+          'Category': 'GEN',
+          'Caste': 'પાટીદાર',
+          'Sub-caste': 'પટેલ',
+          'Religion': 'હિન્દુ',
+          'Minority': 'No',
+          'Blood Group': 'B+',
+          'Contact Mobile': '9800000001',
+          "Mother's Mobile": '',
+          "Mother's Full Name": 'હેતલબેન રાજેશભાઈ પટેલ',
+          "Father's Occupation": 'ખેતી',
+          'Address': 'મેઈન બજાર, મુ.પો. પાલનપુર',
+          'Village / City': 'પાલનપુર',
+          'Pincode': '385001',
+          'Child UID': '',
+          'APAAR ID': '',
+          'PEN ID': '',
+          '12-Digit ID': '',
+          'Bank Name': 'State Bank of India',
+          'Bank Branch': 'Palanpur Main',
+          'IFSC Code': 'SBIN0000443',
+          'Account Holder': 'PATEL AARAV RAJESHBHAI',
+          'Account No': '',
+          'Ration Card No': '',
+          'Board Seat No': '',
+          'Board Reg No': '',
+          'Status': 'active'
+        },
+        {
+          'GR No': String(nextGr + 1),
+          'Full Name (Gujarati)': 'પરમાર કાવ્યા મહેશભાઈ',
+          'Full Name (English)': 'PARMAR KAVYA MAHESHBHAI',
+          'Standard': '10',
+          'Division': 'A',
+          'Stream': '',
+          'Roll No': '1',
+          'Gender': 'Girl',
+          "Father's Name": 'મહેશભાઈ કાનજીભાઈ પરમાર',
+          'DOB (YYYY-MM-DD)': '2011-03-22',
+          'Admission Date (YYYY-MM-DD)': '2025-06-18',
+          'Admission Source': 'opening',
+          'Admitted Std': '9',
+          'Previous School': 'તાલુકા શાળા નં. ૧',
+          'Birthplace': 'થરાદ',
+          'Native Place': 'થરાદ',
+          'Mother Tongue': 'ગુજરાતી',
+          'Category': 'SC',
+          'Caste': 'રોહિત',
+          'Sub-caste': 'પરમાર',
+          'Religion': 'હિન્દુ',
+          'Minority': 'No',
+          'Blood Group': 'O+',
+          'Contact Mobile': '9800000002',
+          "Mother's Mobile": '',
+          "Mother's Full Name": 'ગીતાબેન મહેશભાઈ પરમાર',
+          "Father's Occupation": 'નોકરી',
+          'Address': 'અંબિકા નગર, થરાદ',
+          'Village / City': 'થરાદ',
+          'Pincode': '385565',
+          'Child UID': '',
+          'APAAR ID': '',
+          'PEN ID': '',
+          '12-Digit ID': '',
+          'Bank Name': 'Bank of Baroda',
+          'Bank Branch': 'Tharad',
+          'IFSC Code': 'BARB0THARAD',
+          'Account Holder': 'PARMAR KAVYA MAHESHBHAI',
+          'Account No': '',
+          'Ration Card No': '',
+          'Board Seat No': '',
+          'Board Reg No': '',
+          'Status': 'active'
+        },
+        {
+          'GR No': String(nextGr + 2),
+          'Full Name (Gujarati)': 'ઠાકોર દિયા નરેશજી',
+          'Full Name (English)': 'THAKOR DIYA NARESHJI',
+          'Standard': '11',
+          'Division': 'A',
+          'Stream': 'Science',
+          'Roll No': '1',
+          'Gender': 'Girl',
+          "Father's Name": 'નરેશજી બળવંતજી ઠાકોર',
+          'DOB (YYYY-MM-DD)': '2010-11-05',
+          'Admission Date (YYYY-MM-DD)': '2026-06-20',
+          'Admission Source': 'parent_application',
+          'Admitted Std': '11',
+          'Previous School': 'સરકારી માધ્યમિક શાળા',
+          'Birthplace': 'ડીસા',
+          'Native Place': 'ડીસા',
+          'Mother Tongue': 'ગુજરાતી',
+          'Category': 'OBC',
+          'Caste': 'ઠાકોર',
+          'Sub-caste': 'ઠાકોર',
+          'Religion': 'હિન્દુ',
+          'Minority': 'No',
+          'Blood Group': 'A+',
+          'Contact Mobile': '9800000003',
+          "Mother's Mobile": '',
+          "Mother's Full Name": 'સીતાબેન નરેશજી ઠાકોર',
+          "Father's Occupation": 'વેપાર',
+          'Address': 'ગાયત્રી સોસાયટી, ડીસા',
+          'Village / City': 'ડીસા',
+          'Pincode': '385535',
+          'Child UID': '',
+          'APAAR ID': '',
+          'PEN ID': '',
+          '12-Digit ID': '',
+          'Bank Name': 'State Bank of India',
+          'Bank Branch': 'Deesa',
+          'IFSC Code': '',
+          'Account Holder': 'THAKOR DIYA NARESHJI',
+          'Account No': '',
+          'Ration Card No': '',
+          'Board Seat No': '',
+          'Board Reg No': '',
+          'Status': 'active'
+        }
+      ];
+
+      const guideRows = [
+        { Column: 'GR No', Required: 'Recommended', Allowed_Format: 'Numeric or text (e.g., 2401). Blank rows can auto-number.' },
+        { Column: 'Full Name (Gujarati) & (English)', Required: 'Yes', Allowed_Format: 'Student full name in Gujarati and CAPITAL English' },
+        { Column: 'Standard', Required: 'Yes', Allowed_Format: '9, 10, 11, or 12' },
+        { Column: 'Division', Required: 'Yes', Allowed_Format: 'A, B, C...' },
+        { Column: 'Stream', Required: 'Std 11–12 only', Allowed_Format: 'Arts, Commerce, or Science (leave blank for Std 9–10)' },
+        { Column: 'Gender', Required: 'Yes', Allowed_Format: 'Boy / Girl (or કુમાર / કન્યા)' },
+        { Column: 'DOB & Admission Date', Required: 'Yes', Allowed_Format: 'YYYY-MM-DD or DD/MM/YYYY (e.g., 15/08/2012)' },
+        { Column: 'Category', Required: 'Yes', Allowed_Format: 'SC, ST, OBC, or GEN' },
+        { Column: 'Status', Required: 'Optional', Allowed_Format: 'active (default), draft, lc_issued, passed_out. Incomplete rows auto-save as draft.' }
+      ];
+
+      const wb = global.XLSX.utils.book_new();
+      const ws1 = global.XLSX.utils.json_to_sheet(sampleRows);
+      const ws2 = global.XLSX.utils.json_to_sheet(guideRows);
+      global.XLSX.utils.book_append_sheet(wb, ws1, 'Students_Import');
+      global.XLSX.utils.book_append_sheet(wb, ws2, 'Instructions');
+      global.XLSX.writeFile(wb, 'GR_Bulk_Student_Import_Sample.xlsx');
+      global.SS_UI.showToast(isGu ? '📥 ભરેલો નમૂના Excel ડાઉનલોડ થયો!' : '📥 Filled Sample Excel downloaded!', 'success');
+    });
+
+    function pickXl(row, aliases) {
+      const keys = Object.keys(row || {});
+      for (let i = 0; i < aliases.length; i++) {
+        const want = aliases[i].toLowerCase();
+        const exact = keys.find(function (k) { return k.trim().toLowerCase() === want; });
+        if (exact && row[exact] !== undefined && row[exact] !== null && String(row[exact]).trim() !== '') return row[exact];
+      }
+      for (let i = 0; i < aliases.length; i++) {
+        const want = aliases[i].toLowerCase();
+        const part = keys.find(function (k) { return k.trim().toLowerCase().indexOf(want) !== -1; });
+        if (part && row[part] !== undefined && row[part] !== null && String(row[part]).trim() !== '') return row[part];
+      }
+      return '';
+    }
+
+    // Step 2: Upload & Preview Excel
+    document.getElementById('gr-xl-file').addEventListener('change', function (e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file || !global.XLSX) return;
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        try {
+          const wb = global.XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+          const sheetName = wb.SheetNames.find(function (n) { return /student|master|register|gr/i.test(n); }) || wb.SheetNames[0];
+          const ws = wb.Sheets[sheetName];
+          const rawRows = global.XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+          parsedRows = rawRows.map(function (r) {
+            const nameGu = String(pickXl(r, ['full name (gujarati)', 'full_name_gu', 'નામ (ગુજરાતી)', 'વિદ્યાર્થીનું નામ', 'student name']) || '').trim();
+            const nameEn = String(pickXl(r, ['full name (english)', 'full_name_en', 'નામ (અંગ્રેજી)', 'english name']) || '').trim();
+            const grVal = String(pickXl(r, ['gr no', 'gr_no', 'gr', 'જી.આર', 'જનરલ રજીસ્ટર']) || '').trim();
+            if (!nameGu && !nameEn && !grVal) return null;
+
+            const candidate = {
+              gr_no: grVal,
+              status: pickXl(r, ['status', 'સ્થિતિ']) || 'active',
+              academic_year: ay,
+              standard: pickXl(r, ['standard', 'std', 'ધોરણ']) || '9',
+              division: pickXl(r, ['division', 'div', 'વર્ગ']) || 'A',
+              stream: pickXl(r, ['stream', 'પ્રવાહ']),
+              roll_no: pickXl(r, ['roll no', 'roll_no', 'રોલ']),
+              gender: pickXl(r, ['gender', 'જાતિ', 'કુમાર/કન્યા']),
+              full_name_gu: nameGu || nameEn,
+              full_name_en: (nameEn || nameGu).toUpperCase(),
+              father_name: pickXl(r, ["father's name", 'father name', 'father_name', 'પિતાનું નામ']),
+              dob: pickXl(r, ['dob (yyyy-mm-dd)', 'dob', 'date of birth', 'જન્મ તારીખ']),
+              birth_place: pickXl(r, ['birthplace', 'birth place', 'birth_place', 'જન્મ સ્થળ']),
+              admission_date: pickXl(r, ['admission date (yyyy-mm-dd)', 'admission date', 'admission_date', 'પ્રવેશ તારીખ']),
+              admission_source: pickXl(r, ['admission source', 'admission_source', 'પ્રવેશ પ્રકાર']),
+              admitted_std: pickXl(r, ['admitted std', 'admitted_std', 'પ્રવેશ ધોરણ']),
+              admitted_div: pickXl(r, ['admitted div', 'admitted_div']),
+              previous_school: pickXl(r, ['previous school', 'previous_school', 'અગાઉની શાળા']),
+              native_place: pickXl(r, ['native place', 'native_place', 'મૂળ વતન']),
+              mother_tongue: pickXl(r, ['mother tongue', 'mother_tongue', 'માતૃભાષા']) || 'ગુજરાતી',
+              birthmark: pickXl(r, ['birthmark', 'ઓળખ']),
+              fee_exemption: pickXl(r, ['fee exemption', 'fee_exemption']) || 'No',
+              aadhaar_no: pickXl(r, ['aadhaar no', 'aadhaar', 'aadhaar_no', '12-digit id', 'આધાર']),
+              child_uid: pickXl(r, ['child uid', 'child_uid', 'ચાઈલ્ડ']),
+              apaar_id: pickXl(r, ['apaar / abc id', 'apaar id', 'apaar_id', 'apaar']),
+              pen_id: pickXl(r, ['pen id', 'pen_id', 'pen']),
+              father_first_name: pickXl(r, ["father's first name", 'father_first_name']),
+              grandfather_name: pickXl(r, ["grandfather's name", 'grandfather_name', 'દાદાનું નામ']),
+              father_occupation: pickXl(r, ["father's occupation", 'father_occupation', 'પિતાનો વ્યવસાય']),
+              mother_full_name: pickXl(r, ["mother's full name", 'mother full name', 'mother_full_name', 'માતાનું નામ']),
+              mother_occupation: pickXl(r, ["mother's occupation", 'mother_occupation']),
+              contact_no: pickXl(r, ['contact mobile', 'contact no', 'contact_no', 'mobile', 'મોબાઇલ']),
+              mother_mobile: pickXl(r, ["mother's mobile", 'mother_mobile']),
+              email: pickXl(r, ['email', 'ઈમેલ']),
+              address: pickXl(r, ['address', 'સરનામું']),
+              village_city: pickXl(r, ['village / city', 'village', 'village_city', 'ગામ']),
+              pincode: pickXl(r, ['pincode', 'પિનકોડ']),
+              category: pickXl(r, ['category', 'કેટેગરી']),
+              caste: pickXl(r, ['caste', 'જ્ઞાતિ']),
+              sub_caste: pickXl(r, ['sub-caste', 'sub_caste', 'પેટા જ્ઞાતિ']),
+              religion: pickXl(r, ['religion', 'ધર્મ']) || 'હિન્દુ',
+              minority_status: pickXl(r, ['minority', 'minority_status', 'લઘુમતી']) || 'No',
+              blood_group: pickXl(r, ['blood group', 'blood_group', 'બ્લડ']),
+              height_cm: pickXl(r, ['height (cm)', 'height_cm']),
+              weight_kg: pickXl(r, ['weight (kg)', 'weight_kg']),
+              bank_name: pickXl(r, ['bank name', 'bank_name', 'બેંક']),
+              bank_branch: pickXl(r, ['bank branch', 'bank_branch', 'શાખા']),
+              ifsc_code: pickXl(r, ['ifsc code', 'ifsc', 'ifsc_code']),
+              account_holder_name: pickXl(r, ['account holder', 'account_holder_name']),
+              account_no: pickXl(r, ['account no', 'account_no', 'ખાતા નંબર']),
+              ration_card_no: pickXl(r, ['ration card no', 'ration_card_no', 'રેશન']),
+              board_seat_no: pickXl(r, ['board seat no', 'board_seat_no']),
+              board_reg_no: pickXl(r, ['board reg no', 'board_reg_no']),
+              lc_no: pickXl(r, ['lc no', 'lc_no']),
+              leaving_date: pickXl(r, ['leaving date', 'leaving_date']),
+              leaving_reason: pickXl(r, ['leaving reason', 'leaving_reason'])
+            };
+
+            const mapped = mapAnyStudentToDbRow(candidate, ay, st.classes || [], calc);
+            const comp = calc.getMandatoryCompletion(mapped);
+            if (mapped.status === 'active' && !comp.isComplete) {
+              mapped.status = 'draft';
+            }
+            return mapped;
+          }).filter(Boolean);
+
+          const prevEl = document.getElementById('gr-xl-preview');
+          const impBtn = document.getElementById('gr-xl-import');
+          if (!parsedRows.length) {
+            prevEl.innerHTML = '<span style="color:var(--danger-700);font-weight:600;">❌ ' + (isGu ? 'કોઈ માન્ય વિદ્યાર્થી મળ્યો નથી. કૃપા કરીને નમૂના Excel કોલમ તપાસો.' : 'No valid student rows found. Check sample Excel headers.') + '</span>';
+            impBtn.disabled = true;
+            return;
+          }
+          const activeReady = parsedRows.filter(function (r) { return r.status === 'active'; }).length;
+          const draftReady = parsedRows.filter(function (r) { return r.status === 'draft'; }).length;
+          prevEl.innerHTML =
+            '<div style="font-weight:700;color:var(--success-700);margin-bottom:4px;">✅ ' + parsedRows.length + (isGu ? ' વિદ્યાર્થીઓ મળ્યા (' + activeReady + ' ચાલુ • ' + draftReady + ' ડ્રાફ્ટ):' : ' students parsed (' + activeReady + ' Active • ' + draftReady + ' Draft):') + '</div>' +
+            '<div style="max-height:140px;overflow-y:auto;font-size:12px;">' +
+              parsedRows.slice(0, 10).map(function (r, idx) {
+                return '<div>' + (idx + 1) + '. <strong>GR ' + esc(r.gr_no || 'AUTO') + '</strong> — ' + esc(r.full_name_gu || r.full_name_en) + ' (' + esc(r.standard + '-' + r.division) + ', ' + esc(r.gender || '—') + ', ' + esc(r.category || '—') + ') [' + esc(r.status) + ']</div>';
+              }).join('') +
+              (parsedRows.length > 10 ? ('<div>... +' + (parsedRows.length - 10) + ' more</div>') : '') +
+            '</div>';
+          impBtn.disabled = false;
+        } catch (err) {
+          global.SS_UI.showToast(isGu ? 'Excel ફાઇલ વાંચવામાં ભૂલ આવી.' : 'Failed to parse Excel file.', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    // Execute Bulk Excel Import
+    document.getElementById('gr-xl-import').addEventListener('click', async function () {
+      if (!parsedRows.length) return;
+      const curState = global.SS_STORE.getState();
+      const dupMode = document.getElementById('gr-xl-dup').value;
+      const autoGrMode = document.getElementById('gr-xl-autogr').value;
+
+      const existingByGr = {};
+      let maxGrNum = 0;
+      (curState.students || []).forEach(function (s) {
+        const g = String(s.gr_no || '').trim();
+        if (g) existingByGr[g] = s;
+        const n = parseInt(g, 10);
+        if (Number.isFinite(n) && n > maxGrNum) maxGrNum = n;
+      });
+
+      const seenInBatch = new Set();
+      let added = 0, updated = 0, skipped = 0;
+
+      parsedRows.forEach(function (row) {
+        const clone = Object.assign({}, row);
+        if (!clone.gr_no) {
+          if (autoGrMode === 'skip') { skipped++; return; }
+          maxGrNum++;
+          clone.gr_no = String(maxGrNum);
+        }
+        if (seenInBatch.has(clone.gr_no)) { skipped++; return; }
+        seenInBatch.add(clone.gr_no);
+
+        const ex = existingByGr[clone.gr_no];
+        if (ex && dupMode === 'skip') { skipped++; return; }
+        clone.id = ex ? ex.id : global.SS_STORE.genUuid();
+        if (ex && ex.photo_path) clone.photo_path = ex.photo_path;
+
+        global.SS_STORE.upsertRow('students', clone);
+        existingByGr[clone.gr_no] = clone;
+        if (ex) updated++; else added++;
+      });
+
+      if (typeof global.SS_STORE.flushPendingOps === 'function') {
+        await global.SS_STORE.flushPendingOps();
+      }
+      global.SS_UI.closeModal();
+      global.SS_UI.showToast(
+        isGu
+          ? ('✅ બલ્ક Excel આયાત પૂર્ણ! નવા ઉમેરાયા: ' + added + ' • અપડેટ: ' + updated + ' • છોડેલ: ' + skipped)
+          : ('✅ Bulk Import Complete! Added: ' + added + ', Updated: ' + updated + ', Skipped: ' + skipped),
+        'success'
+      );
+      render(rootContainer);
+    });
+  }
+
   function bindMainEvents(container, st, isGu) {
     const calc = getCalc();
     const lang = isGu ? 'gu' : 'en';
@@ -931,6 +1768,17 @@
     ['btn-gr-new-student-top', 'btn-gr-add-empty'].forEach(function (id) {
       const el = document.getElementById(id);
       if (el) el.addEventListener('click', function () { openAdmissionForm(null, st); render(container); });
+    });
+
+    ['btn-gr-bulk-excel', 'btn-gr-bulk-empty'].forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', function () { openGrBulkExcelModal(st, isGu, container); });
+    });
+    const grBkBtn = document.getElementById('btn-gr-backup');
+    if (grBkBtn) grBkBtn.addEventListener('click', function () { runGrOnlyBackup(st, isGu); });
+    ['btn-gr-restore', 'btn-gr-restore-empty'].forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', function () { openGrRestoreModal(st, isGu, container); });
     });
 
     // Register Search & Filters
