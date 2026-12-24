@@ -1,0 +1,26 @@
+{
+  "name": "શાળા સંચાલન — Secondary School Management Suite",
+  "short_name": "શાળા સંચાલન",
+  "description": "Offline-first Gujarat Secondary School Management Suite with live UDISE Supabase Sync, GR, Attendance, Staff, Timetable, Exam, Result, Accounts, SMC, Bal Samiti, Activities & OMR SnapGrade.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F4F7FA",
+  "theme_color": "#1E3A5F",
+  "lang": "gu",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
