@@ -658,7 +658,16 @@
       visitors: visitors,
       todayVisitors: todayVisitors,
       movements: movements,
-      currentlyOutStaff: currentlyOutStaff
+      currentlyOutStaff: currentlyOutStaff,
+      smcMembersCount: (st.smc_members || []).filter(function (m) { return m.is_active !== false; }).length,
+      smcResolutionsCount: (st.smc_resolutions || []).length,
+      balSamitisCount: (st.bal_samitis || []).length,
+      ptaMeetingsCount: (st.pta_meetings || []).length,
+      eventsCount: (st.act_events || []).length,
+      awardsCount: (st.act_awards || []).length,
+      omrTestsCount: (st.omr_tests || []).length,
+      omrGradedCount: (st.omr_results || []).length,
+      compOffCreditsCount: (st.staff_comp_offs || []).length
     };
   }
 
