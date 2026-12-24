@@ -313,6 +313,7 @@
                 '<button type="button" id="btn-gr-restore" class="btn btn-outline btn-sm">📤 ' + (isGu ? 'GR રિસ્ટોર / Offline GR' : 'GR Restore / Import') + '</button>' +
                 '<button type="button" id="btn-gr-roll-util" class="chip-preset">🔢 ' + (isGu ? 'રોલ નંબર ગોઠવણી' : 'Roll Assigner') + '</button>' +
                 '<button type="button" id="btn-gr-promo-util" class="chip-preset">🎓 ' + (isGu ? 'વર્ગ બઢતી' : 'Year Promotion') + '</button>' +
+                '<button type="button" id="btn-gr-apaar-pdf" class="chip-preset">🪪 ' + (isGu ? 'APAAR સંમતિ PDF' : 'APAAR Consent PDF') + '</button>' +
               '</div>' +
             '</div>' +
 
@@ -1059,6 +1060,343 @@
     const sign = st.school && st.school.principal_sign_path ? await global.SS_PHOTOS.getAssetDataUrl(st.school.principal_sign_path) : '';
     const html = global.SS_PDF_GR.buildBilingualLcPage(stu, st.school || {}, logo, sign);
     await global.SS_PDF.renderPagesToPdf([{ html: html, label: 'LC GR ' + stu.gr_no }], 'LC_GR_' + global.SS_PDF.cleanFilename(stu.gr_no) + '.pdf', { orientation: 'portrait' });
+  }
+
+  /* ========================================================================
+     v2.5.2 APAAR ID PARENTAL CONSENT / OPT-OUT FORM (SINGLE-PAGE A4 PDF)
+     Zero DB/localStorage footprint — generated on-demand from live GR data.
+     ======================================================================== */
+  function buildApaarConsentPageHtml(stu, school, lang, formDateIso, logoUrl, signUrl) {
+    const { esc, pickBi } = global.SS_I18N;
+    const gu = lang === 'gu';
+    const isBlank = !stu;
+    const s = stu || {};
+    const sName = pickBi(school.school_name_en, school.school_name_gu, gu ? 'શાળાનું નામ' : 'School Name');
+    const addr = pickBi(school.address_en, school.address_gu, pickBi(school.subtitle_en, school.subtitle_gu, ''));
+    const ay = (school && school.academic_year) || '2026-27';
+    const pName = pickBi(school.principal_name_en, school.principal_name_gu, '');
+    const pDesig = gu ? (school.principal_desig_gu || 'આચાર્યશ્રી') : (school.principal_desig_en || 'Principal');
+    const dtFmt = formDateIso ? fmtShortIsoDate(formDateIso) : '____ / ____ / 20____';
+
+    const stuNameDisp = isBlank
+      ? ''
+      : (gu ? (s.full_name_gu || s.full_name_en || '') : (s.full_name_en || s.full_name_gu || ''));
+    const stuNameAlt = isBlank
+      ? ''
+      : (gu ? (s.full_name_en || '') : (s.full_name_gu || ''));
+    const idNameDisp = (!isBlank && s.id_card_name) ? s.id_card_name : '';
+    const clsDisp = isBlank
+      ? ''
+      : ((gu ? 'ધોરણ ' : 'Std ') + (s.standard || '') + (s.division ? (' - ' + s.division) : '') + (s.stream ? (' (' + s.stream + ')') : ''));
+    const dobDisp = (!isBlank && s.dob) ? fmtShortIsoDate(s.dob) : '';
+    const genDisp = isBlank
+      ? ''
+      : (s.gender === 'Boy' ? (gu ? 'કુમાર (Boy)' : 'Boy') : s.gender === 'Girl' ? (gu ? 'કન્યા (Girl)' : 'Girl') : (s.gender || ''));
+    const fatherDisp = (!isBlank && (s.father_name || s.father_first_name)) ? (s.father_name || s.father_first_name) : '';
+    const motherDisp = (!isBlank && s.mother_full_name) ? s.mother_full_name : '';
+    const guardianDisp = fatherDisp || motherDisp || '';
+    const mobileDisp = (!isBlank && (s.contact_no || s.mother_mobile)) ? (s.contact_no || s.mother_mobile) : '';
+    const grRollDisp = isBlank ? '' : ((s.gr_no ? ('GR: ' + s.gr_no) : '') + (s.roll_no ? ('  |  ' + (gu ? 'રોલ: ' : 'Roll: ') + s.roll_no) : ''));
+    const penUidDisp = isBlank ? '' : [s.pen_id ? ('PEN: ' + s.pen_id) : '', s.child_uid ? ('UID: ' + s.child_uid) : ''].filter(Boolean).join('  |  ');
+
+    const cell = function (inner, cls, sty) {
+      return '<div class="pdf-cell ' + (cls || '') + '" style="' + (sty || '') + '">' + inner + '</div>';
+    };
+    const rowPair = function (l1, v1, l2, v2) {
+      return '<tr>' +
+        '<td style="width:21%;background:#F8FAFC;">' + cell('<strong>' + esc(l1) + '</strong>', 'pdf-cell-left', 'font-size:9.3px;color:#1E3A5F;padding:5px 7px;') + '</td>' +
+        '<td style="width:29%;">' + cell(v1 ? ('<strong>' + esc(v1) + '</strong>') : '<span style="color:#94A3B8;">&nbsp;</span>', 'pdf-cell-left', 'font-size:9.5px;color:#0F172A;padding:5px 7px;') + '</td>' +
+        '<td style="width:21%;background:#F8FAFC;">' + cell('<strong>' + esc(l2) + '</strong>', 'pdf-cell-left', 'font-size:9.3px;color:#1E3A5F;padding:5px 7px;') + '</td>' +
+        '<td style="width:29%;">' + cell(v2 ? ('<strong>' + esc(v2) + '</strong>') : '<span style="color:#94A3B8;">&nbsp;</span>', 'pdf-cell-left', 'font-size:9.5px;color:#0F172A;padding:5px 7px;') + '</td>' +
+      '</tr>';
+    };
+
+    const titlePill = gu
+      ? 'APAAR ID (વન નેશન, વન સ્ટુડન્ટ ID) માટે વાલી સંમતિ / અસંમતિ પત્રક'
+      : 'PARENTAL CONSENT / OPT-OUT FORM FOR APAAR ID GENERATION';
+
+    const infoHeading = gu
+      ? 'APAAR ID અને DigiLocker વિશે વાલી માટે સંક્ષિપ્ત માહિતી:'
+      : 'About APAAR ID & DigiLocker (For Parents / Guardians):';
+
+    const infoBullets = gu
+      ? [
+          '<strong>APAAR ID</strong> (Automated Permanent Academic Account Registry) એ રાષ્ટ્રીય શિક્ષણ નીતિ (NEP-2020) અંતર્ગત ભારત સરકારના શિક્ષણ મંત્રાલય દ્વારા દરેક વિદ્યાર્થીને અપાતો 12-અંકનો કાયમી શૈક્ષણિક ઓળખ નંબર છે.',
+          'વિદ્યાર્થીના ગુણપત્રકો, બોનાફાઈડ, ટ્રાન્સફર સર્ટિફિકેટ (LC), શિષ્યવૃત્તિ અને સહ-અભ્યાસિક પ્રમાણપત્રો <strong>DigiLocker / Academic Bank of Credits (ABC)</strong> માં સુરક્ષિત રીતે ડિજિટલ સ્વરૂપે સંગ્રહિત થાય છે.',
+          'APAAR ID બનાવવા માટે વિદ્યાર્થીની સામાન્ય વિગતો (નામ, જન્મ તારીખ, જાતિ) ની UDISE+ પોર્ટલ દ્વારા ચકાસણી કરવામાં આવે છે. આ સંમતિ સંપૂર્ણપણે <strong>સ્વૈચ્છિક (Voluntary)</strong> છે અને વાલી ઇચ્છે ત્યારે તેને પાછી ખેંચી શકે છે.'
+        ]
+      : [
+          '<strong>APAAR ID</strong> (Automated Permanent Academic Account Registry) is a 12-digit lifelong academic identity issued under NEP 2020 by the Ministry of Education, Government of India.',
+          'It securely links academic records—marksheets, transfer certificates, scholarships, and achievements—in the student\'s <strong>DigiLocker / Academic Bank of Credits (ABC)</strong> account.',
+          'Basic demographic details (Name, Date of Birth, Gender) are verified on the UDISE+ portal strictly for APAAR generation. Consent is <strong>voluntary</strong> and may be withdrawn at any time.'
+        ];
+
+    const proofLine = gu
+      ? 'ઓળખ ચકાસણી દસ્તાવેજ (વાલી ટીક કરો): &nbsp;&nbsp; ☐ જન્મ પ્રમાણપત્ર &nbsp;&nbsp;&nbsp; ☐ સરકારી ઓળખ કાર્ડ (આધાર) &nbsp;&nbsp;&nbsp; ☐ શાળા જી.આર. રેકોર્ડ'
+      : 'Identity Verification Document (Tick one): &nbsp;&nbsp; ☐ Birth Certificate &nbsp;&nbsp;&nbsp; ☐ Official Govt ID (Aadhaar) &nbsp;&nbsp;&nbsp; ☐ School GR Record';
+
+    const consentBoxTitle = gu
+      ? '☐ &nbsp; હું સંમતિ આપું છું (I GIVE MY CONSENT)'
+      : '☐ &nbsp; I GIVE MY CONSENT FOR APAAR ID GENERATION';
+
+    const consentBoxText = gu
+      ? ('હું, નીચે સહી કરનાર માતા/પિતા/કાયદેસરના વાલી, સ્વેચ્છાએ <strong>' + esc(sName) + '</strong> (UDISE: ' + esc(school.udise_code || '—') + ') ને મારા બાળકનું <strong>APAAR ID</strong> જનરેટ કરવા, UDISE+ પોર્ટલ પર ડેમોગ્રાફિક ચકાસણી કરવા તથા શૈક્ષણિક રેકોર્ડ DigiLocker સાથે જોડવાની સંમતિ આપું છું.')
+      : ('I, the undersigned parent/legal guardian, voluntarily give consent to <strong>' + esc(sName) + '</strong> (UDISE: ' + esc(school.udise_code || '—') + ') to verify demographic details on UDISE+ and generate the <strong>APAAR ID</strong> for my ward, linking academic records with DigiLocker.');
+
+    const optOutBoxTitle = gu
+      ? '☐ &nbsp; હું સંમતિ આપતો / આપતી નથી (I DO NOT GIVE CONSENT — OPT-OUT)'
+      : '☐ &nbsp; I DO NOT GIVE CONSENT (OPT-OUT)';
+
+    const optOutBoxText = gu
+      ? 'હું હાલ મારા બાળકનું APAAR ID બનાવવા માટે સંમતિ આપતો/આપતી નથી. મને જાણ છે કે આ અસંમતિથી મારા બાળકના શાળા પ્રવેશ કે નિયમિત અભ્યાસ પર કોઈ અસર થશે નહીં.'
+      : 'I choose to opt out and do not consent to generating an APAAR ID for my ward at this time. I understand this will not affect my ward\'s school enrolment or regular studies.';
+
+    return '<div class="pdf-page"><div class="pdf-sheet" style="padding:18px 22px;display:flex;flex-direction:column;justify-content:space-between;">' +
+      '<div>' +
+        // Official School Header
+        '<div style="display:flex;align-items:center;justify-content:center;gap:12px;border-bottom:2px solid #1E3A5F;padding-bottom:8px;margin-bottom:10px;">' +
+          (logoUrl ? '<img src="' + logoUrl + '" style="width:48px;height:48px;object-fit:contain;border:1px solid #CBD5E1;border-radius:8px;padding:2px;" />' : '') +
+          '<div style="flex:1;text-align:center;">' +
+            '<div style="font-size:15.5px;font-weight:700;color:#1E3A5F;line-height:1.22;">' + esc(sName) + '</div>' +
+            (addr ? '<div style="font-size:9.3px;color:#475569;margin-top:2px;">' + esc(addr) + '</div>' : '') +
+            '<div style="font-size:9.2px;font-weight:600;color:#334155;margin-top:2px;">UDISE: ' + esc(school.udise_code || '—') + ' &bull; ' + (gu ? 'શૈક્ષણિક વર્ષ: ' : 'Academic Year: ') + esc(ay) + ' &bull; ' + (gu ? 'તારીખ: ' : 'Date: ') + esc(dtFmt) + '</div>' +
+            '<div style="margin-top:5px;display:inline-flex;align-items:center;justify-content:center;padding:3.5px 14px;border-radius:999px;background:#1E3A5F;color:#FFFFFF;font-size:10px;font-weight:700;">' + esc(titlePill) + '</div>' +
+          '</div>' +
+        '</div>' +
+
+        // Section 1: Student Details Table
+        '<div style="font-size:10.5px;font-weight:700;color:#1E3A5F;margin-bottom:5px;">1. ' + (gu ? 'વિદ્યાર્થીની વિગતો (શાળા જી.આર. મુજબ)' : 'Student Details (As per School General Register)') + '</div>' +
+        '<table class="pdf-table" style="margin-bottom:8px;"><tbody>' +
+          '<tr>' +
+            '<td style="width:21%;background:#F8FAFC;">' + cell('<strong>' + (gu ? 'વિદ્યાર્થીનું પૂરું નામ' : 'Student Full Name') + '</strong>', 'pdf-cell-left', 'font-size:9.3px;color:#1E3A5F;padding:5px 7px;') + '</td>' +
+            '<td colspan="3">' + cell(stuNameDisp ? ('<strong>' + esc(stuNameDisp) + '</strong>' + (stuNameAlt && stuNameAlt !== stuNameDisp ? (' <span style="font-size:8.6px;color:#475569;">(' + esc(stuNameAlt) + ')</span>') : '')) : '&nbsp;', 'pdf-cell-left', 'font-size:10px;color:#0F172A;padding:5px 7px;') + '</td>' +
+          '</tr>' +
+          (idNameDisp
+            ? ('<tr>' +
+                '<td style="background:#F8FAFC;">' + cell('<strong>' + (gu ? 'ઓળખ કાર્ડ મુજબ નામ' : 'Name on Official ID') + '</strong>', 'pdf-cell-left', 'font-size:9.3px;color:#1E3A5F;padding:5px 7px;') + '</td>' +
+                '<td colspan="3">' + cell('<strong>' + esc(idNameDisp) + '</strong>', 'pdf-cell-left', 'font-size:9.5px;color:#0F172A;padding:5px 7px;') + '</td>' +
+              '</tr>')
+            : '') +
+          rowPair(gu ? 'ધોરણ / વર્ગ' : 'Class / Division', clsDisp, gu ? 'જી.આર. / રોલ નં.' : 'GR / Roll No.', grRollDisp) +
+          rowPair(gu ? 'જન્મ તારીખ' : 'Date of Birth', dobDisp, gu ? 'જાતિ (Gender)' : 'Gender', genDisp) +
+          rowPair(gu ? 'પિતાનું નામ' : "Father's Name", fatherDisp, gu ? 'માતાનું નામ' : "Mother's Name", motherDisp) +
+          rowPair(gu ? 'વાલી મોબાઈલ નં.' : 'Parent Mobile', mobileDisp, gu ? 'PEN / ચાઈલ્ડ UID' : 'PEN / Child UID', penUidDisp) +
+        '</tbody></table>' +
+
+        // Identity proof verification line (no sensitive digits printed)
+        '<div style="padding:6px 10px;border:1px solid #CBD5E1;border-radius:7px;background:#F8FAFC;font-size:9.2px;color:#1E293B;font-weight:600;margin-bottom:10px;">' +
+          proofLine +
+        '</div>' +
+
+        // Section 2: Brief Explanation Box
+        '<div style="padding:9px 12px;border:1px solid #CBD5E1;border-radius:8px;background:#FFFFFF;margin-bottom:10px;">' +
+          '<div style="font-size:10px;font-weight:700;color:#1E3A5F;margin-bottom:4px;">2. ' + esc(infoHeading) + '</div>' +
+          '<ul style="margin:0;padding-left:16px;font-size:9.1px;line-height:1.48;color:#334155;">' +
+            infoBullets.map(function (b) { return '<li style="margin-bottom:3px;">' + b + '</li>'; }).join('') +
+          '</ul>' +
+        '</div>' +
+
+        // Section 3: Explicit Consent & Opt-Out Boxes
+        '<div style="font-size:10.5px;font-weight:700;color:#1E3A5F;margin-bottom:6px;">3. ' + (gu ? 'વાલીની સ્પષ્ટ પસંદગી (કોઈપણ એક બોક્સમાં ✓ નિશાની કરો):' : 'Parent / Guardian Choice (Tick ✓ any ONE box below):') + '</div>' +
+        '<div style="border:1.5px solid #0F766E;background:#F0FDFA;border-radius:8px;padding:9px 12px;margin-bottom:8px;">' +
+          '<div style="font-size:10.3px;font-weight:700;color:#0F766E;margin-bottom:3px;">' + consentBoxTitle + '</div>' +
+          '<div style="font-size:9.2px;line-height:1.48;color:#1E293B;">' + consentBoxText + '</div>' +
+        '</div>' +
+        '<div style="border:1.5px solid #94A3B8;background:#F8FAFC;border-radius:8px;padding:9px 12px;margin-bottom:10px;">' +
+          '<div style="font-size:10.3px;font-weight:700;color:#334155;margin-bottom:3px;">' + optOutBoxTitle + '</div>' +
+          '<div style="font-size:9.2px;line-height:1.48;color:#334155;">' + optOutBoxText + '</div>' +
+        '</div>' +
+
+        // Section 4: Parent / Guardian Declaration & Signature Block
+        '<div style="border:1px solid #CBD5E1;border-radius:8px;padding:10px 12px;background:#FFFFFF;">' +
+          '<div style="font-size:10px;font-weight:700;color:#1E3A5F;margin-bottom:8px;">4. ' + (gu ? 'માતા / પિતા / વાલીની સહી અને વિગત' : 'Parent / Legal Guardian Declaration & Signature') + '</div>' +
+          '<div style="display:grid;grid-template-columns:1.3fr 1fr;gap:10px 18px;font-size:9.4px;color:#1E293B;">' +
+            '<div>' + (gu ? 'વાલીનું પૂરું નામ: ' : 'Guardian Name: ') + '<strong>' + (guardianDisp ? esc(guardianDisp) : '___________________________') + '</strong></div>' +
+            '<div>' + (gu ? 'વિદ્યાર્થી સાથે સંબંધ: ' : 'Relation: ') + (gu ? '☐ પિતા  ☐ માતા  ☐ વાલી' : '☐ Father  ☐ Mother  ☐ Guardian') + '</div>' +
+            '<div>' + (gu ? 'મોબાઈલ નંબર: ' : 'Mobile No.: ') + '<strong>' + (mobileDisp ? esc(mobileDisp) : '____________________') + '</strong></div>' +
+            '<div>' + (gu ? 'તારીખ અને સ્થળ: ' : 'Date & Place: ') + esc(dtFmt) + ' &nbsp; / &nbsp; ____________</div>' +
+          '</div>' +
+          '<div style="display:flex;justify-content:flex-end;margin-top:24px;">' +
+            '<div style="text-align:center;min-width:210px;">' +
+              '<div style="border-top:1px solid #334155;padding-top:3px;font-size:9.4px;font-weight:700;color:#1E3A5F;">' + (gu ? 'માતા / પિતા / વાલીની સહી અથવા અંગૂઠાનું નિશાન' : 'Signature / Thumb Impression of Parent / Guardian') + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+
+      // Bottom School Office Verification Footer
+      '<div style="border-top:1.5px dashed #94A3B8;padding-top:8px;margin-top:10px;">' +
+        '<div style="font-size:8.6px;font-weight:700;color:#475569;margin-bottom:4px;">' + (gu ? 'માત્ર શાળા કચેરીના ઉપયોગ માટે (For School Office Verification Only):' : 'For School Office Verification Only:') + '</div>' +
+        '<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:16px;">' +
+          '<div style="text-align:center;min-width:170px;">' +
+            '<div style="height:28px;"></div>' +
+            '<div style="border-top:1px solid #334155;padding-top:3px;font-size:9.3px;font-weight:700;color:#1E3A5F;">' + (gu ? 'વર્ગ શિક્ષક સહી (ચકાસણી)' : 'Class Teacher Sign (Verified)') + '</div>' +
+          '</div>' +
+          '<div style="font-size:8.5px;color:#64748B;text-align:center;">' + (gu ? 'UDISE+ એન્ટ્રી તારીખ: ____/____/20____' : 'UDISE+ Updated On: ____/____/20____') + '</div>' +
+          '<div style="text-align:center;min-width:185px;">' +
+            '<div style="height:28px;display:flex;align-items:center;justify-content:center;">' +
+              (signUrl ? '<img src="' + signUrl + '" style="max-height:26px;max-width:110px;object-fit:contain;" />' : '') +
+            '</div>' +
+            '<div style="border-top:1px solid #334155;padding-top:3px;font-size:9.3px;font-weight:700;color:#1E3A5F;">' + esc(pDesig) + (pName ? (' (' + esc(pName) + ')') : '') + '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+    '</div></div>';
+  }
+
+  function openApaarConsentModal(st, isGu) {
+    const { esc } = global.SS_I18N;
+    const classes = st.classes || [];
+    const activeStudents = (st.students || []).filter(function (s) {
+      return s.status === 'active' || s.status === 'draft';
+    }).slice().sort(function (a, b) {
+      if (String(a.standard) !== String(b.standard)) return (parseInt(a.standard, 10) || 0) - (parseInt(b.standard, 10) || 0);
+      return (parseInt(a.roll_no, 10) || 999) - (parseInt(b.roll_no, 10) || 999);
+    });
+
+    const today = global.SS_OPS_CALC ? global.SS_OPS_CALC.todayIso() : new Date().toISOString().slice(0, 10);
+    const defaultCls = (stdFilter !== 'all')
+      ? (classes.find(function (c) { return String(c.standard) === String(stdFilter) && (divFilter === 'all' || String(c.division || '').toUpperCase() === divFilter); }) || classes[0])
+      : classes[0];
+
+    const clsOpts = classes.length
+      ? classes.map(function (c) {
+          const lbl = global.SS_EXAM_CALC ? global.SS_EXAM_CALC.classLabel(c, isGu) : ('Std ' + c.standard + '-' + (c.division || 'A'));
+          return '<option value="' + esc(c.id) + '"' + (defaultCls && c.id === defaultCls.id ? ' selected' : '') + '>' + esc(lbl) + '</option>';
+        }).join('')
+      : '<option value="">' + (isGu ? 'બધા ચાલુ વિદ્યાર્થીઓ' : 'All Active Students') + '</option>';
+
+    const stuOpts = activeStudents.length
+      ? activeStudents.map(function (s) {
+          const nm = isGu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu);
+          const tag = s.apaar_id ? '' : (isGu ? ' [APAAR બાકી]' : ' [No APAAR]');
+          return '<option value="' + esc(s.id) + '">' + esc('Std ' + s.standard + '-' + (s.division || 'A') + ' • GR ' + (s.gr_no || '—') + ' • ' + nm + tag) + '</option>';
+        }).join('')
+      : '<option value="">' + (isGu ? 'કોઈ વિદ્યાર્થી નથી' : 'No students') + '</option>';
+
+    const body =
+      '<div class="stack-md">' +
+        '<p class="field-hint" style="margin:0;">' +
+          (isGu
+            ? 'દરેક વિદ્યાર્થી માટે 1 પેજનું સંમતિ / અસંમતિ (Consent & Opt-Out) A4 PDF સીધું GR ડેટા પરથી જનરેટ થશે — ડેટાબેઝમાં કોઈ વધારાની જગ્યા રોકાશે નહીં.'
+            : 'Generates clean 1-page-per-student A4 Consent & Opt-Out PDFs on the fly from GR — uses 0 KB database storage.') +
+        '</p>' +
+        '<div class="form-grid-2">' +
+          '<div class="field-group"><label class="field-label">' + (isGu ? 'પત્રક પ્રકાર (Scope)' : 'Print Scope') + '</label>' +
+            '<select id="ap-scope" class="select-control">' +
+              '<option value="class">' + (isGu ? 'આખું ધોરણ / વર્ગ (Class Batch)' : 'Whole Class (Batch PDF)') + '</option>' +
+              '<option value="single">' + (isGu ? 'એક વિદ્યાર્થી (Single Student)' : 'Single Student') + '</option>' +
+              '<option value="blank">' + (isGu ? 'ખાલી કોરું ફોર્મ (Blank Form)' : 'Blank Form (1 Page)') + '</option>' +
+            '</select></div>' +
+          '<div class="field-group"><label class="field-label">' + (isGu ? 'પત્રકની ભાષા' : 'Form Language') + '</label>' +
+            '<select id="ap-lang" class="select-control">' +
+              '<option value="gu"' + (isGu ? ' selected' : '') + '>ગુજરાતી (Gujarati)</option>' +
+              '<option value="en"' + (!isGu ? ' selected' : '') + '>English</option>' +
+            '</select></div>' +
+        '</div>' +
+        '<div id="ap-class-box" class="sub-box stack-sm">' +
+          '<div class="field-group"><label class="field-label">' + (isGu ? 'ધોરણ / વર્ગ પસંદ કરો' : 'Select Class') + '</label><select id="ap-cls-id" class="select-control">' + clsOpts + '</select></div>' +
+          '<label class="check-pill"><input type="checkbox" id="ap-only-missing" checked /> ' + (isGu ? 'માત્ર APAAR ID બાકી હોય તેવા વિદ્યાર્થીઓ જ પ્રિન્ટ કરો' : 'Only students missing APAAR ID') + '</label>' +
+          '<div id="ap-count-hint" class="field-hint" style="font-weight:700;color:var(--navy-800);"></div>' +
+        '</div>' +
+        '<div id="ap-single-box" class="sub-box" style="display:none;">' +
+          '<div class="field-group"><label class="field-label">' + (isGu ? 'વિદ્યાર્થી પસંદ કરો (GR)' : 'Select Student (GR)') + '</label><select id="ap-stu-id" class="select-control">' + stuOpts + '</select></div>' +
+        '</div>' +
+        '<div class="field-group" style="max-width:220px;"><label class="field-label">' + (isGu ? 'ફોર્મ તારીખ' : 'Form Date') + '</label><input type="date" id="ap-date" class="input-control" value="' + today + '" /></div>' +
+      '</div>';
+
+    const foot =
+      '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (isGu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="btn-ap-download" class="btn btn-teal btn-sm">📄 ' + (isGu ? 'APAAR સંમતિ PDF ડાઉનલોડ' : 'Download APAAR PDF') + '</button>';
+
+    global.SS_UI.openModal(isGu ? '🪪 APAAR ID વાલી સંમતિ / અસંમતિ પત્રક PDF' : '🪪 APAAR ID Parental Consent / Opt-Out PDF', body, foot);
+
+    const getBatchStudents = function () {
+      const cid = document.getElementById('ap-cls-id') ? document.getElementById('ap-cls-id').value : '';
+      const onlyMiss = document.getElementById('ap-only-missing') && document.getElementById('ap-only-missing').checked;
+      let list = activeStudents;
+      if (cid) {
+        const cls = classes.find(function (c) { return c.id === cid; });
+        if (cls) {
+          list = activeStudents.filter(function (s) {
+            if (s.class_id && s.class_id === cls.id) return true;
+            return String(s.standard) === String(cls.standard) &&
+              String(s.division || 'A').toUpperCase() === String(cls.division || 'A').toUpperCase() &&
+              String(s.stream || '') === String(cls.stream || '');
+          });
+        }
+      }
+      if (onlyMiss) list = list.filter(function (s) { return !String(s.apaar_id || '').trim(); });
+      return list;
+    };
+
+    const syncUi = function () {
+      const sc = document.getElementById('ap-scope').value;
+      document.getElementById('ap-class-box').style.display = sc === 'class' ? '' : 'none';
+      document.getElementById('ap-single-box').style.display = sc === 'single' ? '' : 'none';
+      if (sc === 'class') {
+        const list = getBatchStudents();
+        const hint = document.getElementById('ap-count-hint');
+        if (hint) {
+          hint.textContent = isGu
+            ? ('📄 કુલ ' + list.length + ' પેજ (1 પેજ / વિદ્યાર્થી) જનરેટ થશે.')
+            : ('📄 Will generate ' + list.length + ' page(s) (1 page per student).');
+        }
+      }
+    };
+    syncUi();
+    document.getElementById('ap-scope').addEventListener('change', syncUi);
+    if (document.getElementById('ap-cls-id')) document.getElementById('ap-cls-id').addEventListener('change', syncUi);
+    if (document.getElementById('ap-only-missing')) document.getElementById('ap-only-missing').addEventListener('change', syncUi);
+
+    document.getElementById('btn-ap-download').addEventListener('click', async function () {
+      const sc = document.getElementById('ap-scope').value;
+      const pdfLang = document.getElementById('ap-lang').value || 'gu';
+      const dtIso = document.getElementById('ap-date').value || '';
+      const school = st.school || {};
+
+      let targets = [];
+      let fname = 'APAAR_Consent_Form.pdf';
+      if (sc === 'blank') {
+        targets = [null];
+        fname = 'APAAR_Consent_Form_Blank.pdf';
+      } else if (sc === 'single') {
+        const sid = document.getElementById('ap-stu-id').value;
+        const stu = activeStudents.find(function (s) { return s.id === sid; });
+        if (!stu) {
+          global.SS_UI.showToast(isGu ? 'પહેલા વિદ્યાર્થી પસંદ કરો.' : 'Select a student first.', 'error');
+          return;
+        }
+        targets = [stu];
+        fname = 'APAAR_Consent_GR_' + global.SS_PDF.cleanFilename(stu.gr_no || stu.full_name_en || 'Student') + '.pdf';
+      } else {
+        targets = getBatchStudents();
+        if (!targets.length) {
+          global.SS_UI.showToast(
+            isGu ? 'પસંદ કરેલ વર્ગમાં કોઈ બાકી વિદ્યાર્થી મળ્યો નથી (ચેકબોક્સ અનટીક કરીને બધા પ્રિન્ટ કરી શકાય).' : 'No matching students in this class (uncheck filter to print all).',
+            'info'
+          );
+          return;
+        }
+        const cid = document.getElementById('ap-cls-id').value;
+        const cls = classes.find(function (c) { return c.id === cid; });
+        const clsTag = cls ? ('Std' + cls.standard + (cls.division || '')) : 'All';
+        fname = 'APAAR_Consent_' + global.SS_PDF.cleanFilename(clsTag) + '_' + targets.length + 'p.pdf';
+      }
+
+      global.SS_UI.closeModal();
+      const logo = school.logo_path && global.SS_PHOTOS ? await global.SS_PHOTOS.getAssetDataUrl(school.logo_path) : '';
+      const sign = school.principal_sign_path && global.SS_PHOTOS ? await global.SS_PHOTOS.getAssetDataUrl(school.principal_sign_path) : '';
+
+      const pages = targets.map(function (stuObj, idx) {
+        return {
+          label: stuObj ? ('APAAR ' + (idx + 1) + '/' + targets.length + ' (GR ' + (stuObj.gr_no || '—') + ')') : 'APAAR Blank Form',
+          html: buildApaarConsentPageHtml(stuObj, school, pdfLang, dtIso, logo, sign)
+        };
+      });
+
+      await global.SS_PDF.renderPagesToPdf(pages, fname, { orientation: 'portrait' });
+    });
   }
 
 
@@ -1982,6 +2320,10 @@
     if (fltStr) fltStr.addEventListener('change', function () { streamFilter = fltStr.value; render(container); });
     if (fltSch) fltSch.addEventListener('change', function () { schFilter = fltSch.value; render(container); });
 
+
+    // APAAR Consent / Opt-Out Form PDF Modal
+    const apaarBtn = document.getElementById('btn-gr-apaar-pdf');
+    if (apaarBtn) apaarBtn.addEventListener('click', function () { openApaarConsentModal(st, isGu); });
 
     // Auto Roll Assigner Modal
     const rollBtn = document.getElementById('btn-gr-roll-util');
