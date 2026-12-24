@@ -38,6 +38,57 @@
 
   function getCalc() { return global.SS_GR_CALC; }
 
+  function fmtShortIsoDate(iso) {
+    const s = String(iso || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return s || '—';
+    const p = s.split('-');
+    return p[2] + '-' + p[1] + '-' + p[0];
+  }
+
+  function normCmpName(v) {
+    return String(v || '').trim().replace(/\s+/g, ' ').toUpperCase();
+  }
+
+  function getIdMismatchInfo(s) {
+    if (!s) return { nameMismatch: false, dobMismatch: false, hasAny: false, grName: '', idName: '', grDob: '', idDob: '' };
+    const grName = normCmpName(s.full_name_en);
+    const idName = normCmpName(s.id_card_name);
+    const nameMismatch = Boolean(idName && grName && idName !== grName);
+
+    const grDobRaw = String(s.dob || '').slice(0, 10);
+    const idDobRaw = String(s.id_card_dob || '').slice(0, 10);
+    const grDob = /^\d{4}-\d{2}-\d{2}$/.test(grDobRaw) ? grDobRaw : '';
+    const idDob = /^\d{4}-\d{2}-\d{2}$/.test(idDobRaw) ? idDobRaw : '';
+    const dobMismatch = Boolean(idDob && grDob && idDob !== grDob);
+
+    return {
+      nameMismatch: nameMismatch,
+      dobMismatch: dobMismatch,
+      hasAny: nameMismatch || dobMismatch,
+      grName: grName,
+      idName: idName,
+      grDob: grDob,
+      idDob: idDob
+    };
+  }
+
+  function sanitizeStudentWithExtras(raw, classes, calc) {
+    const base = calc.sanitizeStudentForDb(raw, classes || []);
+    const dobClean = raw && raw.id_card_dob ? String(raw.id_card_dob).slice(0, 10) : '';
+    const bplRaw = String((raw && raw.bpl_status) || 'None').trim().toUpperCase();
+    const nccRaw = String((raw && raw.ncc_nss) || 'None').trim();
+    const bikeRaw = String((raw && raw.free_bicycle) || 'No').trim();
+    return Object.assign({}, base, {
+      id_card_name: String((raw && raw.id_card_name) || '').trim().toUpperCase(),
+      id_card_dob: /^\d{4}-\d{2}-\d{2}$/.test(dobClean) ? dobClean : null,
+      bpl_status: (bplRaw === 'BPL' || bplRaw === 'AAY') ? bplRaw : 'None',
+      ncc_nss: ['None', 'NCC', 'NSS', 'Scouts'].indexOf(nccRaw) !== -1 ? nccRaw : 'None',
+      free_bicycle: bikeRaw === 'Yes' ? 'Yes' : 'No',
+      prev_year_attendance: String((raw && raw.prev_year_attendance) || '').trim(),
+      prev_year_pct: String((raw && raw.prev_year_pct) || '').replace(/%/g, '').trim()
+    });
+  }
+
   function render(container) {
     const { esc, getLang } = global.SS_I18N;
     const isGu = getLang() === 'gu';
@@ -129,7 +180,8 @@
       draft: students.filter(function (s) { return s.status === 'draft'; }).length,
       lc_issued: students.filter(function (s) { return s.status === 'lc_issued'; }).length,
       passed_out: students.filter(function (s) { return s.status === 'passed_out'; }).length,
-      all: students.length
+      all: students.length,
+      id_mismatch: students.filter(function (s) { return s.status !== 'lc_issued' && s.status !== 'passed_out' && getIdMismatchInfo(s).hasAny; }).length
     };
 
     const divSet = new Set(['A', 'B', 'C']);
@@ -143,12 +195,13 @@
       if (statusFilter === 'draft' && s.status !== 'draft') return false;
       if (statusFilter === 'lc_issued' && s.status !== 'lc_issued') return false;
       if (statusFilter === 'passed_out' && s.status !== 'passed_out') return false;
+      if (statusFilter === 'id_mismatch' && !(s.status !== 'lc_issued' && s.status !== 'passed_out' && getIdMismatchInfo(s).hasAny)) return false;
       if (stdFilter !== 'all' && String(s.standard) !== stdFilter) return false;
       if (divFilter !== 'all' && String(s.division || '').toUpperCase() !== divFilter) return false;
       if (streamFilter !== 'all' && String(s.stream || '') !== streamFilter) return false;
       if (!calc.matchesScholarshipFilter(s, schFilter)) return false;
       if (q) {
-        const hay = [s.full_name_gu, s.full_name_en, s.gr_no, s.contact_no, s.mother_mobile, s.pen_id, s.child_uid, s.father_name].join(' ').toLowerCase();
+        const hay = [s.full_name_gu, s.full_name_en, s.id_card_name, s.gr_no, s.contact_no, s.mother_mobile, s.pen_id, s.child_uid, s.father_name].join(' ').toLowerCase();
         if (hay.indexOf(q) === -1) return false;
       }
       return true;
@@ -161,8 +214,9 @@
       { id: 'new',        label: isGu ? 'નવા પ્રવેશ' : 'New Adm.',   cnt: counts['new'] },
       { id: 'draft',      label: isGu ? 'ડ્રાફ્ટ' : 'Draft',         cnt: counts.draft },
       { id: 'lc_issued',  label: isGu ? 'LC આપેલ' : 'LC Issued',     cnt: counts.lc_issued },
-      { id: 'passed_out', label: isGu ? 'પાસ આઉટ' : 'Passed Out',    cnt: counts.passed_out },
-      { id: 'all',        label: isGu ? 'બધા' : 'All',               cnt: counts.all }
+      { id: 'passed_out',  label: isGu ? 'પાસ આઉટ' : 'Passed Out',        cnt: counts.passed_out },
+      { id: 'all',         label: isGu ? 'બધા' : 'All',                   cnt: counts.all },
+      { id: 'id_mismatch', label: isGu ? '⚠️ ID તફાવત' : '⚠️ ID Mismatch', cnt: counts.id_mismatch, warn: counts.id_mismatch > 0 }
     ];
 
     const statusBadge = function (stVal) {
@@ -178,6 +232,10 @@
           const missDocs = calc.getMissingDocumentsList(s, isGu ? 'gu' : 'en');
           const waUrl = calc.buildWhatsAppMissingDocsUrl(s, schoolName, isGu ? 'gu' : 'en');
           const initials = (s.full_name_en || s.full_name_gu || '?').slice(0, 2).toUpperCase();
+          const mm = getIdMismatchInfo(s);
+          const mmParts = [];
+          if (mm.nameMismatch) mmParts.push((isGu ? 'નામ: ' : 'Name: ') + mm.idName);
+          if (mm.dobMismatch) mmParts.push((isGu ? 'જન્મ તા.: ' : 'DOB: ') + fmtShortIsoDate(mm.grDob) + ' → ' + fmtShortIsoDate(mm.idDob));
 
           return '<article class="gr-stu-card ' + (s.status === 'draft' ? 'is-draft' : '') + '">' +
             '<div class="gr-stu-head">' +
@@ -194,6 +252,12 @@
                   ' &bull; ' + (isGu ? 'રોલ ' : 'Roll ') + esc(s.roll_no || '—') +
                   ' &bull; ' + esc(s.category || '—') +
                 '</div>' +
+                (mm.hasAny
+                  ? ('<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;">' +
+                      (mm.nameMismatch ? ('<span class="badge badge-warn" style="font-size:10.5px;">⚠️ ' + (isGu ? 'ID નામ અલગ' : 'ID Name Mismatch') + '</span>') : '') +
+                      (mm.dobMismatch ? ('<span class="badge badge-danger" style="font-size:10.5px;">⚠️ ' + (isGu ? 'ID જન્મ તા. અલગ' : 'ID DOB Mismatch') + '</span>') : '') +
+                    '</div>')
+                  : '') +
               '</div>' +
             '</div>' +
 
@@ -205,6 +269,12 @@
               copyChip('APAAR', s.apaar_id, s.apaar_id || '—', false, esc) +
               copyChip('Bank/IFSC', s.account_no ? (s.account_no + ' | ' + (s.ifsc_code || '')) : '', s.account_no ? (calc.maskSensitive(s.account_no, pinLocked) + (s.ifsc_code ? ' · ' + s.ifsc_code : '')) : '—', pinLocked && !!s.account_no, esc) +
             '</div>' +
+
+            (mm.hasAny
+              ? '<div class="gr-missing-bar" style="background:#FEF3C7;border-color:#F59E0B;">' +
+                  '<div style="font-size:11.5px;color:#92400E;"><strong>⚠️ ' + (isGu ? 'ઓળખ કાર્ડ તફાવત: ' : 'Official ID Diff: ') + '</strong>' + esc(mmParts.join(' • ')) + '</div>' +
+                '</div>'
+              : '') +
 
             ((s.status === 'draft' || missDocs.length > 0)
               ? '<div class="gr-missing-bar">' +
@@ -251,7 +321,8 @@
             '<div class="btn-row">' +
               statusTabs.map(function (stTab) {
                 const act = statusFilter === stTab.id;
-                return '<button type="button" class="filter-chip ' + (act ? 'active' : '') + '" data-gr-status="' + stTab.id + '">' + esc(stTab.label) + ' <span>(' + stTab.cnt + ')</span></button>';
+                const warnSty = (!act && stTab.warn) ? ' style="border-color:#F59E0B;background:#FFFBEB;color:#92400E;"' : '';
+                return '<button type="button" class="filter-chip ' + (act ? 'active' : '') + '" data-gr-status="' + stTab.id + '"' + warnSty + '>' + esc(stTab.label) + ' <span>(' + stTab.cnt + ')</span></button>';
               }).join('') +
             '</div>' +
 
@@ -312,6 +383,7 @@
     }
     if (formDraft) {
       if (formDraft.id_card_name === undefined) formDraft.id_card_name = '';
+      formDraft.id_card_dob = formDraft.id_card_dob ? String(formDraft.id_card_dob).slice(0, 10) : '';
       if (!formDraft.bpl_status) formDraft.bpl_status = 'None';
       if (!formDraft.ncc_nss) formDraft.ncc_nss = 'None';
       if (!formDraft.free_bicycle) formDraft.free_bicycle = 'No';
@@ -465,8 +537,19 @@
             fInp('child_uid', isGu ? 'ચાઈલ્ડ UID (આધાર ડાયસ)' : 'Child UID (DISE)', 'text', { inputmode: 'numeric' }) +
             fInp('apaar_id', 'APAAR / ABC ID (12 digits)', 'text', { maxlength: 12, inputmode: 'numeric' }) +
             fInp('pen_id', 'PEN ID (UDISE+ 11 digits)', 'text', { maxlength: 11, inputmode: 'numeric' }) +
-            fInp('id_card_name', isGu ? 'આધાર મુજબ નામ (Name as per Official ID)' : 'Name as per Official ID (for APAAR / CTS)', 'text', { placeholder: isGu ? 'જો GR થી અલગ સ્પેલિંગ હોય તો લખો' : 'If spelling differs from GR name' }) +
-          '</div>'
+            fInp('id_card_name', isGu ? 'ઓળખ કાર્ડ મુજબ નામ (Name as per Official ID)' : 'Name as per Official ID (Leave blank if same)', 'text', { placeholder: isGu ? 'જો GR થી અલગ સ્પેલિંગ હોય તો જ લખો' : 'Only if spelling differs from GR name' }) +
+            fInp('id_card_dob', isGu ? 'ઓળખ કાર્ડ મુજબ જન્મ તારીખ (DOB as per Official ID)' : 'DOB as per Official ID (Leave blank if same)', 'date') +
+          '</div>' +
+          (function () {
+            const fm = getIdMismatchInfo(f);
+            if (!fm.hasAny) return '';
+            const msgs = [];
+            if (fm.nameMismatch) msgs.push(isGu ? ('નામ અલગ (GR: ' + fm.grName + ' ≠ ID: ' + fm.idName + ')') : ('Name differs (GR: ' + fm.grName + ' ≠ ID: ' + fm.idName + ')'));
+            if (fm.dobMismatch) msgs.push(isGu ? ('જન્મ તા. અલગ (GR: ' + fmtShortIsoDate(fm.grDob) + ' ≠ ID: ' + fmtShortIsoDate(fm.idDob) + ')') : ('DOB differs (GR: ' + fmtShortIsoDate(fm.grDob) + ' ≠ ID: ' + fmtShortIsoDate(fm.idDob) + ')'));
+            return '<div id="gr-sec3-mm-warn" class="tt-banner tt-banner-err" style="margin-top:10px;background:#FFFBEB;border-color:#F59E0B;color:#92400E;"><span>⚠️ ' +
+              esc((isGu ? 'તફાવત નોંધાયો — GR ટાઇલ પર એલર્ટ દેખાશે: ' : 'Mismatch detected — alert will show on GR tile: ') + msgs.join(' • ')) +
+            '</span></div>';
+          })()
         ) +
 
         // Section 4: Family
@@ -955,13 +1038,13 @@
         global.SS_UI.showToast(isGu ? 'LC નંબર અને તારીખ દાખલ કરો.' : 'Enter LC Number and Leaving Date.', 'error');
         return;
       }
-      const updated = getCalc().sanitizeStudentForDb(Object.assign({}, stu, {
+      const updated = sanitizeStudentWithExtras(Object.assign({}, stu, {
         status: 'lc_issued',
         lc_no: lcNo,
         leaving_date: lvDate,
         leaving_category: document.getElementById('m-lc-cat').value,
         leaving_reason: document.getElementById('m-lc-reason').value.trim()
-      }), st.classes || []);
+      }), st.classes || [], getCalc());
       global.SS_STORE.upsertRow('students', updated);
       global.SS_UI.closeModal();
       global.SS_UI.showToast(isGu ? 'LC નોંધાઈ ગયું અને તારીજ અપડેટ થઈ!' : 'LC issued & Tarij updated!', 'success');
@@ -1159,6 +1242,7 @@
       leaving_reason: g('leaving_reason', 'leavingReason', ''),
       leaving_category: grNormLeavingCat(g('leaving_category', 'leavingCategory', '')),
       id_card_name: g('id_card_name', 'idCardName', '').toUpperCase(),
+      id_card_dob: grNormDateIso(raw ? (raw.id_card_dob !== undefined ? raw.id_card_dob : raw.idCardDob) : ''),
       bpl_status: (function (v) {
         const u = String(v || '').trim().toUpperCase();
         return (u === 'BPL' || u === 'AAY') ? u : 'None';
@@ -1174,7 +1258,7 @@
       prev_year_attendance: grGujDigitsToEn(g('prev_year_attendance', 'prevYearAttendance', '')),
       prev_year_pct: grGujDigitsToEn(g('prev_year_pct', 'prevYearPct', '')).replace(/%/g, '').trim()
     };
-    return calc.sanitizeStudentForDb(row, classes || []);
+    return sanitizeStudentWithExtras(row, classes || [], calc);
   }
 
   /* ---------- 1. DEDICATED GR-ONLY JSON BACKUP (WITH STUDENT PHOTOS) ---------- */
@@ -1534,6 +1618,7 @@
           'Board Seat No': '',
           'Board Reg No': '',
           'Name as per Official ID': 'PATEL AARAV RAJESHBHAI',
+          'DOB as per Official ID (YYYY-MM-DD)': '',
           'BPL / AAY': 'None',
           'NCC / NSS / Scouts': 'None',
           'Free Bicycle': 'No',
@@ -1585,6 +1670,7 @@
           'Board Seat No': '',
           'Board Reg No': '',
           'Name as per Official ID': 'PARMAR KAVYA MAHESHBHAI',
+          'DOB as per Official ID (YYYY-MM-DD)': '',
           'BPL / AAY': 'BPL',
           'NCC / NSS / Scouts': 'Scouts',
           'Free Bicycle': 'Yes',
@@ -1636,6 +1722,7 @@
           'Board Seat No': '',
           'Board Reg No': '',
           'Name as per Official ID': 'THAKOR DIYA NARESHJI',
+          'DOB as per Official ID (YYYY-MM-DD)': '',
           'BPL / AAY': 'None',
           'NCC / NSS / Scouts': 'NSS',
           'Free Bicycle': 'No',
@@ -1756,7 +1843,8 @@
               lc_no: pickXl(r, ['lc no', 'lc_no']),
               leaving_date: pickXl(r, ['leaving date', 'leaving_date']),
               leaving_reason: pickXl(r, ['leaving reason', 'leaving_reason']),
-              id_card_name: pickXl(r, ['name as per official id', 'id_card_name', 'aadhaar name', 'આધાર મુજબ નામ']),
+              id_card_name: pickXl(r, ['name as per official id', 'id_card_name', 'aadhaar name', 'આધાર મુજબ નામ', 'ઓળખ કાર્ડ મુજબ નામ']),
+              id_card_dob: pickXl(r, ['dob as per official id', 'id_card_dob', 'aadhaar dob', 'id dob', 'આધાર મુજબ જન્મ તારીખ', 'ઓળખ કાર્ડ મુજબ જન્મ તારીખ']),
               bpl_status: pickXl(r, ['bpl / aay', 'bpl_status', 'bpl']),
               ncc_nss: pickXl(r, ['ncc / nss / scouts', 'ncc_nss', 'ncc', 'nss']),
               free_bicycle: pickXl(r, ['free bicycle', 'free_bicycle', 'સાયકલ']),
@@ -2013,9 +2101,9 @@
             isGu ? 'LC રદ કરીને પરત ચાલુ કરવું છે?' : 'Revert LC to Active?',
             isGu ? 'LC નં. ' + (s.lc_no || '—') + ' રદ થશે અને વિદ્યાર્થી ફરી ચાલુ યાદીમાં આવી જશે.' : 'Cancel LC ' + (s.lc_no || '—') + ' and restore student to Active list?',
             function () {
-              const reverted = calc.sanitizeStudentForDb(Object.assign({}, s, {
+              const reverted = sanitizeStudentWithExtras(Object.assign({}, s, {
                 status: 'active', lc_no: '', leaving_date: null, leaving_reason: '', leaving_category: ''
-              }), st.classes || []);
+              }), st.classes || [], calc);
               global.SS_STORE.upsertRow('students', reverted);
               global.SS_UI.showToast(isGu ? 'વિદ્યાર્થી ફરી ચાલુ યાદીમાં પરત આવી ગયા!' : 'Student restored to Active!', 'success');
               render(container);
@@ -2187,11 +2275,15 @@
           if (val === '9' || val === '10') formDraft.stream = '';
           if (!formIsEdit) formDraft.admitted_std = val;
           render(container);
-        } else if (key === 'dob' || key === 'gr_no') {
-          // Re-render on date/GR change so Age, DOB in words & Duplicate warnings refresh live
+        } else if (key === 'dob' || key === 'id_card_dob' || key === 'gr_no') {
+          // Re-render on date/GR change so Age, DOB in words, Mismatch & Duplicate warnings refresh live
           if (evType === 'change') render(container);
         }
       });
+      const bKey = el.getAttribute('data-fkey');
+      if (bKey === 'id_card_name' || bKey === 'full_name_en') {
+        el.addEventListener('change', function () { render(container); });
+      }
     });
 
     container.querySelectorAll('[data-toggle-sec]').forEach(function (b) {
@@ -2287,7 +2379,7 @@
         formDraft.status = (formDraft.status === 'lc_issued' || formDraft.status === 'passed_out') ? formDraft.status : 'active';
       }
 
-      const payload = calc.sanitizeStudentForDb(formDraft, curState.classes || []);
+      const payload = sanitizeStudentWithExtras(formDraft, curState.classes || [], calc);
       global.SS_STORE.upsertRow('students', payload);
 
       if (mode === 'save_next') {
