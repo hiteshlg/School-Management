@@ -199,6 +199,13 @@
   async function logout() {
     const client = getClient();
     try {
+      if (client && !isOfflineMode && global.SS_STORE && typeof global.SS_STORE.flushPendingOps === 'function') {
+        await global.SS_STORE.flushPendingOps();
+      }
+    } catch (flushErr) {
+      console.warn('Pre-logout flush warning:', flushErr);
+    }
+    try {
       if (client && !isOfflineMode) await client.auth.signOut();
     } catch (err) {
       console.warn('Sign out warning:', err);

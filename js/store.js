@@ -13,7 +13,34 @@
   let syncStatus = 'local'; // 'synced' | 'syncing' | 'offline' | 'local'
   let flushTimer = null;
   let pendingOps = []; // [{ type: 'upsert'|'delete'|'school', table, row?, id? }]
+  let activeFlushPromise = null;
+  let flushAgain = false;
+  let lastSyncError = '';
   const listeners = new Set();
+
+  // Natural composite UNIQUE constraints in Postgres schema (used if id conflicts with an existing row)
+  const NATURAL_CONFLICT_KEYS = {
+    classes:           'school_id,academic_year,standard,division,stream',
+    class_subject_map: 'school_id,class_id,subject_id',
+    timetables:        'school_id,academic_year',
+    students:          'school_id,gr_no',
+    tarij_overrides:   'school_id,academic_year',
+    res_exam_plans:    'school_id,academic_year,exam_type',
+    res_marks:         'school_id,academic_year,exam_type,student_id,subject_id',
+    res_student_meta:  'school_id,academic_year,exam_type,student_id',
+    att_student_daily: 'school_id,class_id,att_date',
+    att_holidays:      'school_id,holiday_date',
+    att_staff_daily:   'school_id,att_date',
+    gr_divyang:        'school_id,student_id',
+    tt_proxies:        'school_id,proxy_date'
+  };
+
+  // Ensure parent tables sync before child tables with FK references (e.g. classes -> att_student_daily)
+  const TABLE_SYNC_PRIORITY = {
+    staff: 1, classes: 2, subjects: 3, class_subject_map: 4, students: 5,
+    fin_grants: 6, fin_donors: 7, fin_bills: 8, fin_transactions: 9,
+    act_events: 10, omr_tests: 11
+  };
 
   const ARRAY_TABLES = [
     'staff', 'classes', 'subjects', 'class_subject_map', 'timetables',
@@ -259,55 +286,175 @@
     }, CFG.SYNC_DEBOUNCE_MS);
   }
 
-  async function flushPendingOps() {
-    const isOffline = global.SS_AUTH && global.SS_AUTH.isOfflineLocal();
-    const client = global.SS_AUTH && global.SS_AUTH.getClient();
-    if (isOffline || !client || !activeSchoolId || activeSchoolId === 'offline-local') {
-      setSyncStatus('local');
-      return true;
-    }
-    if (!pendingOps.length) {
-      setSyncStatus('synced');
-      return true;
-    }
+  function isUniqueViolationErr(err) {
+    if (!err) return false;
+    const code = String(err.code || '');
+    const msg = String(err.message || err.details || '').toLowerCase();
+    return code === '23505' || msg.indexOf('duplicate key') !== -1 || msg.indexOf('unique constraint') !== -1;
+  }
 
-    setSyncStatus('syncing');
-    const remaining = [];
-    let hadError = false;
-
-    for (let i = 0; i < pendingOps.length; i++) {
-      const op = pendingOps[i];
-      try {
-        if (op.type === 'school') {
-          const payload = sanitizeSchoolPayload(state.school);
-          const res = await client.from('schools').upsert(payload, { onConflict: 'school_id' });
-          if (res.error) throw res.error;
-        } else if (op.type === 'upsert') {
-          const row = Object.assign({}, op.row, { school_id: activeSchoolId });
-          delete row._localOnly;
-          const res = await client.from(op.table).upsert(row, { onConflict: 'id' });
-          if (res.error) throw res.error;
-        } else if (op.type === 'delete') {
-          const res = await client.from(op.table).delete().eq('id', op.id).eq('school_id', activeSchoolId);
-          if (res.error) throw res.error;
+  function applyPendingOverlayToState() {
+    if (!state || !pendingOps.length) return;
+    pendingOps.forEach(function (op) {
+      if (op.type === 'upsert' && op.table && Array.isArray(state[op.table]) && op.row) {
+        const clean = Object.assign({}, op.row, { school_id: activeSchoolId });
+        const idx = state[op.table].findIndex(function (r) { return r.id === clean.id; });
+        if (idx >= 0) {
+          state[op.table][idx] = clean;
+        } else {
+          // Also deduplicate by natural key for daily attendance so cloud row doesn't double up
+          let natIdx = -1;
+          if (op.table === 'att_student_daily') {
+            natIdx = state[op.table].findIndex(function (r) {
+              return r.class_id === clean.class_id && String(r.att_date || '').slice(0, 10) === String(clean.att_date || '').slice(0, 10);
+            });
+          } else if (op.table === 'att_staff_daily') {
+            natIdx = state[op.table].findIndex(function (r) {
+              return String(r.att_date || '').slice(0, 10) === String(clean.att_date || '').slice(0, 10);
+            });
+          } else if (op.table === 'att_holidays') {
+            natIdx = state[op.table].findIndex(function (r) {
+              return String(r.holiday_date || '').slice(0, 10) === String(clean.holiday_date || '').slice(0, 10);
+            });
+          }
+          if (natIdx >= 0) state[op.table][natIdx] = clean;
+          else state[op.table].push(clean);
         }
-      } catch (err) {
-        console.warn('Sync op failed (' + op.type + ' ' + (op.table || 'schools') + '):', err.message || err);
-        remaining.push(op);
-        hadError = true;
+      } else if (op.type === 'delete' && op.table && Array.isArray(state[op.table])) {
+        state[op.table] = state[op.table].filter(function (r) { return r.id !== op.id; });
       }
+    });
+  }
+
+  async function flushPendingOps() {
+    if (activeFlushPromise) {
+      flushAgain = true;
+      return activeFlushPromise;
     }
 
-    pendingOps = remaining;
-    if (!hadError) {
-      state.lastSyncedAt = new Date().toISOString();
-      persistLocal();
-      setSyncStatus('synced');
-      return true;
-    } else {
-      persistLocal();
-      setSyncStatus('offline');
-      return false;
+    activeFlushPromise = (async function () {
+      const isOffline = global.SS_AUTH && global.SS_AUTH.isOfflineLocal();
+      const client = global.SS_AUTH && global.SS_AUTH.getClient();
+      if (isOffline || !client || !activeSchoolId || activeSchoolId === 'offline-local') {
+        setSyncStatus('local');
+        return true;
+      }
+
+      clearTimeout(flushTimer);
+
+      if (!pendingOps.length) {
+        setSyncStatus('synced');
+        return true;
+      }
+
+      setSyncStatus('syncing');
+      let overallOk = true;
+      let loops = 0;
+
+      while (pendingOps.length > 0 && loops < 4) {
+        loops++;
+        flushAgain = false;
+
+        // Snapshot & clear live queue so edits made during network awaits are NEVER dropped
+        const batch = pendingOps.slice();
+        pendingOps = [];
+
+        // Order parent tables before child tables (e.g. classes before att_student_daily)
+        batch.sort(function (a, b) {
+          if (a.type === 'school' && b.type !== 'school') return -1;
+          if (b.type === 'school' && a.type !== 'school') return 1;
+          const pa = TABLE_SYNC_PRIORITY[a.table] || 50;
+          const pb = TABLE_SYNC_PRIORITY[b.table] || 50;
+          return pa - pb;
+        });
+
+        const failed = [];
+        let batchHadError = false;
+
+        for (let i = 0; i < batch.length; i++) {
+          const op = batch[i];
+          try {
+            if (op.type === 'school') {
+              const payload = sanitizeSchoolPayload(state.school);
+              const res = await client.from('schools').upsert(payload, { onConflict: 'school_id' });
+              if (res.error) throw res.error;
+            } else if (op.type === 'upsert') {
+              const row = Object.assign({}, op.row, { school_id: activeSchoolId });
+              delete row._localOnly;
+              let res = await client.from(op.table).upsert(row, { onConflict: 'id' });
+
+              // Automatic fallback when a row already exists under a natural UNIQUE key with a different UUID
+              if (res.error && isUniqueViolationErr(res.error) && NATURAL_CONFLICT_KEYS[op.table]) {
+                const rowNoId = Object.assign({}, row);
+                delete rowNoId.id;
+                const retry = await client
+                  .from(op.table)
+                  .upsert(rowNoId, { onConflict: NATURAL_CONFLICT_KEYS[op.table] })
+                  .select()
+                  .maybeSingle();
+                if (retry.error) throw retry.error;
+                if (retry.data && retry.data.id && state && Array.isArray(state[op.table])) {
+                  const localIdx = state[op.table].findIndex(function (r) { return r.id === op.id; });
+                  if (localIdx >= 0) {
+                    state[op.table][localIdx] = Object.assign({}, state[op.table][localIdx], retry.data);
+                  }
+                }
+                res = retry;
+              }
+
+              if (res.error) throw res.error;
+            } else if (op.type === 'delete') {
+              const res = await client.from(op.table).delete().eq('id', op.id).eq('school_id', activeSchoolId);
+              if (res.error) throw res.error;
+            }
+          } catch (err) {
+            lastSyncError = (op.table || 'schools') + ': ' + (err.message || err);
+            console.warn('Sync op failed (' + op.type + ' ' + (op.table || 'schools') + '):', err.message || err);
+            failed.push(op);
+            batchHadError = true;
+          }
+        }
+
+        // Merge failed ops back ONLY if a newer op for the same key wasn't enqueued mid-flush
+        if (failed.length) {
+          const newer = pendingOps.slice();
+          const merged = [];
+          failed.forEach(function (fop) {
+            const superseded = newer.some(function (nop) {
+              if (fop.type === 'school') return nop.type === 'school';
+              return nop.table === fop.table && nop.id === fop.id;
+            });
+            if (!superseded) merged.push(fop);
+          });
+          pendingOps = merged.concat(newer);
+        }
+
+        if (batchHadError) {
+          overallOk = false;
+          break; // Stop retrying immediately until next edit/online/manual sync
+        }
+
+        // If user clicked more items during await, loop immediately to flush those too
+        if (!pendingOps.length && !flushAgain) break;
+      }
+
+      if (overallOk && pendingOps.length === 0) {
+        lastSyncError = '';
+        if (state) state.lastSyncedAt = new Date().toISOString();
+        persistLocal();
+        setSyncStatus('synced');
+        return true;
+      } else {
+        persistLocal();
+        setSyncStatus('offline');
+        return false;
+      }
+    })();
+
+    try {
+      return await activeFlushPromise;
+    } finally {
+      activeFlushPromise = null;
     }
   }
 
@@ -528,10 +675,15 @@
         console.warn('v2.3 hydrate warning (run sql/phase11_v23_activities_omr.sql in Supabase):', v23Err);
       }
 
-      state.lastSyncedAt = new Date().toISOString();
+      // CRITICAL: Never wipe unsynced local mutations (e.g. attendance marked offline or failed flush)
+      if (pendingOps.length > 0) {
+        applyPendingOverlayToState();
+      } else {
+        state.lastSyncedAt = new Date().toISOString();
+      }
 
       persistLocal();
-      setSyncStatus('synced');
+      setSyncStatus(pendingOps.length > 0 ? 'offline' : 'synced');
       return state;
     } catch (err) {
       console.warn('Cloud hydrate fallback to local cache:', err);
@@ -666,6 +818,24 @@
     }
   });
 
+  // Flush debounced writes immediately before tab hide / close / refresh so edits never get cut off
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden' && state) {
+        persistLocal();
+        if (pendingOps.length > 0) flushPendingOps();
+      }
+    });
+  }
+  global.addEventListener('pagehide', function () {
+    if (state) {
+      persistLocal();
+      if (pendingOps.length > 0) flushPendingOps();
+    }
+  });
+
+  function getLastSyncError() { return lastSyncError; }
+
   global.SS_STORE = {
     genUuid,
     createEmptyState,
@@ -682,6 +852,7 @@
     getState,
     getSyncStatus,
     getPendingCount,
+    getLastSyncError,
     subscribe
   };
 })(window);
