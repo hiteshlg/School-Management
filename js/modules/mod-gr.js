@@ -22,6 +22,13 @@
   let formIsEdit = false;
   let formPendingPhotoUrl = '';
   let formOpenSecs = { 1: true, 2: true, 3: false, 4: false, 5: false, 6: false, 7: false, 8: false };
+  let pendingEditStudentId = '';
+  let formReturnRoute = '';
+
+  function queueEditStudent(studentId, returnRoute) {
+    pendingEditStudentId = studentId || '';
+    formReturnRoute = returnRoute || '';
+  }
 
   // Inward-Outward & Tarij view state
   let selectedYear = '';
@@ -39,6 +46,15 @@
 
     const ay = (st.school && st.school.academic_year) || '2026-27';
     if (!selectedYear) selectedYear = ay;
+
+    // Support 1-click edit jump from Class Management Roster
+    if (pendingEditStudentId) {
+      const targetStu = (st.students || []).find(function (s) { return s.id === pendingEditStudentId; });
+      pendingEditStudentId = '';
+      if (targetStu) {
+        openAdmissionForm(targetStu, st);
+      }
+    }
 
     // If Admission Form view is active, render full-page 8-section form
     if (activeSubTab === 'form' && formDraft) {
@@ -294,6 +310,14 @@
       formDraft = calc.createEmptyStudent(ay, an.nextGrNo);
       formIsEdit = false;
     }
+    if (formDraft) {
+      if (formDraft.id_card_name === undefined) formDraft.id_card_name = '';
+      if (!formDraft.bpl_status) formDraft.bpl_status = 'None';
+      if (!formDraft.ncc_nss) formDraft.ncc_nss = 'None';
+      if (!formDraft.free_bicycle) formDraft.free_bicycle = 'No';
+      if (formDraft.prev_year_attendance === undefined) formDraft.prev_year_attendance = '';
+      if (formDraft.prev_year_pct === undefined) formDraft.prev_year_pct = '';
+    }
     formPendingPhotoUrl = '';
     formOpenSecs = { 1: true, 2: true, 3: false, 4: false, 5: false, 6: false, 7: false, 8: false };
     activeSubTab = 'form';
@@ -351,7 +375,7 @@
           '<div class="card-head" style="background:var(--navy-800);color:#FFF;">' +
             '<div><h3 style="margin:0;font-size:16.5px;">' + (formIsEdit ? (isGu ? '✏️ વિદ્યાર્થી વિગત સુધારો' : '✏️ Edit Student Record') : (isGu ? '➕ નવો વિદ્યાર્થી પ્રવેશ ફોર્મ' : '➕ New Student Admission Form')) + '</h3>' +
               '<div style="font-size:12px;color:#CCFBF1;margin-top:2px;">GR: ' + esc(f.gr_no || '—') + ' &bull; ' + (isGu ? 'મુખ્ય વિગત: ' : 'Core Fields: ') + comp.completedCount + ' / ' + comp.totalCount + ' (' + pct + '%)</div></div>' +
-            '<button type="button" id="btn-gr-form-back" class="btn btn-sm" style="background:rgba(255,255,255,0.16);color:#FFF;">&larr; ' + (isGu ? 'રજિસ્ટર પર પાછા' : 'Back to Register') + '</button>' +
+            '<button type="button" id="btn-gr-form-back" class="btn btn-sm" style="background:rgba(255,255,255,0.16);color:#FFF;">&larr; ' + (formReturnRoute === 'class_mgmt' ? (isGu ? 'ક્લાસ પર પાછા' : 'Back to Class') : (isGu ? 'રજિસ્ટર પર પાછા' : 'Back to Register')) + '</button>' +
           '</div>' +
           '<div class="card-pad stack-sm">' +
             '<div class="progress-track"><div class="progress-fill" style="width:' + pct + '%;"></div></div>' +
@@ -441,6 +465,7 @@
             fInp('child_uid', isGu ? 'ચાઈલ્ડ UID (આધાર ડાયસ)' : 'Child UID (DISE)', 'text', { inputmode: 'numeric' }) +
             fInp('apaar_id', 'APAAR / ABC ID (12 digits)', 'text', { maxlength: 12, inputmode: 'numeric' }) +
             fInp('pen_id', 'PEN ID (UDISE+ 11 digits)', 'text', { maxlength: 11, inputmode: 'numeric' }) +
+            fInp('id_card_name', isGu ? 'આધાર મુજબ નામ (Name as per Official ID)' : 'Name as per Official ID (for APAAR / CTS)', 'text', { placeholder: isGu ? 'જો GR થી અલગ સ્પેલિંગ હોય તો લખો' : 'If spelling differs from GR name' }) +
           '</div>'
         ) +
 
@@ -490,14 +515,46 @@
             fInp('account_holder_name', isGu ? 'ખાતેદારનું નામ' : 'Account Holder Name', 'text') +
             fInp('account_no', isGu ? 'બેંક ખાતા નંબર' : 'Account No.', 'text') +
             fInp('ration_card_no', isGu ? 'રેશન કાર્ડ નંબર' : 'Ration Card No.', 'text') +
+            fSel('bpl_status', isGu ? 'BPL / અંત્યોદય (AAY) સ્થિતિ' : 'BPL / AAY Status', [
+              { v: 'None', l: isGu ? 'નથી (None / APL)' : 'None (APL)' },
+              { v: 'BPL',  l: 'BPL' },
+              { v: 'AAY',  l: isGu ? 'અંત્યોદય (AAY)' : 'Antyodaya (AAY)' }
+            ], false) +
           '</div>'
         ) +
 
-        // Section 8: Board Details
-        secWrap(8, isGu ? '8. માધ્યમિક / ઉ.મા. બોર્ડ વિગત' : '8. Secondary / Board Details',
-          '<div class="form-grid-2">' +
-            fInp('board_seat_no', isGu ? 'બોર્ડ બેઠક નંબર' : 'Board Seat No.', 'text') +
-            fInp('board_reg_no', isGu ? 'બોર્ડ રજીસ્ટ્રેશન નં.' : 'Board Registration No.', 'text') +
+        // Section 8: Board, Previous Year Record & Secondary Tags
+        secWrap(8, isGu ? '8. બોર્ડ, ગત વર્ષનો રેકોર્ડ અને માધ્યમિક વિગત' : '8. Board, Previous Year Record & Secondary Tags',
+          '<div class="stack-md">' +
+            '<div class="form-grid-2">' +
+              fInp('board_seat_no', isGu ? 'બોર્ડ બેઠક નંબર' : 'Board Seat No.', 'text') +
+              fInp('board_reg_no', isGu ? 'બોર્ડ રજીસ્ટ્રેશન નં.' : 'Board Registration No.', 'text') +
+            '</div>' +
+            '<div class="sub-box stack-sm">' +
+              '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">' +
+                '<div><strong style="font-size:12.5px;color:var(--navy-800);">' + (isGu ? '📊 ગત વર્ષની હાજરી અને પરિણામ (CTS / UDISE+)' : '📊 Previous Year Attendance & Result % (CTS / UDISE+)') + '</strong>' +
+                '<div class="field-hint">' + (isGu ? 'ધો. 9 માટે ધો. 8 ની વિગત લખો; ધો. 10/11/12 માટે સિસ્ટમમાંથી આપોઆપ પણ ખેંચી શકાય.' : 'Enter Std 8 details for Std 9; Std 10/11/12 can auto-pull from prior school records.') + '</div></div>' +
+                (formIsEdit
+                  ? '<button type="button" id="btn-gr-pull-prev" class="btn btn-soft btn-sm">🔄 ' + (isGu ? 'ગત વર્ષનો રેકોર્ડ લો' : 'Auto-Pull Last Year') + '</button>'
+                  : '') +
+              '</div>' +
+              '<div class="form-grid-2">' +
+                fInp('prev_year_attendance', isGu ? 'ગત વર્ષની હાજરી (દિવસ / કુલ)' : 'Previous Year Attendance (Days)', 'text', { placeholder: isGu ? 'દા.ત. 192/220 અથવા 192' : 'e.g. 192/220 or 192' }) +
+                fInp('prev_year_pct', isGu ? 'ગત વર્ષનું પરિણામ (%)' : 'Previous Year Result (%)', 'text', { placeholder: isGu ? 'દા.ત. 74.5' : 'e.g. 74.5' }) +
+              '</div>' +
+            '</div>' +
+            '<div class="form-grid-2">' +
+              fSel('ncc_nss', isGu ? 'NCC / NSS / સ્કાઉટ-ગાઈડ' : 'NCC / NSS / Scouts & Guides', [
+                { v: 'None',   l: isGu ? 'નથી (None)' : 'None' },
+                { v: 'NCC',    l: 'NCC' },
+                { v: 'NSS',    l: 'NSS' },
+                { v: 'Scouts', l: isGu ? 'સ્કાઉટ અને ગાઈડ' : 'Scouts & Guides' }
+              ], false) +
+              fSel('free_bicycle', isGu ? 'મફત સાયકલ (સરસ્વતી સાધના)' : 'Free Bicycle (Saraswati Sadhna)', [
+                { v: 'No',  l: isGu ? 'ના (No)' : 'No' },
+                { v: 'Yes', l: isGu ? 'હા (Yes)' : 'Yes' }
+              ], false) +
+            '</div>' +
           '</div>'
         ) +
 
@@ -1100,7 +1157,22 @@
       lc_no: g('lc_no', 'lcNo', ''),
       leaving_date: grNormDateIso(raw ? (raw.leaving_date !== undefined ? raw.leaving_date : raw.leavingDate) : ''),
       leaving_reason: g('leaving_reason', 'leavingReason', ''),
-      leaving_category: grNormLeavingCat(g('leaving_category', 'leavingCategory', ''))
+      leaving_category: grNormLeavingCat(g('leaving_category', 'leavingCategory', '')),
+      id_card_name: g('id_card_name', 'idCardName', '').toUpperCase(),
+      bpl_status: (function (v) {
+        const u = String(v || '').trim().toUpperCase();
+        return (u === 'BPL' || u === 'AAY') ? u : 'None';
+      })(g('bpl_status', 'bplStatus', 'None')),
+      ncc_nss: (function (v) {
+        const u = String(v || '').trim().toLowerCase();
+        if (u === 'ncc') return 'NCC';
+        if (u === 'nss') return 'NSS';
+        if (u.indexOf('scout') !== -1 || u.indexOf('ગાઈડ') !== -1) return 'Scouts';
+        return 'None';
+      })(g('ncc_nss', 'nccNss', 'None')),
+      free_bicycle: grNormMinority(g('free_bicycle', 'freeBicycle', 'No')),
+      prev_year_attendance: grGujDigitsToEn(g('prev_year_attendance', 'prevYearAttendance', '')),
+      prev_year_pct: grGujDigitsToEn(g('prev_year_pct', 'prevYearPct', '')).replace(/%/g, '').trim()
     };
     return calc.sanitizeStudentForDb(row, classes || []);
   }
@@ -1461,6 +1533,12 @@
           'Ration Card No': '',
           'Board Seat No': '',
           'Board Reg No': '',
+          'Name as per Official ID': 'PATEL AARAV RAJESHBHAI',
+          'BPL / AAY': 'None',
+          'NCC / NSS / Scouts': 'None',
+          'Free Bicycle': 'No',
+          'Prev Year Attendance': '198/220',
+          'Prev Year Result %': '78.5',
           'Status': 'active'
         },
         {
@@ -1506,6 +1584,12 @@
           'Ration Card No': '',
           'Board Seat No': '',
           'Board Reg No': '',
+          'Name as per Official ID': 'PARMAR KAVYA MAHESHBHAI',
+          'BPL / AAY': 'BPL',
+          'NCC / NSS / Scouts': 'Scouts',
+          'Free Bicycle': 'Yes',
+          'Prev Year Attendance': '205/220',
+          'Prev Year Result %': '82.0',
           'Status': 'active'
         },
         {
@@ -1551,6 +1635,12 @@
           'Ration Card No': '',
           'Board Seat No': '',
           'Board Reg No': '',
+          'Name as per Official ID': 'THAKOR DIYA NARESHJI',
+          'BPL / AAY': 'None',
+          'NCC / NSS / Scouts': 'NSS',
+          'Free Bicycle': 'No',
+          'Prev Year Attendance': '210/225',
+          'Prev Year Result %': '86.4',
           'Status': 'active'
         }
       ];
@@ -1665,7 +1755,13 @@
               board_reg_no: pickXl(r, ['board reg no', 'board_reg_no']),
               lc_no: pickXl(r, ['lc no', 'lc_no']),
               leaving_date: pickXl(r, ['leaving date', 'leaving_date']),
-              leaving_reason: pickXl(r, ['leaving reason', 'leaving_reason'])
+              leaving_reason: pickXl(r, ['leaving reason', 'leaving_reason']),
+              id_card_name: pickXl(r, ['name as per official id', 'id_card_name', 'aadhaar name', 'આધાર મુજબ નામ']),
+              bpl_status: pickXl(r, ['bpl / aay', 'bpl_status', 'bpl']),
+              ncc_nss: pickXl(r, ['ncc / nss / scouts', 'ncc_nss', 'ncc', 'nss']),
+              free_bicycle: pickXl(r, ['free bicycle', 'free_bicycle', 'સાયકલ']),
+              prev_year_attendance: pickXl(r, ['prev year attendance', 'prev_year_attendance', 'ગત વર્ષ હાજરી']),
+              prev_year_pct: pickXl(r, ['prev year result %', 'prev_year_pct', 'ગત વર્ષ પરિણામ'])
             };
 
             const mapped = mapAnyStudentToDbRow(candidate, ay, st.classes || [], calc);
@@ -1845,7 +1941,17 @@
         document.getElementById('btn-run-promo').addEventListener('click', function () {
           const nextAy = document.getElementById('pr-ay').value;
           const res = calc.computePromotionChanges(st.students || [], st.classes || [], nextAy);
-          res.changed.forEach(function (u) { global.SS_STORE.upsertRow('students', u); });
+          const origById = {};
+          (st.students || []).forEach(function (s) { origById[s.id] = s; });
+          res.changed.forEach(function (u) {
+            const orig = origById[u.id];
+            if (orig && u.status === 'active' && String(u.standard) !== String(orig.standard) && global.SS_OPS_CALC && global.SS_OPS_CALC.computeStudentPrevYearSnapshot) {
+              const pySnap = global.SS_OPS_CALC.computeStudentPrevYearSnapshot(st, orig, curAy);
+              if (pySnap.attendanceText) u.prev_year_attendance = pySnap.attendanceText;
+              if (pySnap.pctText) u.prev_year_pct = pySnap.pctText;
+            }
+            global.SS_STORE.upsertRow('students', u);
+          });
           global.SS_STORE.updateSchool({ academic_year: nextAy });
           selectedYear = nextAy;
           global.SS_UI.closeModal();
@@ -2020,9 +2126,48 @@
     const calc = getCalc();
 
     document.getElementById('btn-gr-form-back').addEventListener('click', function () {
+      const ret = formReturnRoute;
+      formReturnRoute = '';
       activeSubTab = 'register';
-      render(container);
+      if (ret && global.SS_UI && typeof global.SS_UI.navigateTo === 'function') {
+        global.SS_UI.navigateTo(ret, true);
+      } else {
+        render(container);
+      }
     });
+
+    const pullPrevBtn = document.getElementById('btn-gr-pull-prev');
+    if (pullPrevBtn) {
+      pullPrevBtn.addEventListener('click', function () {
+        if (!global.SS_OPS_CALC || typeof global.SS_OPS_CALC.computeStudentPrevYearSnapshot !== 'function') return;
+        const curAy = (st.school && st.school.academic_year) || '2026-27';
+        const prevAy = global.SS_OPS_CALC.getPrevAcademicYear(curAy);
+        let snap = global.SS_OPS_CALC.computeStudentPrevYearSnapshot(st, formDraft, prevAy);
+        if (!snap.found) {
+          // Also check current year if results/attendance are entered before rollover
+          snap = global.SS_OPS_CALC.computeStudentPrevYearSnapshot(st, formDraft, curAy);
+        }
+        if (!snap.found) {
+          global.SS_UI.showToast(
+            isGu
+              ? ('સિસ્ટમમાં ' + prevAy + ' નો હાજરી કે પરિણામ રેકોર્ડ મળ્યો નથી — મેન્યુઅલી દાખલ કરો.')
+              : ('No prior attendance/result record found for ' + prevAy + ' — enter manually.'),
+            'info'
+          );
+          return;
+        }
+        if (snap.attendanceText) formDraft.prev_year_attendance = snap.attendanceText;
+        if (snap.pctText) formDraft.prev_year_pct = snap.pctText;
+        formOpenSecs[8] = true;
+        global.SS_UI.showToast(
+          isGu
+            ? ('✅ ' + snap.sourceAy + ' નો રેકોર્ડ ખેંચાયો! હાજરી: ' + (snap.attendanceText || '—') + ' • પરિણામ: ' + (snap.pctText ? (snap.pctText + '%') : '—'))
+            : ('✅ Pulled ' + snap.sourceAy + ' record! Att: ' + (snap.attendanceText || '—') + ' • Result: ' + (snap.pctText ? (snap.pctText + '%') : '—')),
+          'success'
+        );
+        render(container);
+      });
+    }
 
     // Live sync form fields into formDraft
     container.querySelectorAll('.gr-f-inp').forEach(function (el) {
@@ -2030,7 +2175,7 @@
       el.addEventListener(evType, function () {
         const key = el.getAttribute('data-fkey');
         let val = el.value;
-        if (key === 'full_name_en' || key === 'division' || key === 'ifsc_code' || key === 'board_seat_no' || key === 'board_reg_no') {
+        if (key === 'full_name_en' || key === 'id_card_name' || key === 'division' || key === 'ifsc_code' || key === 'board_seat_no' || key === 'board_reg_no') {
           val = val.toUpperCase();
           el.value = val;
         } else if (key === 'aadhaar_no' || key === 'apaar_id' || key === 'pen_id' || key === 'contact_no' || key === 'mother_mobile' || key === 'pincode') {
@@ -2159,8 +2304,14 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
       } else {
         global.SS_UI.showToast(mode === 'draft' ? (isGu ? 'ડ્રાફ્ટ તરીકે સેવ થયું!' : 'Saved as Draft!') : (isGu ? 'વિદ્યાર્થી રેકોર્ડ સેવ થયો!' : 'Student saved!'), 'success');
+        const ret = formReturnRoute;
+        formReturnRoute = '';
         activeSubTab = 'register';
-        render(container);
+        if (ret && global.SS_UI && typeof global.SS_UI.navigateTo === 'function') {
+          global.SS_UI.navigateTo(ret, true);
+        } else {
+          render(container);
+        }
       }
     }
 
@@ -2170,5 +2321,5 @@
     if (nextBtn) nextBtn.addEventListener('click', function () { saveForm('save_next'); });
   }
 
-  global.SS_MOD_GR = { render };
+  global.SS_MOD_GR = { render, queueEditStudent };
 })(window);

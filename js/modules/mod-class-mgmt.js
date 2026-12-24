@@ -296,7 +296,10 @@
         '<td><strong>' + esc(s.gr_no) + '</strong></td>' +
         '<td><strong>' + esc(nm) + '</strong><div class="field-hint">' + (s.gender === 'Boy' ? (gu ? 'કુમાર' : 'Boy') : (gu ? 'કન્યા' : 'Girl')) + ' • ' + esc(s.category || '—') + '</div></td>' +
         '<td>' + esc(s.contact_no || s.mother_mobile || '—') + '</td>' +
-        '<td class="text-center"><button type="button" class="btn btn-soft btn-sm" data-cm-act="open-note-stu" data-id="' + esc(s.id) + '">➕ ' + (gu ? 'નોંધ / કોલ' : 'Note') + '</button></td>' +
+        '<td class="text-center"><div class="btn-row" style="justify-content:center;">' +
+          '<button type="button" class="btn btn-outline btn-sm" data-cm-act="edit-stu-gr" data-id="' + esc(s.id) + '" title="' + (gu ? 'વિદ્યાર્થી GR સુધારો' : 'Edit Student GR') + '">✏️ GR</button>' +
+          '<button type="button" class="btn btn-soft btn-sm" data-cm-act="open-note-stu" data-id="' + esc(s.id) + '">➕ ' + (gu ? 'નોંધ / કોલ' : 'Note') + '</button>' +
+        '</div></td>' +
       '</tr>';
     }).join('');
 
@@ -320,7 +323,7 @@
           '</div>' +
           '<div class="card-pad">' +
             (snap.students.length
-              ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th class="text-center">' + (gu ? 'રોલ નં.' : 'Roll No') + '</th><th>GR</th><th>' + (gu ? 'વિદ્યાર્થીનું નામ' : 'Student Name') + '</th><th>' + (gu ? 'વાલી મોબાઇલ' : 'Parent Mobile') + '</th><th class="text-center">' + (gu ? 'નોંધ' : 'Log') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>')
+              ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th class="text-center">' + (gu ? 'રોલ નં.' : 'Roll No') + '</th><th>GR</th><th>' + (gu ? 'વિદ્યાર્થીનું નામ' : 'Student Name') + '</th><th>' + (gu ? 'વાલી મોબાઇલ' : 'Parent Mobile') + '</th><th class="text-center">' + (gu ? 'GR / નોંધ' : 'GR / Log') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>')
               : '<div class="empty-inline-box"><div style="font-size:26px;">👥</div><strong>' + (gu ? 'આ ધોરણમાં કોઈ ચાલુ વિદ્યાર્થી નથી' : 'No active students in this class') + '</strong></div>') +
           '</div>' +
         '</div>' +
@@ -835,6 +838,14 @@
       else if (act === 'open-perf') { openPerfModal(); }
       else if (act === 'open-note') { openNoteModal(val || 'LOG', ''); }
       else if (act === 'open-note-stu') { openNoteModal('PARENT_CALL', id); }
+      else if (act === 'edit-stu-gr') {
+        if (global.SS_MOD_GR && typeof global.SS_MOD_GR.queueEditStudent === 'function') {
+          global.SS_MOD_GR.queueEditStudent(id, 'class_mgmt');
+        }
+        if (global.SS_UI && typeof global.SS_UI.navigateTo === 'function') {
+          global.SS_UI.navigateTo('gr', true);
+        }
+      }
       else if (act === 'del-note') {
         global.SS_UI.openConfirm(gu ? 'નોંધ દૂર કરવી છે?' : 'Delete Note?', gu ? 'આ વર્ગ નોંધ કાયમ માટે દૂર થશે.' : 'This class note will be permanently removed.', function () {
           global.SS_STORE.deleteRow('cls_notes', id);
@@ -876,16 +887,23 @@
           gu ? 'વિદ્યાર્થીઓને પ્રમોટ/ખસેડવા છે?' : 'Move Selected Students?',
           (gu ? (promoteSelectedIds.size + ' વિદ્યાર્થીઓને ' + classNameOf(targetCls, gu) + ' માં ખસેડવામાં આવશે.') : ('Move ' + promoteSelectedIds.size + ' student(s) to ' + classNameOf(targetCls, gu) + '?')),
           function () {
+            const srcAy = (st.school && st.school.academic_year) || '2026-27';
             promoteSelectedIds.forEach(function (sid) {
               const stu = (st.students || []).find(function (s) { return s.id === sid; });
               if (stu) {
-                global.SS_STORE.upsertRow('students', Object.assign({}, stu, {
+                const patch = {
                   class_id: targetCls.id,
                   standard: targetCls.standard,
                   division: targetCls.division,
                   stream: targetCls.stream || '',
                   academic_year: targetCls.academic_year || stu.academic_year
-                }));
+                };
+                if (Number(targetCls.standard) > Number(stu.standard) && global.SS_OPS_CALC && global.SS_OPS_CALC.computeStudentPrevYearSnapshot) {
+                  const py = global.SS_OPS_CALC.computeStudentPrevYearSnapshot(st, stu, srcAy);
+                  if (py.attendanceText) patch.prev_year_attendance = py.attendanceText;
+                  if (py.pctText) patch.prev_year_pct = py.pctText;
+                }
+                global.SS_STORE.upsertRow('students', Object.assign({}, stu, patch));
               }
             });
             const cnt = promoteSelectedIds.size;

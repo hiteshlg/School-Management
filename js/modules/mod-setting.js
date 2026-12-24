@@ -753,12 +753,19 @@
                   const targetCls = classes.find(function (c) {
                     return String(c.standard) === nextStd && String(c.division || 'A') === div && String(c.stream || '') === str;
                   }) || classes.find(function (c) { return String(c.standard) === nextStd; }) || null;
-                  global.SS_STORE.upsertRow('students', Object.assign({}, stu, {
+                  const oldAy = (curSt.school && curSt.school.academic_year) || stu.academic_year || '2026-27';
+                  const roPatch = {
                     academic_year: newAy,
                     standard: nextStd,
                     class_id: targetCls ? targetCls.id : stu.class_id,
                     division: targetCls ? (targetCls.division || div) : div
-                  }));
+                  };
+                  if (global.SS_OPS_CALC && typeof global.SS_OPS_CALC.computeStudentPrevYearSnapshot === 'function') {
+                    const py = global.SS_OPS_CALC.computeStudentPrevYearSnapshot(curSt, stu, oldAy);
+                    if (py.attendanceText) roPatch.prev_year_attendance = py.attendanceText;
+                    if (py.pctText) roPatch.prev_year_pct = py.pctText;
+                  }
+                  global.SS_STORE.upsertRow('students', Object.assign({}, stu, roPatch));
                   promotedCnt++;
                 }
               });
