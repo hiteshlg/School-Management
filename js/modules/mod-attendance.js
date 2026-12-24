@@ -45,16 +45,87 @@
     if (alertTo > today) alertTo = today;
   }
 
+  function formatMins12h(totalMins) {
+    const m = ((Math.round(totalMins) % 1440) + 1440) % 1440;
+    const h24 = Math.floor(m / 60);
+    const min = m % 60;
+    const ampm = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return String(h12).padStart(2, '0') + ':' + String(min).padStart(2, '0') + ' ' + ampm;
+  }
+
+  function getSchoolEndTimeInfo(st, dateIso) {
+    const calc = global.SS_OPS_CALC;
+    const dow = calc.getDayOfWeek(dateIso);
+    const scheduleKey = dow === 6 ? 'saturday' : 'monFri';
+    const totalP = scheduleKey === 'saturday' ? 5 : 8;
+
+    const defCfg = (global.SS_TIMETABLE && typeof global.SS_TIMETABLE.createDefaultTimingConfig === 'function')
+      ? global.SS_TIMETABLE.createDefaultTimingConfig()
+      : {
+          monFri: {
+            startTime: '10:50',
+            prayerDuration: 20,
+            recesses: [
+              { afterPeriod: 2, duration: 10 },
+              { afterPeriod: 4, duration: 40 },
+              { afterPeriod: 6, duration: 10 }
+            ],
+            periodDurations: [45, 35, 35, 35, 35, 35, 35, 35]
+          },
+          saturday: {
+            startTime: '07:30',
+            prayerDuration: 15,
+            recesses: [{ afterPeriod: 3, duration: 15 }],
+            periodDurations: [35, 35, 35, 35, 35]
+          }
+        };
+
+    const ay = (st && st.school && st.school.academic_year) || '2026-27';
+    const tts = (st && st.timetables) || [];
+    const ttRec = tts.find(function (x) { return x.academic_year === ay; }) || tts[0] || null;
+    const cfg = (ttRec && ttRec.timing_config && ttRec.timing_config[scheduleKey])
+      ? ttRec.timing_config[scheduleKey]
+      : defCfg[scheduleKey];
+
+    const parts = String(cfg.startTime || (scheduleKey === 'saturday' ? '07:30' : '10:50')).split(':');
+    let cur = (parseInt(parts[0], 10) || 0) * 60 + (parseInt(parts[1], 10) || 0);
+    cur += Number(cfg.prayerDuration || 15);
+
+    const durs = Array.isArray(cfg.periodDurations) ? cfg.periodDurations : defCfg[scheduleKey].periodDurations;
+    const recs = Array.isArray(cfg.recesses) ? cfg.recesses : [];
+    for (let p = 1; p <= totalP; p++) {
+      cur += Number(durs[p - 1] || 35);
+      recs.forEach(function (r) {
+        if (Number(r.afterPeriod) === p) cur += Number(r.duration || 10);
+      });
+    }
+
+    return {
+      endMins: cur,
+      label12: formatMins12h(cur),
+      scheduleKey: scheduleKey
+    };
+  }
+
   function getDateEditState(st, dateIso) {
     const calc = global.SS_OPS_CALC;
     const today = calc.todayIso();
     const dt = String(dateIso || '').slice(0, 10);
     const hMap = calc.getHolidayMap((st && st.att_holidays) || []);
     const ds = calc.getDayStatus(dt, hMap);
-    if (dt > today) return { canEdit: false, reason: 'FUTURE', dayStatus: ds, today: today };
-    if (dt < today) return { canEdit: false, reason: 'PAST', dayStatus: ds, today: today };
-    if (!ds.isWorking) return { canEdit: false, reason: 'HOLIDAY', dayStatus: ds, today: today };
-    return { canEdit: true, reason: 'OK', dayStatus: ds, today: today };
+    const schoolEnd = getSchoolEndTimeInfo(st, dt);
+
+    if (dt > today) return { canEdit: false, reason: 'FUTURE', dayStatus: ds, today: today, schoolEnd: schoolEnd };
+    if (dt < today) return { canEdit: false, reason: 'PAST', dayStatus: ds, today: today, schoolEnd: schoolEnd };
+    if (!ds.isWorking) return { canEdit: false, reason: 'HOLIDAY', dayStatus: ds, today: today, schoolEnd: schoolEnd };
+
+    const now = new Date();
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    if (nowMins >= schoolEnd.endMins) {
+      return { canEdit: false, reason: 'AFTER_HOURS', dayStatus: ds, today: today, schoolEnd: schoolEnd };
+    }
+    return { canEdit: true, reason: 'OK', dayStatus: ds, today: today, schoolEnd: schoolEnd };
   }
 
   function notifyLockReason(editState, gu) {
@@ -65,6 +136,14 @@
       global.SS_UI.showToast(gu ? 'પાછલી તારીખ માત્ર જોવા માટે (Look-Only) છે — ફેરફાર શક્ય નથી.' : 'Previous dates are look-only and cannot be modified.', 'info');
     } else if (editState.reason === 'HOLIDAY') {
       global.SS_UI.showToast(gu ? 'રવિવાર અથવા રજાના દિવસે હાજરી નોંધી શકાતી નથી.' : 'Attendance cannot be marked on Sundays or Holidays.', 'error');
+    } else if (editState.reason === 'AFTER_HOURS') {
+      const endLbl = (editState.schoolEnd && editState.schoolEnd.label12) || '';
+      global.SS_UI.showToast(
+        gu
+          ? ('શાળા સમય (' + endLbl + ') પૂર્ણ થઈ ગયો છે — હવે આજની હાજરી રદ કે ફેરફાર કરી શકાતી નથી.')
+          : ("School timing ended at " + endLbl + " — today's attendance is locked and cannot be undone."),
+        'error'
+      );
     }
   }
 
@@ -178,7 +257,19 @@
             '<div class="hero-pills-row">' +
               '<span class="hero-chip">📅 ' + esc(calc.fmtDate(selectedDate)) + '</span>' +
               '<span class="hero-chip">' + (sum.dayStatus.isWorking ? (gu ? '🟢 શાળા ચાલુ દિવસ' : '🟢 Working Day') : (gu ? '🔴 રવિવાર / રજા' : '🔴 Holiday / Sun')) + '</span>' +
-              (selectedDate < calc.todayIso() ? ('<span class="hero-chip" style="background:rgba(245,158,11,0.35);">🔒 ' + (gu ? 'માત્ર જોવા માટે (Look-Only)' : 'Look-Only Mode') + '</span>') : '') +
+              (function () {
+                const es = getDateEditState(st, selectedDate);
+                if (es.reason === 'PAST') {
+                  return '<span class="hero-chip" style="background:rgba(245,158,11,0.35);">🔒 ' + (gu ? 'માત્ર જોવા માટે (Look-Only)' : 'Look-Only Mode') + '</span>';
+                }
+                if (es.reason === 'AFTER_HOURS') {
+                  return '<span class="hero-chip" style="background:rgba(245,158,11,0.38);">🔒 ' + (gu ? ('શાળા સમય પૂર્ણ (' + es.schoolEnd.label12 + ')') : ('Locked After ' + es.schoolEnd.label12)) + '</span>';
+                }
+                if (es.canEdit && es.schoolEnd) {
+                  return '<span class="hero-chip">⏰ ' + (gu ? ('શાળા સમય: ' + es.schoolEnd.label12 + ' સુધી') : ('Editable until ' + es.schoolEnd.label12)) + '</span>';
+                }
+                return '';
+              })() +
               '<button type="button" class="hero-chip" data-att-act="open-sync-result" style="cursor:pointer;background:rgba(20,145,135,0.4);">🔄 ' + (gu ? 'ગુણપત્રકમાં હાજરી મોકલો' : 'Sync to Result Marksheet') + '</button>' +
             '</div>' +
           '</div>' +
@@ -266,6 +357,11 @@
         (gu ? ('આ તારીખ રવિવાર અથવા જાહેર કરેલ રજા' + (holTitle ? (' (' + esc(holTitle) + ')') : '') + ' છે — રજાના દિવસે હાજરી નોંધી શકાતી નથી. જો શાળા ચાલુ હોય તો રજા કેલેન્ડરમાં "Special Working" ઉમેરો.')
             : ('This date is a Sunday or Holiday' + (holTitle ? (' (' + esc(holTitle) + ')') : '') + ' — attendance marking is disabled. Add "Special Working" under Holidays if school is open.')) +
         '</span><button type="button" class="btn btn-outline btn-sm" data-att-act="tab" data-val="holidays">🗓️ ' + (gu ? 'કેલેન્ડર' : 'Calendar') + '</button></div>';
+    } else if (editState.reason === 'AFTER_HOURS') {
+      statusBanner = '<div class="tt-banner tt-banner-err"><span>🔒 ' +
+        (gu ? ('શાળાનો સમય (' + esc(editState.schoolEnd.label12) + ') પૂર્ણ થઈ ગયો છે — આજની હાજરી લોક થઈ ગઈ છે અને રદ (Undo/Clear) કે ફેરફાર કરી શકાતી નથી.')
+            : ("School hours ended at " + esc(editState.schoolEnd.label12) + " — today's attendance is locked and cannot be undone or modified.")) +
+        '</span><button type="button" class="btn btn-outline btn-sm" data-nav="staff">⏰ ' + (gu ? 'શાળા સમય (ટાઇમટેબલ)' : 'Bell Timing') + '</button></div>';
     }
 
     const rowsHtml = students.length ? students.map(function (s, idx) {
@@ -300,7 +396,11 @@
                   '<button type="button" class="btn btn-danger-soft btn-sm" data-att-act="clear-day">🗑️ ' + (gu ? 'ખાલી કરો' : 'Clear') + '</button>' +
                 '</div>')
               : ('<span class="badge ' + (editState.reason === 'HOLIDAY' ? 'badge-danger' : 'badge-warn') + '">' +
-                  (editState.reason === 'HOLIDAY' ? (gu ? '🔴 રજા — હાજરી બંધ' : '🔴 Holiday — Locked') : (gu ? '🔒 માત્ર જોવા માટે (Look-Only)' : '🔒 Look-Only')) +
+                  (editState.reason === 'HOLIDAY'
+                    ? (gu ? '🔴 રજા — હાજરી બંધ' : '🔴 Holiday — Locked')
+                    : editState.reason === 'AFTER_HOURS'
+                      ? (gu ? ('🔒 સમય પૂર્ણ (' + editState.schoolEnd.label12 + ')') : ('🔒 Locked After ' + editState.schoolEnd.label12))
+                      : (gu ? '🔒 માત્ર જોવા માટે (Look-Only)' : '🔒 Look-Only')) +
                 '</span>')) +
           '</div>' +
           '<div class="sub-box" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;font-size:13px;">' +
@@ -345,6 +445,7 @@
 
     const today = calc.todayIso();
     const curYm = calc.currentYm();
+    const todayEditState = getDateEditState(st, today);
     const rowsHtml = mData.rows.map(function (r) {
       const s = r.student;
       const nm = gu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu);
@@ -353,7 +454,7 @@
         if (!dm.isWorking) return '<td class="att-col-off">' + dm.code + '</td>';
         if (dm.iso > today) return '<td style="text-align:center;color:var(--text-faint);font-size:11px;">—</td>';
         const cCls = cur === 'P' ? 'att-m-p' : cur === 'A' ? 'att-m-a' : cur === 'L' ? 'att-m-l' : '';
-        if (dm.iso < today) {
+        if (dm.iso < today || !todayEditState.canEdit) {
           return '<td class="' + cCls + '" style="text-align:center;font-weight:700;font-size:11px;">' + (cur || '·') + '</td>';
         }
         return '<td><button type="button" class="att-cell-btn ' + cCls + '" data-att-act="cycle-cell" data-date="' + dm.iso + '" data-id="' + esc(s.id) + '" data-cur="' + cur + '">' + (cur || '·') + '</button></td>';
@@ -507,6 +608,11 @@
       staffBanner = '<div class="tt-banner tt-banner-err"><span>🔴 ' +
         (gu ? ('રવિવાર / જાહેર રજા' + (holTitle ? (' (' + esc(holTitle) + ')') : '') + ' ના દિવસે સ્ટાફ હાજરી નોંધી શકાતી નથી.') : ('Staff attendance cannot be marked on Sundays or Holidays' + (holTitle ? (' (' + esc(holTitle) + ')') : '') + '.')) +
         '</span><button type="button" class="btn btn-outline btn-sm" data-att-act="tab" data-val="holidays">🗓️ ' + (gu ? 'કેલેન્ડર' : 'Calendar') + '</button></div>';
+    } else if (editState.reason === 'AFTER_HOURS') {
+      staffBanner = '<div class="tt-banner tt-banner-err"><span>🔒 ' +
+        (gu ? ('શાળાનો સમય (' + esc(editState.schoolEnd.label12) + ') પૂર્ણ થઈ ગયો છે — આજની સ્ટાફ હાજરી લોક થઈ ગઈ છે અને રદ કે ફેરફાર કરી શકાતી નથી.')
+            : ("School hours ended at " + esc(editState.schoolEnd.label12) + " — today's staff attendance is locked and cannot be undone.")) +
+        '</span><button type="button" class="btn btn-outline btn-sm" data-nav="staff">⏰ ' + (gu ? 'શાળા સમય' : 'Bell Timing') + '</button></div>';
     }
 
     const rowsHtml = staff.map(function (t) {
@@ -529,7 +635,7 @@
       '<div class="btn-row" style="justify-content:space-between;"><span class="badge badge-navy">📅 ' + esc(calc.fmtDate(selectedDate)) + '</span>' +
       (canEdit
         ? '<button type="button" class="btn btn-teal btn-sm" data-att-act="staff-all-p">✅ ' + (gu ? 'બધા સ્ટાફ હાજર (All P)' : 'Mark All Staff P') + '</button>'
-        : ('<span class="badge ' + (editState.reason === 'HOLIDAY' ? 'badge-danger' : 'badge-warn') + '">' + (editState.reason === 'HOLIDAY' ? (gu ? '🔴 રજા — બંધ' : '🔴 Holiday') : (gu ? '🔒 Look-Only' : '🔒 Look-Only')) + '</span>')) +
+        : ('<span class="badge ' + (editState.reason === 'HOLIDAY' ? 'badge-danger' : 'badge-warn') + '">' + (editState.reason === 'HOLIDAY' ? (gu ? '🔴 રજા — બંધ' : '🔴 Holiday') : editState.reason === 'AFTER_HOURS' ? (gu ? ('🔒 સમય પૂર્ણ (' + editState.schoolEnd.label12 + ')') : ('🔒 Locked After ' + editState.schoolEnd.label12)) : (gu ? '🔒 Look-Only' : '🔒 Look-Only')) + '</span>')) +
       '</div>' +
       '<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'શિક્ષક / કર્મચારી' : 'Staff Member') + '</th><th>' + (gu ? 'હાજરી / રજા પ્રકાર' : 'Status / Leave') + '</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
       '<p class="field-hint">' + (gu ? 'P = હાજર • CL = પરચૂરણ રજા • CO = વળતર રજા • ML = મેડિકલ • EL = પ્રાપ્ત • OD = ફરજ પર/તાલીમ • HD = અડધો દિવસ (0.5 CL) • AB = ગેરહાજર' : 'P = Present • CL = Casual Leave • CO = Comp Off • ML = Medical • EL = Earned • OD = On Duty • HD = Half Day (0.5 CL) • AB = Absent') + '</p>' +
@@ -730,14 +836,14 @@
       else if (act === 'staff-mode') { staffViewMode = val; refresh(); }
       else if (act === 'mark-stu') {
         const es = getDateEditState(st, selectedDate);
-        if (!es.canEdit) { notifyLockReason(es, gu); return; }
+        if (!es.canEdit) { notifyLockReason(es, gu); refresh(); return; }
         saveStudentStatus(st, selectedClassId, selectedDate, id, val);
         refresh();
       }
       else if (act === 'cycle-cell') {
         const dt = btn.getAttribute('data-date');
         const es = getDateEditState(st, dt);
-        if (!es.canEdit) { notifyLockReason(es, gu); return; }
+        if (!es.canEdit) { notifyLockReason(es, gu); refresh(); return; }
         const cur = btn.getAttribute('data-cur') || '';
         const nxt = cur === '' ? 'P' : cur === 'P' ? 'A' : cur === 'A' ? 'L' : '';
         saveStudentStatus(st, selectedClassId, dt, id, nxt);
@@ -745,7 +851,7 @@
       }
       else if (act === 'mark-all-p') {
         const es = getDateEditState(st, selectedDate);
-        if (!es.canEdit) { notifyLockReason(es, gu); return; }
+        if (!es.canEdit) { notifyLockReason(es, gu); refresh(); return; }
         const cls = (st.classes || []).find(function (c) { return c.id === selectedClassId; });
         if (!cls) return;
         const map = {};
@@ -756,7 +862,7 @@
       }
       else if (act === 'copy-prev') {
         const es = getDateEditState(st, selectedDate);
-        if (!es.canEdit) { notifyLockReason(es, gu); return; }
+        if (!es.canEdit) { notifyLockReason(es, gu); refresh(); return; }
         const prev = (st.att_student_daily || []).filter(function (r) {
           return r.class_id === selectedClassId && String(r.att_date || '').slice(0, 10) < selectedDate;
         }).sort(function (a, b) { return String(b.att_date).localeCompare(String(a.att_date)); })[0];
@@ -770,7 +876,7 @@
       }
       else if (act === 'clear-day') {
         const es = getDateEditState(st, selectedDate);
-        if (!es.canEdit) { notifyLockReason(es, gu); return; }
+        if (!es.canEdit) { notifyLockReason(es, gu); refresh(); return; }
         global.SS_UI.openConfirm(gu ? 'આજની હાજરી ખાલી કરવી છે?' : 'Clear Day Attendance?', gu ? 'આ ધોરણની આ તારીખની હાજરી ખાલી થશે.' : 'Clears all marks for this class & date.', function () {
           saveBulkDay(st, selectedClassId, selectedDate, {}, '');
           refresh();
@@ -778,7 +884,7 @@
       }
       else if (act === 'save-day-note') {
         const es = getDateEditState(st, selectedDate);
-        if (!es.canEdit) { notifyLockReason(es, gu); return; }
+        if (!es.canEdit) { notifyLockReason(es, gu); refresh(); return; }
         const noteEl = document.getElementById('att-day-note');
         const ex = getOrCreateDailyRow(st, selectedClassId, selectedDate);
         saveBulkDay(st, selectedClassId, selectedDate, (ex && ex.records) || {}, noteEl ? noteEl.value.trim() : '');
@@ -786,13 +892,13 @@
       }
       else if (act === 'mark-staff') {
         const es = getDateEditState(st, selectedDate);
-        if (!es.canEdit) { notifyLockReason(es, gu); return; }
+        if (!es.canEdit) { notifyLockReason(es, gu); refresh(); return; }
         saveStaffStatus(st, selectedDate, id, val);
         refresh();
       }
       else if (act === 'staff-all-p') {
         const es = getDateEditState(st, selectedDate);
-        if (!es.canEdit) { notifyLockReason(es, gu); return; }
+        if (!es.canEdit) { notifyLockReason(es, gu); refresh(); return; }
         const staff = (st.staff || []).filter(function (t) { return t.is_active !== false; });
         const map = {};
         staff.forEach(function (t) { map[t.id] = { status: 'P', note: '' }; });
