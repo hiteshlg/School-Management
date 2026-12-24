@@ -16,6 +16,56 @@
   let billSearch = '';
   let deadStockSub = 'permanent'; // permanent | consumables
   let assetRoomFilter = 'ALL';
+  let assetRegFilter = 'ALL';   // ALL | DSR | SSA
+  let assetCatFilter = 'ALL';
+  let assetCondFilter = 'ALL';
+  let assetSearch = '';
+
+  const DS_CAT_PREFIX = { Furniture: 'F', Electronics: 'E', Lab: 'L', Sports: 'S', Library: 'B', Other: 'O' };
+
+  function getAssetRegType(a) {
+    return /^SSA/i.test(String((a && a.asset_code) || '').trim()) ? 'SSA' : 'DSR';
+  }
+
+  function nextAssetCode(assets, regType, category) {
+    const reg = regType === 'SSA' ? 'SSA' : 'DSR';
+    const cp = DS_CAT_PREFIX[category] || 'O';
+    const pref = reg + '/' + cp + '/';
+    let maxN = 0;
+    (assets || []).forEach(function (a) {
+      const code = String(a.asset_code || '').trim().toUpperCase();
+      if (code.indexOf(pref) === 0) {
+        const n = parseInt(code.slice(pref.length), 10);
+        if (Number.isFinite(n) && n > maxN) maxN = n;
+      }
+    });
+    return pref + String(maxN + 1).padStart(2, '0');
+  }
+
+  function getSuggestedRooms(st) {
+    const set = new Set(['Office', 'Staff Room', 'Computer Lab', 'Science Lab', 'Library', 'Store Room', 'Hall']);
+    (st.classes || []).forEach(function (c) {
+      set.add('Std ' + c.standard + (c.division ? ('-' + c.division) : ''));
+    });
+    (st.fin_assets || []).forEach(function (a) {
+      if (a.room_location) set.add(a.room_location);
+    });
+    return Array.from(set).sort();
+  }
+
+  function findRoomTeacherName(st, roomName) {
+    if (!roomName || !st) return '';
+    const norm = String(roomName).trim().toLowerCase();
+    const cls = (st.classes || []).find(function (c) {
+      const lblEn = ('std ' + c.standard + (c.division ? ('-' + c.division) : '')).toLowerCase();
+      const lblShort = (c.standard + (c.division ? ('-' + c.division) : '')).toLowerCase();
+      const lblGu = ('ધોરણ ' + c.standard + (c.division ? ('-' + c.division) : '')).toLowerCase();
+      return norm === lblEn || norm === lblShort || norm === lblGu;
+    });
+    if (!cls || !cls.class_teacher_id) return '';
+    const tr = (st.staff || []).find(function (t) { return t.id === cls.class_teacher_id; });
+    return tr ? pickBi(tr.name_en, tr.name_gu) : '';
+  }
   let lastDiagResult = null;
   let hostEl = null;
 
@@ -555,28 +605,56 @@
       );
     }
 
+    const dsrCount = snap.assets.filter(function (a) { return getAssetRegType(a) === 'DSR'; }).length;
+    const ssaCount = snap.assets.filter(function (a) { return getAssetRegType(a) === 'SSA'; }).length;
+    const verCount = snap.assets.filter(function (a) { return a.condition !== 'WRITTEN_OFF' && a.verify_status === 'VERIFIED'; }).length;
+    const woOrUnuCount = snap.assets.filter(function (a) { return a.condition === 'WRITTEN_OFF' || a.condition === 'UNUSABLE'; }).length;
+    const q = assetSearch.trim().toLowerCase();
+
     const filteredAssets = snap.assets.filter(function (a) {
-      return assetRoomFilter === 'ALL' || (a.room_location || 'Office') === assetRoomFilter;
+      if (assetRegFilter !== 'ALL' && getAssetRegType(a) !== assetRegFilter) return false;
+      if (assetCatFilter !== 'ALL' && (a.category || 'Other') !== assetCatFilter) return false;
+      if (assetCondFilter !== 'ALL' && (a.condition || 'GOOD') !== assetCondFilter) return false;
+      if (assetRoomFilter !== 'ALL' && (a.room_location || 'Office') !== assetRoomFilter) return false;
+      if (q) {
+        const hay = [a.item_name, a.asset_code, a.register_page, a.specs, a.room_location, a.writeoff_smc_res, a.remarks].join(' ').toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
     });
 
+    const filteredActiveQty = filteredAssets.reduce(function (s, a) { return s + (a.condition === 'WRITTEN_OFF' ? 0 : (Number(a.qty) || 1)); }, 0);
+    const filteredActiveVal = filteredAssets.reduce(function (s, a) { return s + (a.condition === 'WRITTEN_OFF' ? 0 : (Number(a.total_paise) || 0)); }, 0);
+
     const aRows = filteredAssets.map(function (a) {
+      const reg = getAssetRegType(a);
       const condBadge = a.condition === 'GOOD' ? 'badge-success' : a.condition === 'REPAIR' ? 'badge-warn' : a.condition === 'WRITTEN_OFF' ? 'badge-muted' : 'badge-danger';
+      const verTag = a.verify_status === 'MISSING'
+        ? '<div style="font-size:11px;color:var(--danger-700);font-weight:600;">⚠️ ' + (gu ? 'ખૂટતી' : 'Missing') + (a.last_verified_date ? (' (' + esc(calc.fmtDate(a.last_verified_date)) + ')') : '') + '</div>'
+        : a.verify_status === 'NEEDS_REPAIR'
+          ? '<div style="font-size:11px;color:var(--warn-700);font-weight:600;">🔧 ' + (gu ? 'સમારકામ' : 'Repair') + (a.last_verified_date ? (' (' + esc(calc.fmtDate(a.last_verified_date)) + ')') : '') + '</div>'
+          : (a.last_verified_date ? ('<div style="font-size:11px;color:var(--teal-700);">✔ ' + esc(calc.fmtDate(a.last_verified_date)) + '</div>') : '');
+
       return '<tr class="' + (a.condition === 'WRITTEN_OFF' ? 'row-muted' : '') + '">' +
-        '<td><strong>' + esc(a.register_page || a.asset_code || '—') + '</strong></td>' +
-        '<td><strong>' + esc(a.item_name) + '</strong><div style="font-size:12px;color:var(--text-muted);">' + esc([a.category, a.specs].filter(Boolean).join(' • ')) + '</div></td>' +
+        '<td>' +
+          '<div><span class="badge ' + (reg === 'SSA' ? 'badge-teal' : 'badge-navy') + '" style="font-size:10px;">' + reg + '</span> <strong>' + esc(a.asset_code || a.register_page || '—') + '</strong></div>' +
+          (a.asset_code && a.register_page ? ('<div style="font-size:11px;color:var(--text-muted);">' + (gu ? 'પેજ: ' : 'Pg: ') + esc(a.register_page) + '</div>') : '') +
+        '</td>' +
+        '<td><strong>' + esc(a.item_name) + '</strong><div style="font-size:12px;color:var(--text-muted);">' + esc([a.category, a.specs].filter(Boolean).join(' • ')) + '</div>' + (a.remarks ? ('<div style="font-size:11px;color:var(--text-faint);">' + esc(a.remarks) + '</div>') : '') + '</td>' +
         '<td class="text-center fin-num"><strong>' + (a.qty || 1) + '</strong></td>' +
         '<td class="text-right fin-num" style="font-weight:700;">' + esc(calc.fmtRs(a.total_paise)) + '</td>' +
         '<td><span class="badge badge-navy">' + esc(a.source) + '</span><div style="font-size:11.5px;color:var(--text-muted);">' + esc(calc.fmtDate(a.acquired_date)) + '</div></td>' +
         '<td>' + esc(a.room_location || 'Office') + '</td>' +
         '<td><span class="badge ' + condBadge + '">' + esc(a.condition) + '</span>' +
-          (a.last_verified_date ? ('<div style="font-size:11px;color:var(--teal-700);">✔ ' + esc(calc.fmtDate(a.last_verified_date)) + '</div>') : '') +
+          verTag +
           (a.writeoff_smc_res ? ('<div style="font-size:11px;color:var(--text-muted);">ઠરાવ: ' + esc(a.writeoff_smc_res) + '</div>') : '') +
         '</td>' +
         '<td><div class="btn-row">' +
+          '<button type="button" class="btn btn-outline btn-sm" data-fin-act="edit-asset" data-id="' + esc(a.id) + '" title="' + (gu ? 'સુધારો' : 'Edit') + '">✏️</button>' +
           (a.condition !== 'WRITTEN_OFF'
-            ? ('<button type="button" class="btn btn-soft btn-sm" data-fin-act="verify-asset" data-id="' + esc(a.id) + '" title="' + (gu ? 'વાર્ષિક ચકાસણી' : 'Verify') + '">✔</button>' +
+            ? ('<button type="button" class="btn btn-soft btn-sm" data-fin-act="verify-asset" data-id="' + esc(a.id) + '" title="' + (gu ? 'ઝડપી ચકાસણી' : 'Quick Verify') + '">✔</button>' +
                '<button type="button" class="btn btn-danger-soft btn-sm" data-fin-act="writeoff-asset" data-id="' + esc(a.id) + '">' + (gu ? 'રાઇટ-ઓફ' : 'Write-Off') + '</button>')
-            : '<span style="font-size:11.5px;color:var(--text-faint);">—</span>') +
+            : '') +
         '</div></td>' +
       '</tr>';
     }).join('');
@@ -584,36 +662,80 @@
     return (
       '<div class="card">' +
         '<div class="card-head">' +
-          '<div><h3 class="card-title"><span>🪑</span><span>' + (gu ? 'કાયમી ડેડસ્ટોક રજીસ્ટર (Permanent Dead Stock)' : 'Permanent Dead Stock Register') + '</span></h3>' +
-          '<p class="card-subtitle">' + (gu ? 'તૂટેલી વસ્તુ ભૂંસાતી નથી — SMC ઠરાવ નંબર સાથે રાઇટ-ઓફ થાય છે. દરેક રૂમ માટે અલગ રૂમ-કાર્ડ PDF બનાવો.' : 'Never delete broken items — write off with SMC Resolution No. Print Room-wise Asset Cards.') + '</p></div>' +
+          '<div><h3 class="card-title"><span>🪑</span><span>' + (gu ? 'કાયમી ડેડસ્ટોક રજીસ્ટર (શાળા DSR & સમગ્ર શિક્ષા SSA)' : 'Permanent Dead Stock Register (DSR & SSA)') + '</span></h3>' +
+          '<p class="card-subtitle">' + (gu ? 'Excel આયાત, શરૂઆતની સિલક, વાર્ષિક તારીજ, ભૌતિક ખરાઈ પ્રમાણપત્ર, રૂમ કાર્ડ અને SMC ઠરાવ સાથે બાદપત્રક + DEO પત્ર.' : 'Excel bulk import, Opening Stock grid, 31-March Tarij, Physical Verification Cert, Room Cards & Write-Off DEO pack.') + '</p></div>' +
           '<div class="btn-row">' +
-            '<button type="button" class="btn btn-outline btn-sm" data-fin-act="ds-sub" data-val="consumables">📦 ' + (gu ? 'કન્ઝ્યુમેબલ સ્ટોક' : 'Consumables') + '</button>' +
-            '<button type="button" class="btn btn-soft btn-sm" data-fin-act="pdf-assets">📄 ' + (gu ? 'રજીસ્ટર PDF' : 'Register PDF') + '</button>' +
+            '<button type="button" class="btn btn-outline btn-sm" data-fin-act="ds-sub" data-val="consumables">📦 ' + (gu ? 'કન્ઝ્યુમેબલ' : 'Consumables') + '</button>' +
+            '<button type="button" class="btn btn-soft btn-sm" data-fin-act="open-asset-opening">📋 ' + (gu ? 'શરૂઆતની સિલક' : 'Opening Grid') + '</button>' +
+            '<button type="button" class="btn btn-soft btn-sm" data-fin-act="open-asset-import">📥 ' + (gu ? 'Excel આયાત' : 'Excel Import') + '</button>' +
+            '<button type="button" class="btn btn-teal btn-sm" data-fin-act="open-asset-verify">✔️ ' + (gu ? 'ભૌતિક ખરાઈ' : 'Verify & Cert') + '</button>' +
             '<button type="button" class="btn btn-primary btn-sm" data-fin-act="open-asset">➕ ' + (gu ? 'વસ્તુ ઉમેરો' : 'Add Asset') + '</button>' +
           '</div>' +
         '</div>' +
         '<div class="card-pad stack-md">' +
+          // Live Summary Strip + Formal Audit PDF Buttons
+          '<div class="sub-box" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">' +
+            '<div class="btn-row" style="font-size:12.5px;">' +
+              '<span class="badge badge-navy">' + (gu ? 'સક્રિય નંગ: ' : 'Active Qty: ') + filteredActiveQty + '</span>' +
+              '<span class="badge badge-teal">' + (gu ? 'મૂલ્ય: ' : 'Value: ') + esc(calc.fmtRs(filteredActiveVal)) + '</span>' +
+              '<span class="badge badge-success">✔ ' + (gu ? 'ખરાઈ: ' : 'Verified: ') + verCount + '</span>' +
+              (woOrUnuCount ? ('<span class="badge badge-danger">' + (gu ? 'કમી/બિનઉપયોગી: ' : 'WO/Unusable: ') + woOrUnuCount + '</span>') : '') +
+            '</div>' +
+            '<div class="btn-row">' +
+              '<button type="button" class="btn btn-soft btn-sm" data-fin-act="pdf-assets">📄 ' + (gu ? 'રજીસ્ટર PDF' : 'Register PDF') + '</button>' +
+              '<button type="button" class="btn btn-soft btn-sm" data-fin-act="pdf-ds-tarij">📊 ' + (gu ? 'તારીજ PDF (31 માર્ચ)' : 'Tarij PDF') + '</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" data-fin-act="pdf-ds-writeoff">📑 ' + (gu ? 'બાદપત્રક & DEO પત્ર' : 'Write-Off & DEO PDF') + '</button>' +
+            '</div>' +
+          '</div>' +
+
+          // Register Filter Pills + Search + Category/Condition Filters
           '<div class="btn-row" style="justify-content:space-between;">' +
             '<div class="btn-row">' +
-              '<button type="button" class="filter-chip' + (assetRoomFilter === 'ALL' ? ' active' : '') + '" data-fin-act="filter-room" data-val="ALL">' + (gu ? 'બધા રૂમ' : 'All Rooms') + ' (' + snap.assets.length + ')</button>' +
+              '<button type="button" class="filter-chip' + (assetRegFilter === 'ALL' ? ' active' : '') + '" data-fin-act="filter-reg" data-val="ALL">' + (gu ? 'બધા રજીસ્ટર' : 'All') + ' (' + snap.assets.length + ')</button>' +
+              '<button type="button" class="filter-chip' + (assetRegFilter === 'DSR' ? ' active' : '') + '" data-fin-act="filter-reg" data-val="DSR">📘 ' + (gu ? 'શાળા DSR' : 'School DSR') + ' (' + dsrCount + ')</button>' +
+              '<button type="button" class="filter-chip' + (assetRegFilter === 'SSA' ? ' active' : '') + '" data-fin-act="filter-reg" data-val="SSA">📗 ' + (gu ? 'સમગ્ર શિક્ષા SSA' : 'SSA Register') + ' (' + ssaCount + ')</button>' +
+            '</div>' +
+            '<div class="btn-row">' +
+              '<input type="text" id="fin-asset-search" class="input-control" style="height:34px;width:190px;font-size:12.5px;" value="' + esc(assetSearch) + '" placeholder="' + (gu ? '🔍 વસ્તુ, કોડ, પેજ શોધો...' : '🔍 Search item, code...') + '" />' +
+              '<select id="fin-asset-cat" class="select-control" style="height:34px;width:auto;font-size:12px;">' +
+                '<option value="ALL">' + (gu ? 'બધા વર્ગ' : 'All Categories') + '</option>' +
+                ['Furniture', 'Electronics', 'Lab', 'Sports', 'Library', 'Other'].map(function (c) {
+                  return '<option value="' + c + '"' + (assetCatFilter === c ? ' selected' : '') + '>' + c + '</option>';
+                }).join('') +
+              '</select>' +
+              '<select id="fin-asset-cond" class="select-control" style="height:34px;width:auto;font-size:12px;">' +
+                '<option value="ALL">' + (gu ? 'બધી સ્થિતિ' : 'All Conditions') + '</option>' +
+                '<option value="GOOD"' + (assetCondFilter === 'GOOD' ? ' selected' : '') + '>GOOD</option>' +
+                '<option value="REPAIR"' + (assetCondFilter === 'REPAIR' ? ' selected' : '') + '>REPAIR</option>' +
+                '<option value="UNUSABLE"' + (assetCondFilter === 'UNUSABLE' ? ' selected' : '') + '>UNUSABLE</option>' +
+                '<option value="WRITTEN_OFF"' + (assetCondFilter === 'WRITTEN_OFF' ? ' selected' : '') + '>WRITTEN_OFF</option>' +
+              '</select>' +
+            '</div>' +
+          '</div>' +
+
+          // Room Filter Pills + Room Card PDF
+          '<div class="btn-row" style="justify-content:space-between;">' +
+            '<div class="btn-row">' +
+              '<button type="button" class="filter-chip' + (assetRoomFilter === 'ALL' ? ' active' : '') + '" data-fin-act="filter-room" data-val="ALL">' + (gu ? 'બધા રૂમ' : 'All Rooms') + '</button>' +
               rooms.map(function (rm) {
                 return '<button type="button" class="filter-chip' + (assetRoomFilter === rm ? ' active' : '') + '" data-fin-act="filter-room" data-val="' + esc(rm) + '">' + esc(rm) + '</button>';
               }).join('') +
             '</div>' +
             (assetRoomFilter !== 'ALL' ? '<button type="button" class="btn btn-teal btn-sm" data-fin-act="pdf-room-card" data-val="' + esc(assetRoomFilter) + '">🏷️ ' + (gu ? 'રૂમ કાર્ડ PDF (' + esc(assetRoomFilter) + ')' : 'Room Card PDF') + '</button>' : '') +
           '</div>' +
+
           (filteredAssets.length
             ? ('<div class="table-wrap"><table class="data-table"><thead><tr>' +
-                '<th>' + (gu ? 'પેજ / કોડ' : 'Page/Code') + '</th>' +
+                '<th>' + (gu ? 'કોડ / પેજ' : 'Code/Page') + '</th>' +
                 '<th>' + (gu ? 'વસ્તુ અને વિગત' : 'Item & Specs') + '</th>' +
                 '<th class="text-center">' + (gu ? 'નંગ' : 'Qty') + '</th>' +
                 '<th class="text-right">' + (gu ? 'કુલ કિંમત' : 'Total Cost') + '</th>' +
                 '<th>' + (gu ? 'સ્રોત / તારીખ' : 'Source / Date') + '</th>' +
                 '<th>' + (gu ? 'રૂમ' : 'Room') + '</th>' +
-                '<th>' + (gu ? 'સ્થિતિ' : 'Condition') + '</th>' +
+                '<th>' + (gu ? 'સ્થિતિ / ખરાઈ' : 'Condition') + '</th>' +
                 '<th>' + (gu ? 'ક્રિયા' : 'Actions') + '</th>' +
               '</tr></thead><tbody>' + aRows + '</tbody></table></div>')
-            : '<div class="empty-inline-box"><div style="font-size:28px;">🪑</div><strong>' + (gu ? 'કોઈ ડેડસ્ટોક નોંધાયેલ નથી' : 'No permanent assets recorded yet') + '</strong></div>') +
+            : '<div class="empty-inline-box"><div style="font-size:28px;">🪑</div><strong>' + (gu ? 'કોઈ ડેડસ્ટોક નોંધાયેલ નથી (અથવા ફિલ્ટરમાં મળ્યું નથી)' : 'No dead stock items match') + '</strong><span class="field-hint">' + (gu ? 'જૂનું રજીસ્ટર એકસાથે ઉમેરવા ઉપરનું "📋 શરૂઆતની સિલક" અથવા "📥 Excel આયાત" વાપરો.' : 'Use "Opening Grid" or "Excel Import" above to load existing school registers quickly.') + '</span></div>') +
         '</div>' +
       '</div>'
     );
@@ -1349,58 +1471,109 @@
     });
   }
 
-  function openAssetModal(prefillBill) {
+  function openAssetModal(prefillBill, editAssetId) {
+    const st = global.SS_STORE.getState();
     const calc = global.SS_FIN_CALC;
     const gu = isGu();
+    const ex = editAssetId ? (st.fin_assets || []).find(function (x) { return x.id === editAssetId; }) : null;
+    const initReg = ex ? getAssetRegType(ex) : (assetRegFilter === 'SSA' ? 'SSA' : 'DSR');
+    const initCat = ex ? (ex.category || 'Furniture') : 'Furniture';
+    const initCode = ex ? (ex.asset_code || nextAssetCode(st.fin_assets, initReg, initCat)) : nextAssetCode(st.fin_assets, initReg, initCat);
+    const roomDatalist = getSuggestedRooms(st).map(function (rm) { return '<option value="' + esc(rm) + '"></option>'; }).join('');
+
     const body = '<form class="stack-md">' +
       '<div class="form-grid-3">' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'રજીસ્ટર પેજ / કોડ' : 'Page / Code') + '</label><input type="text" id="fa-page" class="input-control" placeholder="P-12" /></div>' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'ખરીદ/પ્રાપ્ત તારીખ' : 'Date') + '</label><input type="date" id="fa-date" class="input-control" value="' + (prefillBill ? prefillBill.bill_date : calc.todayIso()) + '" /></div>' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'સ્રોત' : 'Source') + '</label><select id="fa-src" class="select-control"><option value="GRANT">' + (gu ? 'ગ્રાન્ટ' : 'Grant') + '</option><option value="DONOR">' + (gu ? 'દાતા' : 'Donor') + '</option><option value="GOVT">' + (gu ? 'સરકારી પુરવઠો' : 'Govt Supply') + '</option></select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'રજીસ્ટર પ્રકાર*' : 'Register Type*') + '</label>' +
+          '<select id="fa-reg" class="select-control">' +
+            '<option value="DSR"' + (initReg === 'DSR' ? ' selected' : '') + '>📘 ' + (gu ? 'શાળા ડેડસ્ટોક (DSR)' : 'School Dead Stock (DSR)') + '</option>' +
+            '<option value="SSA"' + (initReg === 'SSA' ? ' selected' : '') + '>📗 ' + (gu ? 'સમગ્ર શિક્ષા (SSA)' : 'Samagra Shiksha (SSA)') + '</option>' +
+          '</select>' +
+        '</div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'ઓટો એસેટ કોડ' : 'Asset Code') + '</label><input type="text" id="fa-code" class="input-control fin-num" value="' + esc(initCode) + '" placeholder="DSR/F/01" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'ભૌતિક રજીસ્ટર પેજ નં.' : 'Register Page No.') + '</label><input type="text" id="fa-page" class="input-control" value="' + esc(ex ? ex.register_page : '') + '" placeholder="P-12" /></div>' +
       '</div>' +
       '<div class="form-grid-2">' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'વસ્તુનું નામ*' : 'Item Name*') + '</label><input type="text" id="fa-name" class="input-control" value="' + esc(prefillBill ? prefillBill.items_summary : '') + '" required /></div>' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'રૂમ / સ્થળ' : 'Room / Location') + '</label><input type="text" id="fa-room" class="input-control" value="Office" placeholder="Office / Std 9 / Lab" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'વસ્તુનું નામ*' : 'Item Name*') + '</label><input type="text" id="fa-name" class="input-control" value="' + esc(ex ? ex.item_name : (prefillBill ? prefillBill.items_summary : '')) + '" required /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'રૂમ / સ્થળ (વર્ગ સૂચન સાથે)' : 'Room / Location') + '</label><input type="text" id="fa-room" list="fa-room-list" class="input-control" value="' + esc(ex ? (ex.room_location || 'Office') : (assetRoomFilter !== 'ALL' ? assetRoomFilter : 'Office')) + '" placeholder="Office / Std 9-A / Lab" /><datalist id="fa-room-list">' + roomDatalist + '</datalist></div>' +
       '</div>' +
       '<div class="form-grid-3">' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'નંગ (Qty)' : 'Quantity') + '</label><input type="number" min="1" id="fa-qty" class="input-control fin-num" value="1" /></div>' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'એકમ ભાવ (₹)' : 'Rate (₹)') + '</label><input type="number" step="0.01" min="0" id="fa-rate" class="input-control fin-num" value="' + (prefillBill ? calc.fromPaise(prefillBill.amount_paise).toFixed(2) : '0.00') + '" /></div>' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'વર્ગ (Category)' : 'Category') + '</label><select id="fa-cat" class="select-control"><option value="Furniture">Furniture</option><option value="Electronics">Electronics</option><option value="Lab">Lab</option><option value="Sports">Sports</option><option value="Library">Library</option><option value="Other">Other</option></select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'વર્ગ (Category)' : 'Category') + '</label><select id="fa-cat" class="select-control">' +
+          ['Furniture', 'Electronics', 'Lab', 'Sports', 'Library', 'Other'].map(function (c) {
+            return '<option value="' + c + '"' + (initCat === c ? ' selected' : '') + '>' + c + '</option>';
+          }).join('') +
+        '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'નંગ (Qty)' : 'Quantity') + '</label><input type="number" min="1" id="fa-qty" class="input-control fin-num" value="' + (ex ? (ex.qty || 1) : 1) + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'એકમ ભાવ (₹)' : 'Unit Rate (₹)') + '</label><input type="number" step="0.01" min="0" id="fa-rate" class="input-control fin-num" value="' + (ex ? calc.fromPaise(ex.rate_paise).toFixed(2) : (prefillBill ? calc.fromPaise(prefillBill.amount_paise).toFixed(2) : '0.00')) + '" /></div>' +
       '</div>' +
-      '<div class="field-group"><label class="field-label">' + (gu ? 'બ્રાન્ડ / મોડેલ / વિગત' : 'Brand / Specs') + '</label><input type="text" id="fa-specs" class="input-control" value="' + esc(prefillBill ? ('Bill ' + prefillBill.bill_no + ' • ' + prefillBill.vendor) : '') + '" /></div>' +
+      '<div class="form-grid-3">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'ખરીદ/પ્રાપ્ત તારીખ' : 'Acquired Date') + '</label><input type="date" id="fa-date" class="input-control" value="' + esc(ex ? ex.acquired_date : (prefillBill ? prefillBill.bill_date : calc.todayIso())) + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'સ્રોત' : 'Source') + '</label><select id="fa-src" class="select-control">' +
+          '<option value="GRANT"' + (!ex || ex.source === 'GRANT' ? ' selected' : '') + '>' + (gu ? 'ગ્રાન્ટ' : 'Grant') + '</option>' +
+          '<option value="DONOR"' + (ex && ex.source === 'DONOR' ? ' selected' : '') + '>' + (gu ? 'દાતા' : 'Donor') + '</option>' +
+          '<option value="GOVT"' + (ex && ex.source === 'GOVT' ? ' selected' : '') + '>' + (gu ? 'સરકારી પુરવઠો' : 'Govt Supply') + '</option>' +
+        '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'સ્થિતિ' : 'Condition') + '</label><select id="fa-cond" class="select-control"' + (ex && ex.condition === 'WRITTEN_OFF' ? ' disabled' : '') + '>' +
+          '<option value="GOOD"' + (!ex || ex.condition === 'GOOD' ? ' selected' : '') + '>' + (gu ? 'સારી (GOOD)' : 'GOOD') + '</option>' +
+          '<option value="REPAIR"' + (ex && ex.condition === 'REPAIR' ? ' selected' : '') + '>' + (gu ? 'સમારકામ (REPAIR)' : 'REPAIR') + '</option>' +
+          '<option value="UNUSABLE"' + (ex && ex.condition === 'UNUSABLE' ? ' selected' : '') + '>' + (gu ? 'બિનઉપયોગી (UNUSABLE)' : 'UNUSABLE') + '</option>' +
+          (ex && ex.condition === 'WRITTEN_OFF' ? '<option value="WRITTEN_OFF" selected>WRITTEN_OFF</option>' : '') +
+        '</select></div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'બ્રાન્ડ / મોડેલ / બિલ વિગત' : 'Brand / Specs') + '</label><input type="text" id="fa-specs" class="input-control" value="' + esc(ex ? ex.specs : (prefillBill ? ('Bill ' + prefillBill.bill_no + ' • ' + prefillBill.vendor) : '')) + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'નોંધ (વૈકલ્પિક)' : 'Remarks') + '</label><input type="text" id="fa-rem" class="input-control" value="' + esc(ex ? ex.remarks : '') + '" /></div>' +
+      '</div>' +
     '</form>';
     const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
-      '<button type="button" id="fa-save" class="btn btn-primary btn-sm">💾 ' + (gu ? 'ડેડસ્ટોક સેવ કરો' : 'Save Asset') + '</button>';
-    global.SS_UI.openModal(gu ? '🪑 ડેડસ્ટોક વસ્તુ ઉમેરો' : '🪑 Add Dead Stock Asset', body, foot);
+      '<button type="button" id="fa-save" class="btn btn-primary btn-sm">💾 ' + (ex ? (gu ? 'અપડેટ કરો' : 'Update Asset') : (gu ? 'ડેડસ્ટોક સેવ કરો' : 'Save Asset')) + '</button>';
+    global.SS_UI.openModal(ex ? (gu ? '✏️ ડેડસ્ટોક વસ્તુ સુધારો' : '✏️ Edit Dead Stock Asset') : (gu ? '🪑 ડેડસ્ટોક વસ્તુ ઉમેરો' : '🪑 Add Dead Stock Asset'), body, foot);
+
+    const syncAutoCode = function () {
+      if (ex && ex.asset_code) return;
+      const rSel = document.getElementById('fa-reg').value;
+      const cSel = document.getElementById('fa-cat').value;
+      document.getElementById('fa-code').value = nextAssetCode(st.fin_assets, rSel, cSel);
+    };
+    document.getElementById('fa-reg').addEventListener('change', syncAutoCode);
+    document.getElementById('fa-cat').addEventListener('change', syncAutoCode);
 
     document.getElementById('fa-save').addEventListener('click', function () {
       const name = (document.getElementById('fa-name').value || '').trim();
       if (!name) { global.SS_UI.showToast(gu ? 'વસ્તુનું નામ લખો.' : 'Enter item name.', 'error'); return; }
       const qty = Math.max(1, parseInt(document.getElementById('fa-qty').value, 10) || 1);
       const rateP = calc.toPaise(document.getElementById('fa-rate').value);
+      const regVal = document.getElementById('fa-reg').value;
+      const catVal = document.getElementById('fa-cat').value;
+      let codeVal = (document.getElementById('fa-code').value || '').trim().toUpperCase();
+      if (!codeVal) codeVal = nextAssetCode(st.fin_assets, regVal, catVal);
+      // Ensure code prefix reflects selected register if user switched DSR <-> SSA on edit
+      if (regVal === 'SSA' && !/^SSA/i.test(codeVal)) codeVal = 'SSA/' + codeVal.replace(/^DSR\//i, '');
+      if (regVal === 'DSR' && /^SSA/i.test(codeVal)) codeVal = 'DSR/' + codeVal.replace(/^SSA\//i, '');
+
       global.SS_STORE.upsertRow('fin_assets', {
+        id: ex ? ex.id : undefined,
         register_page: (document.getElementById('fa-page').value || '').trim(),
-        asset_code: '',
+        asset_code: codeVal,
         item_name: name,
-        category: document.getElementById('fa-cat').value,
+        category: catVal,
         specs: (document.getElementById('fa-specs').value || '').trim(),
         qty: qty,
         rate_paise: rateP,
         total_paise: qty * rateP,
         acquired_date: document.getElementById('fa-date').value || calc.todayIso(),
         source: document.getElementById('fa-src').value,
-        bill_id: prefillBill ? prefillBill.id : null,
-        donor_id: null,
+        bill_id: ex ? ex.bill_id : (prefillBill ? prefillBill.id : null),
+        donor_id: ex ? ex.donor_id : null,
         room_location: (document.getElementById('fa-room').value || 'Office').trim(),
-        condition: 'GOOD',
-        writeoff_date: null,
-        writeoff_smc_res: '',
-        last_verified_date: null,
-        verify_status: '',
-        remarks: ''
+        condition: (ex && ex.condition === 'WRITTEN_OFF') ? 'WRITTEN_OFF' : (document.getElementById('fa-cond').value || 'GOOD'),
+        writeoff_date: ex ? ex.writeoff_date : null,
+        writeoff_smc_res: ex ? ex.writeoff_smc_res : '',
+        last_verified_date: ex ? ex.last_verified_date : null,
+        verify_status: ex ? ex.verify_status : '',
+        remarks: (document.getElementById('fa-rem').value || '').trim()
       });
       global.SS_UI.closeModal();
-      global.SS_UI.showToast(gu ? 'ડેડસ્ટોકમાં ઉમેરાયું!' : 'Added to Dead Stock!', 'success');
+      global.SS_UI.showToast(ex ? (gu ? 'ડેડસ્ટોક અપડેટ થયું!' : 'Asset updated!') : (gu ? 'ડેડસ્ટોકમાં ઉમેરાયું!' : 'Added to Dead Stock!'), 'success');
       refresh();
     });
   }
@@ -1411,16 +1584,35 @@
     const gu = isGu();
     const a = (st.fin_assets || []).find(function (x) { return x.id === assetId; });
     if (!a) return;
+    const smcRes = (st.smc_resolutions || []).slice().sort(function (x, y) {
+      return String(y.resolution_date || '').localeCompare(String(x.resolution_date || ''));
+    });
+    const smcPick = smcRes.length
+      ? ('<div class="field-group"><label class="field-label">' + (gu ? 'નોંધાયેલ SMC ઠરાવમાંથી પસંદ કરો (વૈકલ્પિક)' : 'Pick from Saved SMC Resolutions (Optional)') + '</label>' +
+          '<select id="fwo-smc-pick" class="select-control"><option value="">— ' + (gu ? 'પસંદ કરો' : 'Select') + ' —</option>' +
+            smcRes.map(function (r) { return '<option value="' + esc(r.resolution_no) + '">' + esc('ઠરાવ નં. ' + r.resolution_no + ' (' + calc.fmtDate(r.resolution_date) + ') — ' + String(r.agenda_title || '').slice(0, 42)) + '</option>'; }).join('') +
+          '</select></div>')
+      : '';
+
     const body = '<div class="stack-md">' +
-      '<div class="sub-box"><strong>' + esc(a.item_name) + '</strong> (' + a.qty + ' • ' + esc(a.room_location) + ')</div>' +
+      '<div class="sub-box"><strong>' + esc(a.item_name) + '</strong> (' + (a.qty || 1) + ' • ' + esc(calc.fmtRs(a.total_paise)) + ' • ' + esc(a.room_location) + ')</div>' +
+      smcPick +
       '<div class="form-grid-2">' +
         '<div class="field-group"><label class="field-label">' + (gu ? 'રાઇટ-ઓફ તારીખ' : 'Write-Off Date') + '</label><input type="date" id="fwo-date" class="input-control" value="' + calc.todayIso() + '" /></div>' +
         '<div class="field-group"><label class="field-label">' + (gu ? 'SMC ઠરાવ નં.*' : 'SMC Resolution No.*') + '</label><input type="text" id="fwo-smc" class="input-control" placeholder="દા.ત., ઠરાવ-12" required /></div>' +
       '</div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'કમી કરવાનું કારણ (વૈકલ્પિક)' : 'Condemnation Reason (Optional)') + '</label><input type="text" id="fwo-rem" class="input-control" value="' + esc(a.remarks || '') + '" placeholder="' + (gu ? 'દા.ત. સંપૂર્ણ તૂટેલ / સમારકામ થઈ શકે તેમ નથી' : 'e.g. Damaged beyond economical repair') + '" /></div>' +
     '</div>';
     const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
       '<button type="button" id="fwo-ok" class="btn btn-danger-soft btn-sm">' + (gu ? 'રાઇટ-ઓફ નોંધો' : 'Confirm Write-Off') + '</button>';
     global.SS_UI.openModal(gu ? '⚠️ ડેડસ્ટોક રાઇટ-ઓફ (SMC ઠરાવ સાથે)' : '⚠️ Write-Off Asset', body, foot);
+
+    const pickEl = document.getElementById('fwo-smc-pick');
+    if (pickEl) {
+      pickEl.addEventListener('change', function () {
+        if (pickEl.value) document.getElementById('fwo-smc').value = pickEl.value;
+      });
+    }
 
     document.getElementById('fwo-ok').addEventListener('click', function () {
       const resNo = (document.getElementById('fwo-smc').value || '').trim();
@@ -1428,12 +1620,369 @@
       global.SS_STORE.upsertRow('fin_assets', Object.assign({}, a, {
         condition: 'WRITTEN_OFF',
         writeoff_date: document.getElementById('fwo-date').value || calc.todayIso(),
-        writeoff_smc_res: resNo
+        writeoff_smc_res: resNo,
+        remarks: (document.getElementById('fwo-rem').value || a.remarks || '').trim()
       }));
       global.SS_UI.closeModal();
       global.SS_UI.showToast(gu ? 'રાઇટ-ઓફ નોંધાયું.' : 'Asset marked Written Off.', 'success');
       refresh();
     });
+  }
+
+  /* ---------- NEW v2.4.1 MODAL 1: QUICK OPENING STOCK GRID ---------- */
+  function openOpeningStockModal() {
+    const st = global.SS_STORE.getState();
+    const calc = global.SS_FIN_CALC;
+    const gu = isGu();
+    const fy = getFY(st);
+    const fyYear = parseInt(String(fy).slice(0, 4), 10) || new Date().getFullYear();
+    const defaultDate = (fyYear - 1) + '-04-01';
+    const roomOpts = getSuggestedRooms(st).map(function (rm) { return '<option value="' + esc(rm) + '"></option>'; }).join('');
+    let rowIdx = 0;
+
+    function buildRowTr() {
+      rowIdx++;
+      return '<tr class="fos-row">' +
+        '<td><input type="text" class="input-control fos-page" style="height:32px;font-size:12px;" placeholder="P-' + rowIdx + '" /></td>' +
+        '<td><input type="text" class="input-control fos-name" style="height:32px;font-size:12px;" placeholder="' + (gu ? 'વસ્તુનું નામ...' : 'Item name...') + '" /></td>' +
+        '<td><select class="select-control fos-cat" style="height:32px;font-size:12px;"><option value="Furniture">Furniture</option><option value="Electronics">Electronics</option><option value="Lab">Lab</option><option value="Sports">Sports</option><option value="Library">Library</option><option value="Other">Other</option></select></td>' +
+        '<td><input type="number" min="1" class="input-control fin-num fos-qty" style="height:32px;font-size:12px;width:64px;" value="1" /></td>' +
+        '<td><input type="number" min="0" step="0.01" class="input-control fin-num fos-val" style="height:32px;font-size:12px;width:96px;" placeholder="0" /></td>' +
+        '<td><input type="text" list="fos-room-dl" class="input-control fos-room" style="height:32px;font-size:12px;width:105px;" value="Office" /></td>' +
+      '</tr>';
+    }
+
+    const initRows = [1, 2, 3, 4, 5].map(buildRowTr).join('');
+    const body = '<div class="stack-md">' +
+      '<p class="field-hint">' + (gu ? 'જૂના ભૌતિક ડેડસ્ટોક રજીસ્ટરની શરૂઆતની સિલક ઝડપથી એકસાથે દાખલ કરો. દરેક વસ્તુને આપમેળે DSR / SSA કોડ મળી જશે.' : 'Quickly enter existing physical register opening stock in batch. Auto DSR/SSA codes are assigned.') + '</p>' +
+      '<div class="form-grid-3">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'રજીસ્ટર પ્રકાર' : 'Register') + '</label><select id="fos-reg" class="select-control"><option value="DSR">📘 ' + (gu ? 'શાળા DSR' : 'School DSR') + '</option><option value="SSA">📗 ' + (gu ? 'સમગ્ર શિક્ષા SSA' : 'SSA') + '</option></select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'શરૂઆતની તારીખ (FY પહેલા)' : 'Opening Date') + '</label><input type="date" id="fos-date" class="input-control" value="' + defaultDate + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'મૂળ સ્રોત' : 'Source') + '</label><select id="fos-src" class="select-control"><option value="GOVT">' + (gu ? 'સરકારી પુરવઠો' : 'Govt Supply') + '</option><option value="GRANT">' + (gu ? 'ગ્રાન્ટ' : 'Grant') + '</option><option value="DONOR">' + (gu ? 'દાતા' : 'Donor') + '</option></select></div>' +
+      '</div>' +
+      '<datalist id="fos-room-dl">' + roomOpts + '</datalist>' +
+      '<div class="table-wrap" style="max-height:280px;overflow-y:auto;">' +
+        '<table class="data-table"><thead><tr>' +
+          '<th style="width:12%;">' + (gu ? 'પેજ' : 'Page') + '</th>' +
+          '<th>' + (gu ? 'વસ્તુનું નામ*' : 'Item Name*') + '</th>' +
+          '<th style="width:18%;">' + (gu ? 'વર્ગ' : 'Category') + '</th>' +
+          '<th style="width:10%;">' + (gu ? 'નંગ' : 'Qty') + '</th>' +
+          '<th style="width:16%;">' + (gu ? 'કુલ મૂલ્ય ₹' : 'Total ₹') + '</th>' +
+          '<th style="width:16%;">' + (gu ? 'રૂમ' : 'Room') + '</th>' +
+        '</tr></thead><tbody id="fos-tbody">' + initRows + '</tbody></table>' +
+      '</div>' +
+      '<div><button type="button" id="fos-add5" class="btn btn-outline btn-sm">➕ ' + (gu ? 'વધુ 5 હરોળ ઉમેરો' : 'Add 5 More Rows') + '</button></div>' +
+    '</div>';
+
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="fos-save" class="btn btn-teal btn-sm">💾 ' + (gu ? 'તમામ શરૂઆતની સિલક સેવ કરો' : 'Save Opening Stock') + '</button>';
+    global.SS_UI.openModal(gu ? '📋 ડેડસ્ટોક શરૂઆતની સિલક (Quick Opening Grid)' : '📋 Quick Opening Stock Entry', body, foot);
+
+    document.getElementById('fos-add5').addEventListener('click', function () {
+      const tb = document.getElementById('fos-tbody');
+      if (tb) tb.insertAdjacentHTML('beforeend', [1, 2, 3, 4, 5].map(buildRowTr).join(''));
+    });
+
+    document.getElementById('fos-save').addEventListener('click', function () {
+      const reg = document.getElementById('fos-reg').value;
+      const dt = document.getElementById('fos-date').value || defaultDate;
+      const src = document.getElementById('fos-src').value;
+      const trs = Array.from(document.querySelectorAll('#fos-tbody .fos-row'));
+      let added = 0;
+      const workingAssets = (global.SS_STORE.getState().fin_assets || []).slice();
+
+      trs.forEach(function (tr) {
+        const name = (tr.querySelector('.fos-name').value || '').trim();
+        if (!name) return;
+        const page = (tr.querySelector('.fos-page').value || '').trim();
+        const cat = tr.querySelector('.fos-cat').value || 'Furniture';
+        const qty = Math.max(1, parseInt(tr.querySelector('.fos-qty').value, 10) || 1);
+        const totP = calc.toPaise(tr.querySelector('.fos-val').value || 0);
+        const rateP = qty > 0 ? Math.round(totP / qty) : totP;
+        const room = (tr.querySelector('.fos-room').value || 'Office').trim();
+        const code = nextAssetCode(workingAssets, reg, cat);
+        const rowObj = {
+          register_page: page,
+          asset_code: code,
+          item_name: name,
+          category: cat,
+          specs: gu ? 'શરૂઆતની સિલક' : 'Opening Stock',
+          qty: qty,
+          rate_paise: rateP,
+          total_paise: totP,
+          acquired_date: dt,
+          source: src,
+          bill_id: null,
+          donor_id: null,
+          room_location: room,
+          condition: 'GOOD',
+          writeoff_date: null,
+          writeoff_smc_res: '',
+          last_verified_date: null,
+          verify_status: '',
+          remarks: ''
+        };
+        workingAssets.push(rowObj);
+        global.SS_STORE.upsertRow('fin_assets', rowObj);
+        added++;
+      });
+
+      if (!added) { global.SS_UI.showToast(gu ? 'ઓછામાં ઓછી એક વસ્તુનું નામ દાખલ કરો.' : 'Enter at least one item name.', 'error'); return; }
+      global.SS_UI.closeModal();
+      global.SS_UI.showToast(gu ? (added + ' ડેડસ્ટોક વસ્તુઓ શરૂઆતની સિલકમાં ઉમેરાઈ!') : (added + ' opening stock items saved!'), 'success');
+      refresh();
+    });
+  }
+
+  /* ---------- NEW v2.4.1 MODAL 2: EXCEL BULK IMPORT (TEMPLATE + UPLOAD) ---------- */
+  function openAssetImportModal() {
+    const calc = global.SS_FIN_CALC;
+    const gu = isGu();
+    let parsedRows = [];
+
+    const body = '<div class="stack-md">' +
+      '<div class="sub-box stack-sm">' +
+        '<div style="font-weight:700;font-size:13px;color:var(--navy-800);">' + (gu ? 'સ્ટેપ ૧: તૈયાર Excel ટેમ્પલેટ ડાઉનલોડ કરો' : 'Step 1: Download Excel Template') + '</div>' +
+        '<div class="field-hint">' + (gu ? 'આ નમૂનામાં જૂના ડેડસ્ટોકની યાદી ભરો (DSR અથવા SSA) અને નીચે અપલોડ કરો.' : 'Fill your existing school dead stock rows (DSR or SSA) and upload below.') + '</div>' +
+        '<div><button type="button" id="fai-tpl" class="btn btn-soft btn-sm">📥 ' + (gu ? 'Excel ટેમ્પલેટ ડાઉનલોડ (.xlsx)' : 'Download Template (.xlsx)') + '</button></div>' +
+      '</div>' +
+      '<div class="sub-box stack-sm">' +
+        '<div style="font-weight:700;font-size:13px;color:var(--navy-800);">' + (gu ? 'સ્ટેપ ૨: ભરેલી Excel (.xlsx / .csv) ફાઇલ અપલોડ કરો' : 'Step 2: Upload Filled Excel / CSV') + '</div>' +
+        '<input type="file" id="fai-file" accept=".xlsx,.xls,.csv" class="input-control" />' +
+        '<div id="fai-preview" class="field-hint">' + (gu ? 'ફાઇલ પસંદ કરતા જ અહીં પ્રિવ્યુ દેખાશે...' : 'Preview will appear here after selecting file...') + '</div>' +
+      '</div>' +
+    '</div>';
+
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="fai-import" class="btn btn-teal btn-sm" disabled>📥 ' + (gu ? 'તમામ વસ્તુઓ આયાત કરો' : 'Import All Items') + '</button>';
+    global.SS_UI.openModal(gu ? '📥 ડેડસ્ટોક Excel બલ્ક આયાત' : '📥 Bulk Import Dead Stock from Excel', body, foot);
+
+    document.getElementById('fai-tpl').addEventListener('click', function () {
+      if (!global.XLSX) { global.SS_UI.showToast(gu ? 'XLSX લાઇબ્રેરી લોડ થઈ નથી.' : 'XLSX library not loaded.', 'error'); return; }
+      const sample = [
+        { Register: 'DSR', 'Page No': 'P-01', 'Item Name': 'Steel Bench (3 Seater)', Category: 'Furniture', Qty: 15, 'Rate (Rs)': 3500, 'Date (YYYY-MM-DD)': '2024-06-15', Source: 'GRANT', Room: 'Std 9-A', Condition: 'GOOD', Specs: 'Heavy Iron Frame' },
+        { Register: 'SSA', 'Page No': 'P-04', 'Item Name': 'Smart TV 55 Inch', Category: 'Electronics', Qty: 1, 'Rate (Rs)': 42000, 'Date (YYYY-MM-DD)': '2025-02-10', Source: 'GOVT', Room: 'Computer Lab', Condition: 'GOOD', Specs: 'Gyankunj SSA Supply' }
+      ];
+      const wb = global.XLSX.utils.book_new();
+      const ws = global.XLSX.utils.json_to_sheet(sample);
+      global.XLSX.utils.book_append_sheet(wb, ws, 'DeadStock_Import');
+      global.XLSX.writeFile(wb, 'DeadStock_Import_Template.xlsx');
+      global.SS_UI.showToast(gu ? 'ટેમ્પલેટ ડાઉનલોડ થયું!' : 'Template downloaded!', 'success');
+    });
+
+    function pickCol(row, keys) {
+      const rKeys = Object.keys(row || {});
+      for (let i = 0; i < keys.length; i++) {
+        const want = keys[i].toLowerCase();
+        const found = rKeys.find(function (k) { return k.trim().toLowerCase() === want || k.trim().toLowerCase().indexOf(want) !== -1; });
+        if (found && row[found] !== undefined && row[found] !== null && String(row[found]).trim() !== '') return String(row[found]).trim();
+      }
+      return '';
+    }
+
+    function normCat(v) {
+      const s = String(v || '').toLowerCase();
+      if (/furn|ફર્નિચર|bench|table|chair/.test(s)) return 'Furniture';
+      if (/elec|ઇલેક્ટ્રો|comp|tv|fan|print|it/.test(s)) return 'Electronics';
+      if (/lab|પ્રયોગ|sci/.test(s)) return 'Lab';
+      if (/sport|રમત/.test(s)) return 'Sports';
+      if (/lib|પુસ્તક|book/.test(s)) return 'Library';
+      return 'Other';
+    }
+
+    function normDate(v) {
+      if (!v) return calc.todayIso();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+      const m = v.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+      if (m) return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
+      const num = Number(v);
+      if (Number.isFinite(num) && num > 20000 && num < 70000) {
+        const d = new Date(Math.round((num - 25569) * 86400 * 1000));
+        if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+      }
+      return calc.todayIso();
+    }
+
+    document.getElementById('fai-file').addEventListener('change', function (e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file || !global.XLSX) return;
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        try {
+          const wb = global.XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const raw = global.XLSX.utils.sheet_to_json(ws, { defval: '' });
+          parsedRows = raw.map(function (r) {
+            const name = pickCol(r, ['item name', 'item', 'વસ્તુ', 'name']);
+            if (!name) return null;
+            const regRaw = pickCol(r, ['register', 'રજીસ્ટર', 'type']).toUpperCase();
+            const reg = regRaw.indexOf('SSA') !== -1 ? 'SSA' : 'DSR';
+            const qty = Math.max(1, parseInt(pickCol(r, ['qty', 'quantity', 'નંગ']), 10) || 1);
+            const rateRs = Number(pickCol(r, ['rate', 'ભાવ', 'price'])) || 0;
+            const totRs = Number(pickCol(r, ['total', 'કુલ', 'amount', 'value'])) || 0;
+            const rateP = rateRs > 0 ? calc.toPaise(rateRs) : (totRs > 0 ? Math.round(calc.toPaise(totRs) / qty) : 0);
+            const totalP = totRs > 0 ? calc.toPaise(totRs) : (qty * rateP);
+            const srcRaw = pickCol(r, ['source', 'સ્રોત']).toUpperCase();
+            const src = srcRaw.indexOf('DON') !== -1 ? 'DONOR' : srcRaw.indexOf('GOV') !== -1 ? 'GOVT' : 'GRANT';
+            const condRaw = pickCol(r, ['condition', 'સ્થિતિ']).toUpperCase();
+            const cond = condRaw.indexOf('REP') !== -1 ? 'REPAIR' : condRaw.indexOf('UNU') !== -1 ? 'UNUSABLE' : 'GOOD';
+            return {
+              reg: reg,
+              register_page: pickCol(r, ['page', 'પેજ']),
+              item_name: name,
+              category: normCat(pickCol(r, ['category', 'વર્ગ'])),
+              qty: qty,
+              rate_paise: rateP,
+              total_paise: totalP,
+              acquired_date: normDate(pickCol(r, ['date', 'તારીખ'])),
+              source: src,
+              room_location: pickCol(r, ['room', 'location', 'રૂમ', 'સ્થળ']) || 'Office',
+              condition: cond,
+              specs: pickCol(r, ['specs', 'brand', 'વિગત', 'remarks'])
+            };
+          }).filter(Boolean);
+
+          const prevEl = document.getElementById('fai-preview');
+          const btnEl = document.getElementById('fai-import');
+          if (!parsedRows.length) {
+            prevEl.innerHTML = '<span style="color:var(--danger-700);">' + (gu ? 'કોઈ માન્ય વસ્તુ મળી નથી. કૃપા કરીને ટેમ્પલેટ કોલમ તપાસો.' : 'No valid rows found. Check template headers.') + '</span>';
+            btnEl.disabled = true;
+            return;
+          }
+          prevEl.innerHTML = '<strong style="color:var(--success-700);">✅ ' + parsedRows.length + (gu ? ' વસ્તુઓ આયાત માટે તૈયાર:' : ' items ready to import:') + '</strong><div style="margin-top:4px;max-height:130px;overflow-y:auto;">' +
+            parsedRows.slice(0, 8).map(function (r, idx) {
+              return '<div>' + (idx + 1) + '. [' + r.reg + '] <strong>' + esc(r.item_name) + '</strong> (' + r.qty + ' • ' + esc(calc.fmtRs(r.total_paise)) + ' • ' + esc(r.room_location) + ')</div>';
+            }).join('') +
+            (parsedRows.length > 8 ? ('<div>... +' + (parsedRows.length - 8) + ' more</div>') : '') + '</div>';
+          btnEl.disabled = false;
+        } catch (err) {
+          global.SS_UI.showToast(gu ? 'Excel ફાઇલ વાંચવામાં ભૂલ આવી.' : 'Failed to parse Excel file.', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    });
+
+    document.getElementById('fai-import').addEventListener('click', function () {
+      if (!parsedRows.length) return;
+      const workingAssets = (global.SS_STORE.getState().fin_assets || []).slice();
+      parsedRows.forEach(function (r) {
+        const code = nextAssetCode(workingAssets, r.reg, r.category);
+        const obj = {
+          register_page: r.register_page,
+          asset_code: code,
+          item_name: r.item_name,
+          category: r.category,
+          specs: r.specs,
+          qty: r.qty,
+          rate_paise: r.rate_paise,
+          total_paise: r.total_paise,
+          acquired_date: r.acquired_date,
+          source: r.source,
+          bill_id: null,
+          donor_id: null,
+          room_location: r.room_location,
+          condition: r.condition,
+          writeoff_date: null,
+          writeoff_smc_res: '',
+          last_verified_date: null,
+          verify_status: '',
+          remarks: ''
+        };
+        workingAssets.push(obj);
+        global.SS_STORE.upsertRow('fin_assets', obj);
+      });
+      const cnt = parsedRows.length;
+      global.SS_UI.closeModal();
+      global.SS_UI.showToast(gu ? (cnt + ' ડેડસ્ટોક વસ્તુઓ Excel માંથી સફળતાપૂર્વક આયાત થઈ!') : (cnt + ' assets imported from Excel!'), 'success');
+      refresh();
+    });
+  }
+
+  /* ---------- NEW v2.4.1 MODAL 3: PHYSICAL VERIFICATION & CERTIFICATE PDF ---------- */
+  function openVerificationModal() {
+    const st = global.SS_STORE.getState();
+    const calc = global.SS_FIN_CALC;
+    const gu = isGu();
+    const fy = getFY(st);
+    const activeAssets = (st.fin_assets || []).filter(function (a) {
+      if (a.condition === 'WRITTEN_OFF') return false;
+      if (assetRegFilter !== 'ALL' && getAssetRegType(a) !== assetRegFilter) return false;
+      return true;
+    });
+    if (!activeAssets.length) {
+      global.SS_UI.showToast(gu ? 'ખરાઈ માટે કોઈ સક્રિય ડેડસ્ટોક વસ્તુ નથી.' : 'No active assets to verify.', 'error');
+      return;
+    }
+
+    const rows = activeAssets.map(function (a) {
+      const cur = a.verify_status || 'VERIFIED';
+      return '<tr>' +
+        '<td><strong>' + esc(a.asset_code || a.register_page || '—') + '</strong></td>' +
+        '<td><strong>' + esc(a.item_name) + '</strong><div class="field-hint">' + esc(a.room_location || 'Office') + ' • ' + (a.qty || 1) + '</div></td>' +
+        '<td><select class="select-control fver-sel" data-aid="' + esc(a.id) + '" style="height:32px;font-size:12px;">' +
+          '<option value="VERIFIED"' + (cur === 'VERIFIED' ? ' selected' : '') + '>✔ ' + (gu ? 'બરાબર (Verified)' : 'Verified OK') + '</option>' +
+          '<option value="NEEDS_REPAIR"' + (cur === 'NEEDS_REPAIR' ? ' selected' : '') + '>🔧 ' + (gu ? 'સમારકામ જરૂરી' : 'Needs Repair') + '</option>' +
+          '<option value="MISSING"' + (cur === 'MISSING' ? ' selected' : '') + '>⚠️ ' + (gu ? 'ખૂટતી (Missing)' : 'Missing') + '</option>' +
+        '</select></td>' +
+      '</tr>';
+    }).join('');
+
+    const body = '<div class="stack-md">' +
+      '<div class="form-grid-3">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'ખરાઈ તારીખ*' : 'Verification Date*') + '</label><input type="date" id="fver-date" class="input-control" value="' + calc.todayIso() + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'ડેડસ્ટોક ઇન્ચાર્જ શિક્ષક' : 'Stock Incharge') + '</label><input type="text" id="fver-inc" class="input-control" placeholder="' + (gu ? 'શિક્ષકનું નામ' : 'Incharge Name') + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'પંચ / SMC પ્રતિનિધિ' : 'SMC Witness') + '</label><input type="text" id="fver-wit" class="input-control" placeholder="' + (gu ? 'SMC સભ્યનું નામ' : 'Witness Name') + '" /></div>' +
+      '</div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'ખરાઈ નોંધ (વૈકલ્પિક)' : 'Remarks') + '</label><input type="text" id="fver-rem" class="input-control" placeholder="' + (gu ? 'દા.ત. વાર્ષિક રૂમ-વાર ભૌતિક ખરાઈ પૂર્ણ' : 'e.g. Annual room-wise verification completed') + '" /></div>' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">' +
+        '<strong style="font-size:12.5px;">' + (gu ? ('કુલ સક્રિય વસ્તુઓ: ' + activeAssets.length) : ('Active Assets: ' + activeAssets.length)) + '</strong>' +
+        '<button type="button" id="fver-all-ok" class="btn btn-soft btn-sm">✔ ' + (gu ? 'બધા બરાબર (All OK)' : 'Mark All Verified') + '</button>' +
+      '</div>' +
+      '<div class="table-wrap" style="max-height:240px;overflow-y:auto;">' +
+        '<table class="data-table"><thead><tr><th style="width:22%;">' + (gu ? 'કોડ' : 'Code') + '</th><th>' + (gu ? 'વસ્તુ / રૂમ' : 'Item / Room') + '</th><th style="width:36%;">' + (gu ? 'ભૌતિક સ્થિતિ' : 'Status') + '</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+      '</div>' +
+    '</div>';
+
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="fver-save" class="btn btn-primary btn-sm">💾 ' + (gu ? 'માત્ર સેવ કરો' : 'Save Only') + '</button>' +
+      '<button type="button" id="fver-save-pdf" class="btn btn-teal btn-sm">📄 ' + (gu ? 'સેવ & પ્રમાણપત્ર PDF' : 'Save & Certificate PDF') + '</button>';
+    global.SS_UI.openModal(gu ? '✔️ વાર્ષિક ભૌતિક ખરાઈ (Physical Verification)' : '✔️ Annual Physical Verification', body, foot);
+
+    document.getElementById('fver-all-ok').addEventListener('click', function () {
+      document.querySelectorAll('.fver-sel').forEach(function (el) { el.value = 'VERIFIED'; });
+    });
+
+    const commitVerify = async function (exportPdf) {
+      const vDate = document.getElementById('fver-date').value || calc.todayIso();
+      const inc = (document.getElementById('fver-inc').value || '').trim();
+      const wit = (document.getElementById('fver-wit').value || '').trim();
+      const rem = (document.getElementById('fver-rem').value || '').trim();
+      const updatedList = [];
+
+      document.querySelectorAll('.fver-sel').forEach(function (sel) {
+        const aid = sel.getAttribute('data-aid');
+        const vSt = sel.value || 'VERIFIED';
+        const a = activeAssets.find(function (x) { return x.id === aid; });
+        if (!a) return;
+        const nextCond = (vSt === 'NEEDS_REPAIR' && a.condition === 'GOOD') ? 'REPAIR' : a.condition;
+        const upd = Object.assign({}, a, { last_verified_date: vDate, verify_status: vSt, condition: nextCond });
+        global.SS_STORE.upsertRow('fin_assets', upd);
+        updatedList.push(upd);
+      });
+
+      global.SS_UI.closeModal();
+      global.SS_UI.showToast(gu ? (updatedList.length + ' વસ્તુઓની ભૌતિક ખરાઈ સેવ થઈ!') : (updatedList.length + ' assets verified!'), 'success');
+      refresh();
+
+      if (exportPdf && global.SS_FIN_PDF && global.SS_FIN_PDF.exportVerificationCertPdf) {
+        await global.SS_FIN_PDF.exportVerificationCertPdf(updatedList, {
+          verifyDate: vDate, inchargeName: inc, witnessName: wit, remarks: rem, fy: fy
+        }, st.school, global.SS_I18N.getLang());
+      }
+    };
+
+    document.getElementById('fver-save').addEventListener('click', function () { commitVerify(false); });
+    document.getElementById('fver-save-pdf').addEventListener('click', function () { commitVerify(true); });
   }
 
   function openConsumableModal() {
@@ -1534,15 +2083,22 @@
       } else if (e.target.id === 'fin-ledger-type') {
         ledgerTypeFilter = e.target.value;
         refresh();
+      } else if (e.target.id === 'fin-asset-cat') {
+        assetCatFilter = e.target.value;
+        refresh();
+      } else if (e.target.id === 'fin-asset-cond') {
+        assetCondFilter = e.target.value;
+        refresh();
       }
     });
 
     container.addEventListener('input', function (e) {
-      if (e.target.id === 'fin-ledger-search' || e.target.id === 'fin-bill-search') {
+      if (e.target.id === 'fin-ledger-search' || e.target.id === 'fin-bill-search' || e.target.id === 'fin-asset-search') {
         const fid = e.target.id;
         const pos = e.target.selectionStart || e.target.value.length;
         if (fid === 'fin-ledger-search') ledgerSearch = e.target.value;
-        else billSearch = e.target.value;
+        else if (fid === 'fin-bill-search') billSearch = e.target.value;
+        else assetSearch = e.target.value;
         refresh();
         const nextInp = document.getElementById(fid);
         if (nextInp) {
@@ -1571,6 +2127,7 @@
       else if (act === 'filter-bill') { billStatusFilter = val; refresh(); }
       else if (act === 'ds-sub') { deadStockSub = val; refresh(); }
       else if (act === 'filter-room') { assetRoomFilter = val; refresh(); }
+      else if (act === 'filter-reg') { assetRegFilter = val; refresh(); }
       else if (act === 'open-opening') { openOpeningModal(); }
       else if (act === 'open-tx') { openTxModal(val || 'PAYMENT'); }
       else if (act === 'open-tx-grant') { openTxModal('RECEIPT', id); }
@@ -1603,7 +2160,11 @@
         }
       }
       else if (act === 'open-donor') { openDonorModal(); }
-      else if (act === 'open-asset') { openAssetModal(null); }
+      else if (act === 'open-asset') { openAssetModal(null, null); }
+      else if (act === 'edit-asset') { openAssetModal(null, id); }
+      else if (act === 'open-asset-opening') { openOpeningStockModal(); }
+      else if (act === 'open-asset-import') { openAssetImportModal(); }
+      else if (act === 'open-asset-verify') { openVerificationModal(); }
       else if (act === 'verify-asset') {
         const a = (st.fin_assets || []).find(function (x) { return x.id === id; });
         if (a) {
@@ -1635,8 +2196,10 @@
         const d = (st.fin_donors || []).find(function (x) { return x.id === id; });
         if (d) await global.SS_FIN_PDF.exportDonorReceiptPdf(d, fy, st.school, lang);
       }
-      else if (act === 'pdf-assets') { await global.SS_FIN_PDF.exportDeadStockPdf(snap, st.school, lang, ''); }
-      else if (act === 'pdf-room-card') { await global.SS_FIN_PDF.exportDeadStockPdf(snap, st.school, lang, val); }
+      else if (act === 'pdf-assets') { await global.SS_FIN_PDF.exportDeadStockPdf(snap, st.school, lang, '', { regFilter: assetRegFilter }); }
+      else if (act === 'pdf-room-card') { await global.SS_FIN_PDF.exportDeadStockPdf(snap, st.school, lang, val, { regFilter: assetRegFilter, roomTeacher: findRoomTeacherName(st, val) }); }
+      else if (act === 'pdf-ds-tarij') { await global.SS_FIN_PDF.exportDeadStockTarijPdf(snap, st.school, lang, assetRegFilter); }
+      else if (act === 'pdf-ds-writeoff') { await global.SS_FIN_PDF.exportWriteOffPackPdf(snap, st.school, lang, assetRegFilter); }
       else if (act === 'export-excel') {
         if (global.SS_EXCEL && typeof global.SS_EXCEL.exportFinanceWorkbook === 'function') {
           global.SS_EXCEL.exportFinanceWorkbook(snap, lang);
