@@ -686,6 +686,7 @@
       setSyncStatus(pendingOps.length > 0 ? 'offline' : 'synced');
       return state;
     } catch (err) {
+      lastSyncError = 'Hydrate: ' + (err && err.message ? err.message : String(err || 'Network error'));
       console.warn('Cloud hydrate fallback to local cache:', err);
       setSyncStatus('offline');
       return state;

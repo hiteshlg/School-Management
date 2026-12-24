@@ -61,7 +61,7 @@
     setTimeout(function () {
       item.classList.remove('show');
       setTimeout(function () { item.remove(); }, 220);
-    }, 3400);
+    }, type === 'error' ? 6500 : 3400);
   }
 
   function openConfirm(title, message, onConfirm) {
@@ -295,7 +295,8 @@
       showToast(t('syncSuccessMsg'), 'success');
       renderCurrentModule();
     } else {
-      showToast(t('syncFailMsg'), 'error');
+      const errDetail = (global.SS_STORE.getLastSyncError && global.SS_STORE.getLastSyncError()) || '';
+      showToast(errDetail ? (t('syncFailMsg') + ' [' + errDetail + ']') : t('syncFailMsg'), 'error');
     }
   }
 
