@@ -27,8 +27,10 @@
 
   function ensureDefaults(st) {
     const calc = global.SS_OPS_CALC;
-    if (!selectedDate) selectedDate = calc.todayIso();
-    if (!selectedYm) selectedYm = calc.currentYm();
+    const today = calc.todayIso();
+    const curYm = calc.currentYm();
+    if (!selectedDate || selectedDate > today) selectedDate = today;
+    if (!selectedYm || selectedYm > curYm) selectedYm = curYm;
     const classes = (st && st.classes) || [];
     if (!selectedClassId || !classes.some(function (c) { return c.id === selectedClassId; })) {
       selectedClassId = (classes[0] && classes[0].id) || '';
@@ -36,8 +38,33 @@
     const ay = (st && st.school && st.school.academic_year) || '2026-27';
     if (!alertFrom || !alertTo) {
       const def = calc.getTermDateRange(ay, 'annual');
-      alertFrom = def.from;
-      alertTo = calc.todayIso() < def.to ? calc.todayIso() : def.to;
+      alertFrom = def.from > today ? today : def.from;
+      alertTo = today < def.to ? today : def.to;
+    }
+    if (alertFrom > today) alertFrom = today;
+    if (alertTo > today) alertTo = today;
+  }
+
+  function getDateEditState(st, dateIso) {
+    const calc = global.SS_OPS_CALC;
+    const today = calc.todayIso();
+    const dt = String(dateIso || '').slice(0, 10);
+    const hMap = calc.getHolidayMap((st && st.att_holidays) || []);
+    const ds = calc.getDayStatus(dt, hMap);
+    if (dt > today) return { canEdit: false, reason: 'FUTURE', dayStatus: ds, today: today };
+    if (dt < today) return { canEdit: false, reason: 'PAST', dayStatus: ds, today: today };
+    if (!ds.isWorking) return { canEdit: false, reason: 'HOLIDAY', dayStatus: ds, today: today };
+    return { canEdit: true, reason: 'OK', dayStatus: ds, today: today };
+  }
+
+  function notifyLockReason(editState, gu) {
+    if (!editState || editState.canEdit) return;
+    if (editState.reason === 'FUTURE') {
+      global.SS_UI.showToast(gu ? 'ભવિષ્યની તારીખ માટે હાજરી નોંધી શકાતી નથી.' : 'Future dates cannot be marked.', 'error');
+    } else if (editState.reason === 'PAST') {
+      global.SS_UI.showToast(gu ? 'પાછલી તારીખ માત્ર જોવા માટે (Look-Only) છે — ફેરફાર શક્ય નથી.' : 'Previous dates are look-only and cannot be modified.', 'info');
+    } else if (editState.reason === 'HOLIDAY') {
+      global.SS_UI.showToast(gu ? 'રવિવાર અથવા રજાના દિવસે હાજરી નોંધી શકાતી નથી.' : 'Attendance cannot be marked on Sundays or Holidays.', 'error');
     }
   }
 
@@ -52,6 +79,7 @@
   }
 
   function saveStudentStatus(st, classId, dateIso, studentId, status) {
+    if (!getDateEditState(st, dateIso).canEdit) return false;
     const ay = (st.school && st.school.academic_year) || '2026-27';
     const ex = getOrCreateDailyRow(st, classId, dateIso);
     const nextRecs = Object.assign({}, (ex && ex.records) || {});
@@ -70,6 +98,7 @@
   }
 
   function saveBulkDay(st, classId, dateIso, recordsMap, notesText) {
+    if (!getDateEditState(st, dateIso).canEdit) return false;
     const ay = (st.school && st.school.academic_year) || '2026-27';
     const ex = getOrCreateDailyRow(st, classId, dateIso);
     global.SS_STORE.upsertRow('att_student_daily', {
@@ -84,6 +113,7 @@
   }
 
   function saveStaffStatus(st, dateIso, staffId, status, note) {
+    if (!getDateEditState(st, dateIso).canEdit) return false;
     const ay = (st.school && st.school.academic_year) || '2026-27';
     const ex = (st.att_staff_daily || []).find(function (r) {
       return String(r.att_date || '').slice(0, 10) === dateIso;
@@ -143,11 +173,12 @@
                 '<h2 class="hero-banner-title"><span>✅</span><span>' + (gu ? 'દૈનિક હાજરી અને રજા રજિસ્ટર' : 'Daily Student & Staff Attendance') + '</span></h2>' +
                 '<p class="hero-banner-sub">' + (gu ? '1-ક્લિક P / A / L હાજરી, સતત ગેરહાજરી એલર્ટ, માસિક A4 રજીસ્ટર અને ગુણપત્રક સાથે સીધું સિંક.' : 'One-tap P / A / L roll call, continuous absence alerts, monthly A4 register & direct marksheet sync.') + '</p>' +
               '</div>' +
-              '<input type="date" id="att-global-date" class="input-control" style="height:36px;width:auto;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;" value="' + esc(selectedDate) + '" />' +
+              '<input type="date" id="att-global-date" class="input-control" style="height:36px;width:auto;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;" value="' + esc(selectedDate) + '" max="' + esc(calc.todayIso()) + '" />' +
             '</div>' +
             '<div class="hero-pills-row">' +
               '<span class="hero-chip">📅 ' + esc(calc.fmtDate(selectedDate)) + '</span>' +
               '<span class="hero-chip">' + (sum.dayStatus.isWorking ? (gu ? '🟢 શાળા ચાલુ દિવસ' : '🟢 Working Day') : (gu ? '🔴 રવિવાર / રજા' : '🔴 Holiday / Sun')) + '</span>' +
+              (selectedDate < calc.todayIso() ? ('<span class="hero-chip" style="background:rgba(245,158,11,0.35);">🔒 ' + (gu ? 'માત્ર જોવા માટે (Look-Only)' : 'Look-Only Mode') + '</span>') : '') +
               '<button type="button" class="hero-chip" data-att-act="open-sync-result" style="cursor:pointer;background:rgba(20,145,135,0.4);">🔄 ' + (gu ? 'ગુણપત્રકમાં હાજરી મોકલો' : 'Sync to Result Marksheet') + '</button>' +
             '</div>' +
           '</div>' +
@@ -220,15 +251,30 @@
       '</button>';
     }).join('');
 
-    const holidayBanner = !sum.dayStatus.isWorking
-      ? '<div class="tt-banner tt-banner-err"><span>⚠️ ' + (gu ? 'આ તારીખ રવિવાર અથવા જાહેર કરેલ રજા છે. જો ખાસ ચાલુ દિવસ હોય તો રજા કેલેન્ડરમાં "Special Working" ઉમેરો.' : 'This date is a Sunday or declared Holiday. Add "Special Working" under Holidays if school is open.') + '</span><button type="button" class="btn btn-outline btn-sm" data-att-act="tab" data-val="holidays">🗓️ ' + (gu ? 'કેલેન્ડર' : 'Calendar') + '</button></div>'
-      : '';
+    const editState = getDateEditState(st, selectedDate);
+    const canEdit = editState.canEdit;
+    const holTitle = editState.dayStatus.holiday ? pickBi(editState.dayStatus.holiday.title_en, editState.dayStatus.holiday.title_gu, '') : '';
+
+    let statusBanner = '';
+    if (editState.reason === 'PAST') {
+      statusBanner = '<div class="tt-banner tt-banner-err"><span>🔒 ' +
+        (gu ? ('પાછલી તારીખ (' + calc.fmtDate(selectedDate) + ') માત્ર જોવા માટે (Look-Only) છે — જૂની હાજરીમાં ફેરફાર કરી શકાતો નથી.')
+            : ('Previous date (' + calc.fmtDate(selectedDate) + ') is Look-Only — past attendance cannot be modified.')) +
+        '</span><button type="button" class="btn btn-teal btn-sm" data-att-act="go-today">📅 ' + (gu ? 'આજની તારીખે જાઓ' : 'Go to Today') + '</button></div>';
+    } else if (editState.reason === 'HOLIDAY') {
+      statusBanner = '<div class="tt-banner tt-banner-err"><span>🔴 ' +
+        (gu ? ('આ તારીખ રવિવાર અથવા જાહેર કરેલ રજા' + (holTitle ? (' (' + esc(holTitle) + ')') : '') + ' છે — રજાના દિવસે હાજરી નોંધી શકાતી નથી. જો શાળા ચાલુ હોય તો રજા કેલેન્ડરમાં "Special Working" ઉમેરો.')
+            : ('This date is a Sunday or Holiday' + (holTitle ? (' (' + esc(holTitle) + ')') : '') + ' — attendance marking is disabled. Add "Special Working" under Holidays if school is open.')) +
+        '</span><button type="button" class="btn btn-outline btn-sm" data-att-act="tab" data-val="holidays">🗓️ ' + (gu ? 'કેલેન્ડર' : 'Calendar') + '</button></div>';
+    }
 
     const rowsHtml = students.length ? students.map(function (s, idx) {
       const cur = recs[s.id] || '';
       const nm = gu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu);
       const mkBtn = function (code, label, clsOn) {
-        return '<button type="button" class="att-pill-btn' + (cur === code ? (' ' + clsOn) : '') + '" data-att-act="mark-stu" data-id="' + esc(s.id) + '" data-val="' + code + '">' + label + '</button>';
+        const isSelected = cur === code;
+        const lockStyle = !canEdit ? (' style="cursor:not-allowed;opacity:' + (isSelected ? '1' : '0.35') + ';"') : '';
+        return '<button type="button" class="att-pill-btn' + (isSelected ? (' ' + clsOn) : '') + '" data-att-act="mark-stu" data-id="' + esc(s.id) + '" data-val="' + code + '"' + (!canEdit ? ' disabled' : '') + lockStyle + '>' + label + '</button>';
       };
       return '<tr class="' + (cur === 'A' ? 'res-row-ab' : '') + '">' +
         '<td class="text-center"><strong>' + esc(s.roll_no || String(idx + 1)) + '</strong></td>' +
@@ -243,15 +289,19 @@
 
     return (
       '<div class="stack-md">' +
-        holidayBanner +
+        statusBanner +
         '<div class="card"><div class="card-pad stack-md">' +
           '<div class="btn-row" style="justify-content:space-between;">' +
             '<div class="btn-row">' + classChips + '</div>' +
-            '<div class="btn-row">' +
-              '<button type="button" class="btn btn-teal btn-sm" data-att-act="mark-all-p">✅ ' + (gu ? 'બધા હાજર (All P)' : 'Mark All P') + '</button>' +
-              '<button type="button" class="btn btn-outline btn-sm" data-att-act="copy-prev">📋 ' + (gu ? 'આગલા દિવસની કોપી' : 'Copy Prev Day') + '</button>' +
-              '<button type="button" class="btn btn-danger-soft btn-sm" data-att-act="clear-day">🗑️ ' + (gu ? 'ખાલી કરો' : 'Clear') + '</button>' +
-            '</div>' +
+            (canEdit
+              ? ('<div class="btn-row">' +
+                  '<button type="button" class="btn btn-teal btn-sm" data-att-act="mark-all-p">✅ ' + (gu ? 'બધા હાજર (All P)' : 'Mark All P') + '</button>' +
+                  '<button type="button" class="btn btn-outline btn-sm" data-att-act="copy-prev">📋 ' + (gu ? 'આગલા દિવસની કોપી' : 'Copy Prev Day') + '</button>' +
+                  '<button type="button" class="btn btn-danger-soft btn-sm" data-att-act="clear-day">🗑️ ' + (gu ? 'ખાલી કરો' : 'Clear') + '</button>' +
+                '</div>')
+              : ('<span class="badge ' + (editState.reason === 'HOLIDAY' ? 'badge-danger' : 'badge-warn') + '">' +
+                  (editState.reason === 'HOLIDAY' ? (gu ? '🔴 રજા — હાજરી બંધ' : '🔴 Holiday — Locked') : (gu ? '🔒 માત્ર જોવા માટે (Look-Only)' : '🔒 Look-Only')) +
+                '</span>')) +
           '</div>' +
           '<div class="sub-box" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;font-size:13px;">' +
             '<span><strong>' + esc(classNameOf(cls, gu)) + '</strong> — ' + esc(calc.fmtDate(selectedDate)) + '</span>' +
@@ -266,11 +316,11 @@
             ? ('<div class="table-wrap"><table class="data-table" style="min-width:460px;"><thead><tr>' +
                 '<th style="width:68px;" class="text-center">' + (gu ? 'રોલ નં.' : 'Roll') + '</th>' +
                 '<th>' + (gu ? 'વિદ્યાર્થીનું નામ' : 'Student Name') + '</th>' +
-                '<th style="width:240px;" class="text-center">' + (gu ? 'હાજરી સ્થિતિ (1-ક્લિક)' : 'Status (1-Tap)') + '</th>' +
+                '<th style="width:240px;" class="text-center">' + (canEdit ? (gu ? 'હાજરી સ્થિતિ (1-ક્લિક)' : 'Status (1-Tap)') : (gu ? 'નોંધાયેલ હાજરી (માત્ર જોવા)' : 'Recorded Status (Read-Only)')) + '</th>' +
               '</tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
               '<div class="field-group"><label class="field-label">' + (gu ? 'દૈનિક વર્ગ નોંધ (વૈકલ્પિક)' : 'Daily Remarks (Optional)') + '</label>' +
-                '<div style="display:flex;gap:8px;"><input type="text" id="att-day-note" class="input-control" style="height:40px;" value="' + esc(dailyRow ? (dailyRow.notes || '') : '') + '" placeholder="' + (gu ? 'દા.ત., વરસાદને લીધે ઓછી હાજરી / રમતગમત કાર્યક્રમ' : 'e.g., Heavy rain / Sports event') + '" />' +
-                '<button type="button" class="btn btn-primary btn-sm" data-att-act="save-day-note">💾</button></div>' +
+                '<div style="display:flex;gap:8px;"><input type="text" id="att-day-note" class="input-control" style="height:40px;" value="' + esc(dailyRow ? (dailyRow.notes || '') : '') + '" placeholder="' + (gu ? 'દા.ત., વરસાદને લીધે ઓછી હાજરી / રમતગમત કાર્યક્રમ' : 'e.g., Heavy rain / Sports event') + '"' + (!canEdit ? ' readonly disabled' : '') + ' />' +
+                (canEdit ? '<button type="button" class="btn btn-primary btn-sm" data-att-act="save-day-note">💾</button>' : '') + '</div>' +
               '</div>')
             : '<div class="empty-inline-box"><div style="font-size:26px;">👨‍🎓</div><strong>' + (gu ? 'આ ધોરણમાં કોઈ ચાલુ વિદ્યાર્થી નથી' : 'No active students in this class') + '</strong></div>') +
         '</div></div>' +
@@ -293,13 +343,19 @@
       return '<th class="' + (!dm.isWorking ? 'att-col-off' : '') + '">' + dm.day + '</th>';
     }).join('');
 
+    const today = calc.todayIso();
+    const curYm = calc.currentYm();
     const rowsHtml = mData.rows.map(function (r) {
       const s = r.student;
       const nm = gu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu);
       const cells = days.map(function (dm) {
         const cur = r.byDay[dm.day] || '';
         if (!dm.isWorking) return '<td class="att-col-off">' + dm.code + '</td>';
+        if (dm.iso > today) return '<td style="text-align:center;color:var(--text-faint);font-size:11px;">—</td>';
         const cCls = cur === 'P' ? 'att-m-p' : cur === 'A' ? 'att-m-a' : cur === 'L' ? 'att-m-l' : '';
+        if (dm.iso < today) {
+          return '<td class="' + cCls + '" style="text-align:center;font-weight:700;font-size:11px;">' + (cur || '·') + '</td>';
+        }
         return '<td><button type="button" class="att-cell-btn ' + cCls + '" data-att-act="cycle-cell" data-date="' + dm.iso + '" data-id="' + esc(s.id) + '" data-cur="' + cur + '">' + (cur || '·') + '</button></td>';
       }).join('');
       return '<tr>' +
@@ -316,12 +372,12 @@
       '<div class="card">' +
         '<div class="card-head">' +
           '<div><h3 class="card-title"><span>📅</span><span>' + (gu ? 'માસિક હાજરી રજીસ્ટર — ' : 'Monthly Attendance Matrix — ') + esc(calc.fmtYmLabel(selectedYm, gu ? 'gu' : 'en')) + '</span></h3>' +
-          '<p class="card-subtitle">' + (gu ? 'કોઈ પણ ખાના પર ક્લિક કરીને P → A → L બદલો. સરેરાશ: ' : 'Tap any cell to cycle P → A → L. Avg: ') + (mData.classAvgPct !== null ? (mData.classAvgPct + '%') : '—') + ' • ' + (gu ? 'નોંધાયેલ દિવસો: ' : 'Marked Days: ') + mData.markedWorkingDays + '</p></div>' +
+          '<p class="card-subtitle">' + (gu ? 'માત્ર આજની તારીખમાં ફેરફાર શક્ય છે (પાછલી તારીખો Look-Only). સરેરાશ: ' : 'Only today is editable (past dates are look-only). Avg: ') + (mData.classAvgPct !== null ? (mData.classAvgPct + '%') : '—') + ' • ' + (gu ? 'નોંધાયેલ દિવસો: ' : 'Marked Days: ') + mData.markedWorkingDays + '</p></div>' +
           '<div class="btn-row">' +
             '<select id="att-month-cls" class="select-control" style="height:36px;width:auto;font-size:12.5px;padding:0 10px;">' +
               classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === cls.id ? ' selected' : '') + '>' + esc(classNameOf(c, gu)) + '</option>'; }).join('') +
             '</select>' +
-            '<input type="month" id="att-month-inp" class="input-control" style="height:36px;width:auto;font-size:12.5px;padding:0 10px;" value="' + esc(selectedYm) + '" />' +
+            '<input type="month" id="att-month-inp" class="input-control" style="height:36px;width:auto;font-size:12.5px;padding:0 10px;" value="' + esc(selectedYm) + '" max="' + esc(curYm) + '" />' +
             '<button type="button" class="btn btn-primary btn-sm" data-att-act="pdf-monthly">📄 PDF</button>' +
             '<button type="button" class="btn btn-teal btn-sm" data-att-act="xl-monthly">📊 Excel</button>' +
           '</div>' +
@@ -383,8 +439,8 @@
             '<div class="field-group"><label class="field-label">' + (gu ? 'ધોરણ' : 'Class') + '</label><select id="att-al-cls" class="select-control" style="height:40px;">' +
               classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === cls.id ? ' selected' : '') + '>' + esc(classNameOf(c, gu)) + '</option>'; }).join('') +
             '</select></div>' +
-            '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખથી' : 'From Date') + '</label><input type="date" id="att-al-from" class="input-control" style="height:40px;" value="' + esc(alertFrom) + '" /></div>' +
-            '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ સુધી' : 'To Date') + '</label><input type="date" id="att-al-to" class="input-control" style="height:40px;" value="' + esc(alertTo) + '" /></div>' +
+            '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખથી' : 'From Date') + '</label><input type="date" id="att-al-from" class="input-control" style="height:40px;" value="' + esc(alertFrom) + '" max="' + esc(calc.todayIso()) + '" /></div>' +
+            '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ સુધી' : 'To Date') + '</label><input type="date" id="att-al-to" class="input-control" style="height:40px;" value="' + esc(alertTo) + '" max="' + esc(calc.todayIso()) + '" /></div>' +
           '</div>' +
           '<div class="sub-box" style="font-size:12.5px;">' + (gu ? 'કુલ નોંધાયેલ કાર્યદિવસો: ' : 'Total Marked Working Days: ') + '<strong>' + range.workingDays + '</strong> • ' + (gu ? 'એલર્ટ વિદ્યાર્થી: ' : 'Flagged: ') + '<strong>' + range.lowList.length + '</strong></div>' +
           '<div class="stack-sm">' + cards + '</div>' +
@@ -428,7 +484,7 @@
         '</tr>';
       }).join('');
       return '<div class="card">' + headBar + '<div class="card-pad stack-md">' +
-        '<div class="btn-row"><label class="field-label" style="margin:0;">' + (gu ? 'માસ:' : 'Month:') + '</label><input type="month" id="att-staff-ym" class="input-control" style="height:36px;width:auto;" value="' + esc(selectedYm) + '" /></div>' +
+        '<div class="btn-row"><label class="field-label" style="margin:0;">' + (gu ? 'માસ:' : 'Month:') + '</label><input type="month" id="att-staff-ym" class="input-control" style="height:36px;width:auto;" value="' + esc(selectedYm) + '" max="' + esc(calc.currentYm()) + '" /></div>' +
         '<div class="table-wrap"><table class="att-matrix-table"><thead><tr><th class="att-sticky-col">' + (gu ? 'શિક્ષક નામ' : 'Staff Name') + '</th>' + headDays + '<th>P</th><th>CL</th><th>YTD CL</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       '</div></div>';
     }
@@ -439,6 +495,20 @@
     const clMap = {};
     mYear.rows.forEach(function (r) { clMap[r.staff.id] = r.clYearUsed; });
 
+    const editState = getDateEditState(st, selectedDate);
+    const canEdit = editState.canEdit;
+    const holTitle = editState.dayStatus.holiday ? pickBi(editState.dayStatus.holiday.title_en, editState.dayStatus.holiday.title_gu, '') : '';
+    let staffBanner = '';
+    if (editState.reason === 'PAST') {
+      staffBanner = '<div class="tt-banner tt-banner-err"><span>🔒 ' +
+        (gu ? ('પાછલી તારીખ (' + calc.fmtDate(selectedDate) + ') ની સ્ટાફ હાજરી માત્ર જોવા માટે (Look-Only) છે.') : ('Previous date (' + calc.fmtDate(selectedDate) + ') staff muster is Look-Only.')) +
+        '</span><button type="button" class="btn btn-teal btn-sm" data-att-act="go-today">📅 ' + (gu ? 'આજની તારીખે જાઓ' : 'Go to Today') + '</button></div>';
+    } else if (editState.reason === 'HOLIDAY') {
+      staffBanner = '<div class="tt-banner tt-banner-err"><span>🔴 ' +
+        (gu ? ('રવિવાર / જાહેર રજા' + (holTitle ? (' (' + esc(holTitle) + ')') : '') + ' ના દિવસે સ્ટાફ હાજરી નોંધી શકાતી નથી.') : ('Staff attendance cannot be marked on Sundays or Holidays' + (holTitle ? (' (' + esc(holTitle) + ')') : '') + '.')) +
+        '</span><button type="button" class="btn btn-outline btn-sm" data-att-act="tab" data-val="holidays">🗓️ ' + (gu ? 'કેલેન્ડર' : 'Calendar') + '</button></div>';
+    }
+
     const rowsHtml = staff.map(function (t) {
       const entry = recs[t.id];
       const cur = entry ? (typeof entry === 'string' ? entry : (entry.status || '')) : '';
@@ -447,14 +517,20 @@
         '<td><div class="att-toggle-group">' +
           calc.STAFF_STATUSES.map(function (stObj) {
             const on = cur === stObj.code;
-            return '<button type="button" class="att-pill-btn' + (on ? ' is-staff-on' : '') + '" style="' + (on ? ('background:' + stObj.bg + ';color:' + stObj.fg + ';border-color:' + stObj.fg + ';') : '') + '" data-att-act="mark-staff" data-id="' + esc(t.id) + '" data-val="' + stObj.code + '">' + stObj.code + '</button>';
+            const styleStr = (on ? ('background:' + stObj.bg + ';color:' + stObj.fg + ';border-color:' + stObj.fg + ';') : '') + (!canEdit ? ('cursor:not-allowed;opacity:' + (on ? '1' : '0.35') + ';') : '');
+            return '<button type="button" class="att-pill-btn' + (on ? ' is-staff-on' : '') + '" style="' + styleStr + '" data-att-act="mark-staff" data-id="' + esc(t.id) + '" data-val="' + stObj.code + '"' + (!canEdit ? ' disabled' : '') + '>' + stObj.code + '</button>';
           }).join('') +
         '</div></td>' +
       '</tr>';
     }).join('');
 
     return '<div class="card">' + headBar + '<div class="card-pad stack-md">' +
-      '<div class="btn-row" style="justify-content:space-between;"><span class="badge badge-navy">📅 ' + esc(calc.fmtDate(selectedDate)) + '</span><button type="button" class="btn btn-teal btn-sm" data-att-act="staff-all-p">✅ ' + (gu ? 'બધા સ્ટાફ હાજર (All P)' : 'Mark All Staff P') + '</button></div>' +
+      staffBanner +
+      '<div class="btn-row" style="justify-content:space-between;"><span class="badge badge-navy">📅 ' + esc(calc.fmtDate(selectedDate)) + '</span>' +
+      (canEdit
+        ? '<button type="button" class="btn btn-teal btn-sm" data-att-act="staff-all-p">✅ ' + (gu ? 'બધા સ્ટાફ હાજર (All P)' : 'Mark All Staff P') + '</button>'
+        : ('<span class="badge ' + (editState.reason === 'HOLIDAY' ? 'badge-danger' : 'badge-warn') + '">' + (editState.reason === 'HOLIDAY' ? (gu ? '🔴 રજા — બંધ' : '🔴 Holiday') : (gu ? '🔒 Look-Only' : '🔒 Look-Only')) + '</span>')) +
+      '</div>' +
       '<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'શિક્ષક / કર્મચારી' : 'Staff Member') + '</th><th>' + (gu ? 'હાજરી / રજા પ્રકાર' : 'Status / Leave') + '</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
       '<p class="field-hint">' + (gu ? 'P = હાજર • CL = પરચૂરણ રજા • CO = વળતર રજા • ML = મેડિકલ • EL = પ્રાપ્ત • OD = ફરજ પર/તાલીમ • HD = અડધો દિવસ (0.5 CL) • AB = ગેરહાજર' : 'P = Present • CL = Casual Leave • CO = Comp Off • ML = Medical • EL = Earned • OD = On Duty • HD = Half Day (0.5 CL) • AB = Absent') + '</p>' +
     '</div></div>';
@@ -594,21 +670,41 @@
     container.dataset.attBound = '1';
 
     container.addEventListener('change', function (e) {
+      const calc = global.SS_OPS_CALC;
+      const today = calc.todayIso();
+      const curYm = calc.currentYm();
+      const gu = isGu();
       if (e.target.id === 'att-global-date') {
-        selectedDate = e.target.value || global.SS_OPS_CALC.todayIso();
+        let picked = e.target.value || today;
+        if (picked > today) {
+          picked = today;
+          e.target.value = today;
+          global.SS_UI.showToast(gu ? 'ભવિષ્યની તારીખ પસંદ કરી શકાતી નથી.' : 'Future dates cannot be selected.', 'error');
+        }
+        selectedDate = picked;
         selectedYm = selectedDate.slice(0, 7);
         refresh();
       } else if (e.target.id === 'att-month-cls' || e.target.id === 'att-al-cls') {
         selectedClassId = e.target.value;
         refresh();
       } else if (e.target.id === 'att-month-inp' || e.target.id === 'att-staff-ym') {
-        selectedYm = e.target.value || global.SS_OPS_CALC.currentYm();
+        let ym = e.target.value || curYm;
+        if (ym > curYm) {
+          ym = curYm;
+          e.target.value = curYm;
+          global.SS_UI.showToast(gu ? 'ભવિષ્યનો મહિનો પસંદ કરી શકાતો નથી.' : 'Future months cannot be selected.', 'error');
+        }
+        selectedYm = ym;
         refresh();
       } else if (e.target.id === 'att-al-from') {
-        alertFrom = e.target.value;
+        let v = e.target.value || today;
+        if (v > today) { v = today; e.target.value = today; }
+        alertFrom = v;
         refresh();
       } else if (e.target.id === 'att-al-to') {
-        alertTo = e.target.value;
+        let v = e.target.value || today;
+        if (v > today) { v = today; e.target.value = today; }
+        alertTo = v;
         refresh();
       }
     });
@@ -625,20 +721,31 @@
       const gu = lang === 'gu';
 
       if (act === 'tab') { activeTab = val; refresh(); }
+      else if (act === 'go-today') {
+        selectedDate = calc.todayIso();
+        selectedYm = selectedDate.slice(0, 7);
+        refresh();
+      }
       else if (act === 'sel-cls') { selectedClassId = id; refresh(); }
       else if (act === 'staff-mode') { staffViewMode = val; refresh(); }
       else if (act === 'mark-stu') {
+        const es = getDateEditState(st, selectedDate);
+        if (!es.canEdit) { notifyLockReason(es, gu); return; }
         saveStudentStatus(st, selectedClassId, selectedDate, id, val);
         refresh();
       }
       else if (act === 'cycle-cell') {
         const dt = btn.getAttribute('data-date');
+        const es = getDateEditState(st, dt);
+        if (!es.canEdit) { notifyLockReason(es, gu); return; }
         const cur = btn.getAttribute('data-cur') || '';
         const nxt = cur === '' ? 'P' : cur === 'P' ? 'A' : cur === 'A' ? 'L' : '';
         saveStudentStatus(st, selectedClassId, dt, id, nxt);
         refresh();
       }
       else if (act === 'mark-all-p') {
+        const es = getDateEditState(st, selectedDate);
+        if (!es.canEdit) { notifyLockReason(es, gu); return; }
         const cls = (st.classes || []).find(function (c) { return c.id === selectedClassId; });
         if (!cls) return;
         const map = {};
@@ -648,6 +755,8 @@
         refresh();
       }
       else if (act === 'copy-prev') {
+        const es = getDateEditState(st, selectedDate);
+        if (!es.canEdit) { notifyLockReason(es, gu); return; }
         const prev = (st.att_student_daily || []).filter(function (r) {
           return r.class_id === selectedClassId && String(r.att_date || '').slice(0, 10) < selectedDate;
         }).sort(function (a, b) { return String(b.att_date).localeCompare(String(a.att_date)); })[0];
@@ -660,22 +769,30 @@
         refresh();
       }
       else if (act === 'clear-day') {
+        const es = getDateEditState(st, selectedDate);
+        if (!es.canEdit) { notifyLockReason(es, gu); return; }
         global.SS_UI.openConfirm(gu ? 'આજની હાજરી ખાલી કરવી છે?' : 'Clear Day Attendance?', gu ? 'આ ધોરણની આ તારીખની હાજરી ખાલી થશે.' : 'Clears all marks for this class & date.', function () {
           saveBulkDay(st, selectedClassId, selectedDate, {}, '');
           refresh();
         });
       }
       else if (act === 'save-day-note') {
+        const es = getDateEditState(st, selectedDate);
+        if (!es.canEdit) { notifyLockReason(es, gu); return; }
         const noteEl = document.getElementById('att-day-note');
         const ex = getOrCreateDailyRow(st, selectedClassId, selectedDate);
         saveBulkDay(st, selectedClassId, selectedDate, (ex && ex.records) || {}, noteEl ? noteEl.value.trim() : '');
         global.SS_UI.showToast(gu ? 'દૈનિક નોંધ સેવ થઈ!' : 'Daily note saved!', 'success');
       }
       else if (act === 'mark-staff') {
+        const es = getDateEditState(st, selectedDate);
+        if (!es.canEdit) { notifyLockReason(es, gu); return; }
         saveStaffStatus(st, selectedDate, id, val);
         refresh();
       }
       else if (act === 'staff-all-p') {
+        const es = getDateEditState(st, selectedDate);
+        if (!es.canEdit) { notifyLockReason(es, gu); return; }
         const staff = (st.staff || []).filter(function (t) { return t.is_active !== false; });
         const map = {};
         staff.forEach(function (t) { map[t.id] = { status: 'P', note: '' }; });
