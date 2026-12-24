@@ -474,63 +474,432 @@
   }
 
   /* ---------- 6. DEAD STOCK REGISTER (LANDSCAPE) & ROOM ASSET CARD (PORTRAIT) ---------- */
-  async function exportDeadStockPdf(snap, school, lang, roomFilter) {
+  function dsRegOf(a) {
+    return /^SSA/i.test(String((a && a.asset_code) || '').trim()) ? 'SSA' : 'DSR';
+  }
+
+  function fyRange(fyStr) {
+    const m = String(fyStr || '2026-27').match(/^(\d{4})/);
+    const y1 = m ? parseInt(m[1], 10) : new Date().getFullYear();
+    return { start: y1 + '-04-01', end: (y1 + 1) + '-03-31', y1: y1, y2: y1 + 1 };
+  }
+
+  const DS_CATS_GU = {
+    Furniture: 'ફર્નિચર (Furniture)',
+    Electronics: 'ઇલેક્ટ્રોનિક્સ / IT (Electronics)',
+    Lab: 'પ્રયોગશાળા (Lab)',
+    Sports: 'રમતગમત (Sports)',
+    Library: 'પુસ્તકાલય (Library)',
+    Other: 'અન્ય (Other)'
+  };
+  const DS_COND_GU = {
+    GOOD: 'સારી (GOOD)',
+    REPAIR: 'સમારકામ (REPAIR)',
+    UNUSABLE: 'બિનઉપયોગી (UNUSABLE)',
+    WRITTEN_OFF: 'કમી / રાઇટ-ઓફ'
+  };
+
+  async function exportDeadStockPdf(snap, school, lang, roomFilter, opts) {
     const calc = global.SS_FIN_CALC;
     const { esc } = global.SS_I18N;
     const isGu = lang === 'gu';
     const { logoUrl, signUrl } = await loadBranding(school);
-    const list = roomFilter
-      ? snap.assets.filter(function (a) { return a.room_location === roomFilter && a.condition !== 'WRITTEN_OFF'; })
-      : snap.assets;
+    const o = opts || {};
+    const regFilter = o.regFilter || 'ALL';
+    const roomTeacher = o.roomTeacher || '';
+
+    let list = (snap.assets || []).slice();
+    if (regFilter !== 'ALL') {
+      list = list.filter(function (a) { return dsRegOf(a) === regFilter; });
+    }
+    if (roomFilter) {
+      list = list.filter(function (a) { return a.room_location === roomFilter && a.condition !== 'WRITTEN_OFF'; });
+    }
+
     const isRoomCard = Boolean(roomFilter);
+    const regTag = regFilter === 'SSA'
+      ? (isGu ? ' (સમગ્ર શિક્ષા — SSA)' : ' (Samagra Shiksha — SSA)')
+      : regFilter === 'DSR'
+        ? (isGu ? ' (શાળા DSR)' : ' (School DSR)')
+        : '';
     const subtitle = isRoomCard
       ? ((isGu ? 'રૂમ-વાઇઝ ડેડસ્ટોક કાર્ડ — ' : 'ROOM ASSET CARD — ') + roomFilter)
-      : (isGu ? 'શાળા ડેડસ્ટોક રજીસ્ટર (Dead Stock Register)' : 'SCHOOL DEAD STOCK REGISTER');
+      : ((isGu ? 'શાળા ડેડસ્ટોક રજીસ્ટર' : 'SCHOOL DEAD STOCK REGISTER') + regTag);
+    const subMeta = snap.fy + (roomTeacher ? (' • ' + (isGu ? 'રૂમ/વર્ગ ઇન્ચાર્જ: ' : 'Room/Class Incharge: ') + roomTeacher) : '');
+
+    const totalQty = list.reduce(function (s, a) { return s + (a.condition === 'WRITTEN_OFF' ? 0 : (Number(a.qty) || 1)); }, 0);
+    const totalVal = list.reduce(function (s, a) { return s + (a.condition === 'WRITTEN_OFF' ? 0 : (Number(a.total_paise) || 0)); }, 0);
 
     const perPage = isRoomCard ? 16 : 14;
     const chunks = paginate(list, perPage);
     const pages = chunks.map(function (chunk, idx) {
       const rows = chunk.length ? chunk.map(function (a, i) {
+        const regLbl = dsRegOf(a);
+        const codeTxt = [a.asset_code, a.register_page].filter(Boolean).join(' / ') || '—';
+        const condTxt = (isGu ? (DS_COND_GU[a.condition] || a.condition) : a.condition) + (a.writeoff_smc_res ? (' • ઠરાવ:' + a.writeoff_smc_res) : '');
         return '<tr>' +
-          '<td>' + cell(String(idx * perPage + i + 1), '', 'font-size:9.5px;') + '</td>' +
-          '<td>' + cell(esc(a.register_page || a.asset_code || '—'), '', 'font-size:9.5px;font-weight:700;') + '</td>' +
-          '<td>' + cell(esc(a.item_name + (a.specs ? (' (' + a.specs + ')') : '')), 'pdf-cell-left', 'font-size:9.5px;font-weight:600;') + '</td>' +
-          '<td>' + cell(String(a.qty || 1), '', 'font-size:9.8px;font-weight:700;') + '</td>' +
-          '<td>' + cell(esc(calc.fmtRs(a.total_paise)), 'pdf-cell-right', 'font-size:9.5px;font-weight:700;') + '</td>' +
-          '<td>' + cell(esc(calc.fmtDate(a.acquired_date)), '', 'font-size:9.2px;') + '</td>' +
-          '<td>' + cell(esc(a.source), '', 'font-size:9px;font-weight:700;') + '</td>' +
-          (!isRoomCard ? ('<td>' + cell(esc(a.room_location || '—'), '', 'font-size:9.2px;') + '</td>') : '') +
-          '<td>' + cell(esc(a.condition + (a.writeoff_smc_res ? (' • ઠરાવ:' + a.writeoff_smc_res) : '')), '', 'font-size:9px;font-weight:700;') + '</td>' +
+          '<td>' + cell(String(idx * perPage + i + 1), '', 'font-size:9px;') + '</td>' +
+          '<td>' + cell('<div style="font-weight:700;">' + esc(codeTxt) + '</div><div style="font-size:7.8px;color:#0F766E;">' + regLbl + '</div>', '', 'font-size:8.8px;') + '</td>' +
+          '<td>' + cell('<strong>' + esc(a.item_name) + '</strong>' + (a.specs ? ('<div style="font-size:8px;color:#475569;">' + esc(a.specs) + '</div>') : ''), 'pdf-cell-left', 'font-size:9.2px;') + '</td>' +
+          '<td>' + cell(String(a.qty || 1), '', 'font-size:9.5px;font-weight:700;') + '</td>' +
+          '<td>' + cell(esc(calc.fmtRs(a.total_paise)), 'pdf-cell-right', 'font-size:9.2px;font-weight:700;') + '</td>' +
+          '<td>' + cell(esc(calc.fmtDate(a.acquired_date)), '', 'font-size:8.8px;') + '</td>' +
+          '<td>' + cell(esc(a.source), '', 'font-size:8.6px;font-weight:700;') + '</td>' +
+          (!isRoomCard ? ('<td>' + cell(esc(a.room_location || '—'), '', 'font-size:8.8px;') + '</td>') : '') +
+          '<td>' + cell(esc(condTxt), '', 'font-size:8.5px;font-weight:700;') + '</td>' +
         '</tr>';
       }).join('') : '<tr><td colspan="' + (isRoomCard ? 8 : 9) + '">' + cell(isGu ? 'કોઈ ડેડસ્ટોક નોંધાયેલ નથી.' : 'No assets found.', '', 'color:#64748B;') + '</tr>';
+
+      const totRow = (idx === chunks.length - 1 && list.length)
+        ? ('<tr style="background:#EEF4FA;font-weight:700;">' +
+            '<td colspan="3">' + cell(isGu ? 'કુલ સક્રિય ડેડસ્ટોક (કમી સિવાય)' : 'Total Active Dead Stock (excl. Written-Off)', 'pdf-cell-right', 'font-size:9.2px;font-weight:700;') + '</td>' +
+            '<td>' + cell(String(totalQty), '', 'font-size:9.5px;font-weight:700;color:#1E3A5F;') + '</td>' +
+            '<td>' + cell(esc(calc.fmtRs(totalVal)), 'pdf-cell-right', 'font-size:9.5px;font-weight:700;color:#0F766E;') + '</td>' +
+            '<td colspan="' + (isRoomCard ? 3 : 4) + '">' + cell('', '', 'font-size:8.5px;') + '</td>' +
+          '</tr>')
+        : '';
 
       return {
         label: subtitle + ' (' + (idx + 1) + '/' + chunks.length + ')',
         html: '<div class="pdf-page' + (isRoomCard ? '' : ' landscape') + '"><div class="pdf-sheet" style="padding:16px 18px;">' +
           '<div>' +
-            docHeaderHtml(school, lang, subtitle, snap.fy, logoUrl, !isRoomCard) +
+            docHeaderHtml(school, lang, subtitle, subMeta, logoUrl, !isRoomCard) +
             '<table class="pdf-table">' +
               '<thead><tr style="background:#EEF4FA;">' +
-                '<th style="width:5%;">' + cell('#', '', 'font-size:9.5px;font-weight:700;') + '</th>' +
-                '<th style="width:10%;">' + cell(isGu ? 'પેજ / કોડ' : 'Page/Code', '', 'font-size:9.5px;font-weight:700;') + '</th>' +
-                '<th style="width:28%;">' + cell(isGu ? 'વસ્તુનું નામ અને વિગત' : 'Item & Specs', '', 'font-size:9.5px;font-weight:700;') + '</th>' +
-                '<th style="width:7%;">' + cell(isGu ? 'નંગ' : 'Qty', '', 'font-size:9.5px;font-weight:700;') + '</th>' +
-                '<th style="width:12%;">' + cell(isGu ? 'કુલ કિંમત' : 'Total Cost', '', 'font-size:9.5px;font-weight:700;') + '</th>' +
-                '<th style="width:10%;">' + cell(isGu ? 'ખરીદ તારીખ' : 'Date', '', 'font-size:9.5px;font-weight:700;') + '</th>' +
-                '<th style="width:8%;">' + cell(isGu ? 'સ્રોત' : 'Source', '', 'font-size:9.5px;font-weight:700;') + '</th>' +
-                (!isRoomCard ? ('<th style="width:10%;">' + cell(isGu ? 'રૂમ / સ્થળ' : 'Room', '', 'font-size:9.5px;font-weight:700;') + '</th>') : '') +
-                '<th style="width:10%;">' + cell(isGu ? 'સ્થિતિ' : 'Condition', '', 'font-size:9.5px;font-weight:700;') + '</th>' +
+                '<th style="width:5%;">' + cell('#', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:12%;">' + cell(isGu ? 'કોડ / પેજ' : 'Code / Page', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:27%;">' + cell(isGu ? 'વસ્તુનું નામ અને વિગત' : 'Item & Specs', 'pdf-cell-left', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:6%;">' + cell(isGu ? 'નંગ' : 'Qty', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:12%;">' + cell(isGu ? 'કુલ કિંમત' : 'Total Cost', 'pdf-cell-right', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:10%;">' + cell(isGu ? 'ખરીદ તારીખ' : 'Date', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                '<th style="width:8%;">' + cell(isGu ? 'સ્રોત' : 'Source', '', 'font-size:9px;font-weight:700;') + '</th>' +
+                (!isRoomCard ? ('<th style="width:10%;">' + cell(isGu ? 'રૂમ / સ્થળ' : 'Room', '', 'font-size:9px;font-weight:700;') + '</th>') : '') +
+                '<th style="width:10%;">' + cell(isGu ? 'સ્થિતિ' : 'Condition', '', 'font-size:9px;font-weight:700;') + '</th>' +
               '</tr></thead>' +
-              '<tbody>' + rows + '</tbody>' +
+              '<tbody>' + rows + totRow + '</tbody>' +
             '</table>' +
           '</div>' +
-          sigFooterHtml(school, lang, signUrl, isGu ? 'ડેડસ્ટોક ઇન્ચાર્જ સહી' : 'Stock Incharge Sign', (isGu ? 'પેજ ' : 'Page ') + (idx + 1) + ' / ' + chunks.length) +
+          sigFooterHtml(school, lang, signUrl, isRoomCard ? (isGu ? ('રૂમ ઇન્ચાર્જ સહી' + (roomTeacher ? ' (' + roomTeacher + ')' : '')) : 'Room Incharge Sign') : (isGu ? 'ડેડસ્ટોક ઇન્ચાર્જ સહી' : 'Stock Incharge Sign'), (isGu ? 'પેજ ' : 'Page ') + (idx + 1) + ' / ' + chunks.length) +
         '</div></div>'
       };
     });
 
-    const fname = global.SS_PDF.cleanFilename((isRoomCard ? ('Room_Asset_Card_' + roomFilter) : 'DeadStock_Register') + '_' + snap.fy) + '.pdf';
+    const fname = global.SS_PDF.cleanFilename((isRoomCard ? ('Room_Asset_Card_' + roomFilter) : ('DeadStock_Register_' + regFilter)) + '_' + snap.fy) + '.pdf';
     await global.SS_PDF.renderPagesToPdf(pages, fname, { orientation: isRoomCard ? 'portrait' : 'landscape' });
+  }
+
+  /* ---------- 8. ANNUAL DEAD STOCK TARIJ PDF (AS ON 31 MARCH) ---------- */
+  async function exportDeadStockTarijPdf(snap, school, lang, regFilter) {
+    const calc = global.SS_FIN_CALC;
+    const { esc } = global.SS_I18N;
+    const isGu = lang === 'gu';
+    const { logoUrl, signUrl } = await loadBranding(school);
+    const rf = regFilter || 'ALL';
+    const rng = fyRange(snap.fy);
+    const cats = ['Furniture', 'Electronics', 'Lab', 'Sports', 'Library', 'Other'];
+    const buckets = {};
+    cats.forEach(function (c) {
+      buckets[c] = { opQ: 0, opV: 0, addQ: 0, addV: 0, woQ: 0, woV: 0, clQ: 0, clV: 0 };
+    });
+
+    let dsrCnt = 0, dsrVal = 0, ssaCnt = 0, ssaVal = 0;
+    let goodQ = 0, repQ = 0, unuQ = 0;
+
+    (snap.assets || []).forEach(function (a) {
+      if (rf !== 'ALL' && dsRegOf(a) !== rf) return;
+      const cat = buckets[a.category] ? a.category : 'Other';
+      const b = buckets[cat];
+      const q = Number(a.qty) || 1;
+      const v = Number(a.total_paise) || 0;
+      const acq = String(a.acquired_date || '');
+      const woDt = String(a.writeoff_date || '');
+      const isWo = a.condition === 'WRITTEN_OFF';
+
+      // Exclude items acquired after FY end
+      if (acq && acq > rng.end) return;
+
+      // Was it already written off BEFORE this FY started?
+      if (isWo && woDt && woDt < rng.start) return;
+
+      if (!acq || acq < rng.start) {
+        b.opQ += q; b.opV += v;
+      } else {
+        b.addQ += q; b.addV += v;
+      }
+
+      if (isWo && (!woDt || (woDt >= rng.start && woDt <= rng.end))) {
+        b.woQ += q; b.woV += v;
+      } else {
+        b.clQ += q; b.clV += v;
+        if (dsRegOf(a) === 'SSA') { ssaCnt += q; ssaVal += v; } else { dsrCnt += q; dsrVal += v; }
+        if (a.condition === 'GOOD') goodQ += q;
+        else if (a.condition === 'REPAIR') repQ += q;
+        else unuQ += q;
+      }
+    });
+
+    const tot = { opQ: 0, opV: 0, addQ: 0, addV: 0, woQ: 0, woV: 0, clQ: 0, clV: 0 };
+    const rows = cats.map(function (c, i) {
+      const b = buckets[c];
+      Object.keys(tot).forEach(function (k) { tot[k] += b[k]; });
+      return '<tr>' +
+        '<td>' + cell(String(i + 1), '', 'font-size:9.2px;font-weight:700;') + '</td>' +
+        '<td>' + cell('<strong>' + esc(isGu ? (DS_CATS_GU[c] || c) : c) + '</strong>', 'pdf-cell-left', 'font-size:9.4px;') + '</td>' +
+        '<td>' + cell(String(b.opQ), '', 'font-size:9.2px;') + '</td>' +
+        '<td>' + cell(esc(calc.fmtRs(b.opV)), 'pdf-cell-right', 'font-size:9.2px;') + '</td>' +
+        '<td>' + cell(String(b.addQ), '', 'font-size:9.2px;color:#15803D;font-weight:700;') + '</td>' +
+        '<td>' + cell(esc(calc.fmtRs(b.addV)), 'pdf-cell-right', 'font-size:9.2px;color:#15803D;') + '</td>' +
+        '<td>' + cell(String(b.woQ), '', 'font-size:9.2px;color:#BE123C;font-weight:700;') + '</td>' +
+        '<td>' + cell(esc(calc.fmtRs(b.woV)), 'pdf-cell-right', 'font-size:9.2px;color:#BE123C;') + '</td>' +
+        '<td>' + cell('<strong>' + b.clQ + '</strong>', '', 'font-size:9.5px;color:#1E3A5F;') + '</td>' +
+        '<td>' + cell('<strong>' + esc(calc.fmtRs(b.clV)) + '</strong>', 'pdf-cell-right', 'font-size:9.5px;color:#0F766E;') + '</td>' +
+      '</tr>';
+    }).join('');
+
+    const totRow = '<tr style="background:#EEF4FA;font-weight:700;">' +
+      '<td colspan="2">' + cell(isGu ? 'કુલ સરવાળો (Grand Total)' : 'Grand Total', 'pdf-cell-right', 'font-size:9.6px;font-weight:700;') + '</td>' +
+      '<td>' + cell(String(tot.opQ), '', 'font-size:9.5px;font-weight:700;') + '</td>' +
+      '<td>' + cell(esc(calc.fmtRs(tot.opV)), 'pdf-cell-right', 'font-size:9.5px;font-weight:700;') + '</td>' +
+      '<td>' + cell(String(tot.addQ), '', 'font-size:9.5px;font-weight:700;color:#15803D;') + '</td>' +
+      '<td>' + cell(esc(calc.fmtRs(tot.addV)), 'pdf-cell-right', 'font-size:9.5px;font-weight:700;color:#15803D;') + '</td>' +
+      '<td>' + cell(String(tot.woQ), '', 'font-size:9.5px;font-weight:700;color:#BE123C;') + '</td>' +
+      '<td>' + cell(esc(calc.fmtRs(tot.woV)), 'pdf-cell-right', 'font-size:9.5px;font-weight:700;color:#BE123C;') + '</td>' +
+      '<td>' + cell(String(tot.clQ), '', 'font-size:9.8px;font-weight:700;color:#1E3A5F;') + '</td>' +
+      '<td>' + cell(esc(calc.fmtRs(tot.clV)), 'pdf-cell-right', 'font-size:9.8px;font-weight:700;color:#0F766E;') + '</td>' +
+    '</tr>';
+
+    const regTag = rf === 'SSA' ? (isGu ? ' — સમગ્ર શિક્ષા (SSA)' : ' — SSA Register') : rf === 'DSR' ? (isGu ? ' — શાળા DSR' : ' — School DSR') : '';
+    const subtitle = (isGu ? ('વાર્ષિક ડેડસ્ટોક તારીજ (તા. 31-03-' + rng.y2 + ' અંતિત)') : ('ANNUAL DEAD STOCK TARIJ SUMMARY (As on 31-03-' + rng.y2 + ')')) + regTag;
+
+    const html = '<div class="pdf-page landscape"><div class="pdf-sheet" style="padding:18px 22px;">' +
+      '<div>' +
+        docHeaderHtml(school, lang, subtitle, (isGu ? 'નાણાકીય વર્ષ: ' : 'Financial Year: ') + snap.fy, logoUrl, true) +
+        '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px;">' +
+          '<div style="border:1px solid #CBD5E1;border-radius:8px;padding:7px;text-align:center;background:#F8FAFC;"><div style="font-size:8.5px;color:#475569;font-weight:600;">' + (isGu ? 'બંધ સિલક કુલ નંગ' : 'Closing Total Qty') + '</div><div style="font-size:14px;font-weight:700;color:#1E3A5F;">' + tot.clQ + '</div></div>' +
+          '<div style="border:1px solid #99F6E4;border-radius:8px;padding:7px;text-align:center;background:#F0FDFA;"><div style="font-size:8.5px;color:#0F766E;font-weight:600;">' + (isGu ? 'બંધ સિલક કુલ મૂલ્ય' : 'Closing Book Value') + '</div><div style="font-size:13.5px;font-weight:700;color:#0F766E;">' + esc(calc.fmtRs(tot.clV)) + '</div></div>' +
+          '<div style="border:1px solid #CBD5E1;border-radius:8px;padding:7px;text-align:center;background:#F8FAFC;"><div style="font-size:8.5px;color:#475569;font-weight:600;">' + (isGu ? 'શાળા DSR / SSA નંગ' : 'DSR / SSA Qty') + '</div><div style="font-size:12.5px;font-weight:700;color:#1E3A5F;">DSR: ' + dsrCnt + ' • SSA: ' + ssaCnt + '</div></div>' +
+          '<div style="border:1px solid #FDE68A;border-radius:8px;padding:7px;text-align:center;background:#FFFBEB;"><div style="font-size:8.5px;color:#92400E;font-weight:600;">' + (isGu ? 'સારી / સમારકામ / બિનઉપયોગી' : 'Good / Repair / Unusable') + '</div><div style="font-size:12px;font-weight:700;color:#92400E;">' + goodQ + ' / ' + repQ + ' / ' + unuQ + '</div></div>' +
+        '</div>' +
+        '<table class="pdf-table">' +
+          '<thead>' +
+            '<tr style="background:#EEF4FA;">' +
+              '<th rowspan="2" style="width:5%;">' + cell('#', '', 'font-size:9px;font-weight:700;') + '</th>' +
+              '<th rowspan="2" style="width:23%;">' + cell(isGu ? 'વસ્તુ વર્ગ (Category)' : 'Asset Category', 'pdf-cell-left', 'font-size:9px;font-weight:700;') + '</th>' +
+              '<th colspan="2">' + cell(isGu ? 'શરૂઆતની સિલક (01-04-' + rng.y1 + ')' : 'Opening Stock', '', 'font-size:9px;font-weight:700;') + '</th>' +
+              '<th colspan="2">' + cell(isGu ? 'ચાલુ વર્ષે ઉમેરો (+)' : 'Additions (+)', '', 'font-size:9px;font-weight:700;color:#15803D;') + '</th>' +
+              '<th colspan="2">' + cell(isGu ? 'કમી / રાઇટ-ઓફ (-)' : 'Written-Off (-)', '', 'font-size:9px;font-weight:700;color:#BE123C;') + '</th>' +
+              '<th colspan="2">' + cell(isGu ? 'બંધ સિલક (31-03-' + rng.y2 + ')' : 'Closing Stock', '', 'font-size:9px;font-weight:700;color:#0F766E;') + '</th>' +
+            '</tr>' +
+            '<tr style="background:#F8FAFC;">' +
+              '<th style="width:6%;">' + cell(isGu ? 'નંગ' : 'Qty', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:12%;">' + cell(isGu ? 'રકમ ₹' : 'Value ₹', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:6%;">' + cell(isGu ? 'નંગ' : 'Qty', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:12%;">' + cell(isGu ? 'રકમ ₹' : 'Value ₹', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:6%;">' + cell(isGu ? 'નંગ' : 'Qty', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:12%;">' + cell(isGu ? 'રકમ ₹' : 'Value ₹', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:6%;">' + cell(isGu ? 'નંગ' : 'Qty', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:12%;">' + cell(isGu ? 'રકમ ₹' : 'Value ₹', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+            '</tr>' +
+          '</thead>' +
+          '<tbody>' + rows + totRow + '</tbody>' +
+        '</table>' +
+      '</div>' +
+      sigFooterHtml(school, lang, signUrl, isGu ? 'ડેડસ્ટોક ઇન્ચાર્જ સહી' : 'Stock Incharge Sign', (isGu ? 'તારીજ પ્રિન્ટ: ' : 'Printed: ') + calc.fmtDate(calc.todayIso())) +
+    '</div></div>';
+
+    await global.SS_PDF.renderPagesToPdf([{ label: subtitle, html: html }], global.SS_PDF.cleanFilename('DeadStock_Tarij_' + rf + '_' + snap.fy) + '.pdf', { orientation: 'landscape' });
+  }
+
+  /* ---------- 9. PHYSICAL VERIFICATION CERTIFICATE PDF (ભૌતિક ખરાઈ પ્રમાણપત્ર) ---------- */
+  async function exportVerificationCertPdf(assets, meta, school, lang) {
+    const calc = global.SS_FIN_CALC;
+    const { esc, pickBi } = global.SS_I18N;
+    const isGu = lang === 'gu';
+    const { logoUrl, signUrl } = await loadBranding(school);
+    const active = (assets || []).filter(function (a) { return a.condition !== 'WRITTEN_OFF'; });
+    const verOk = active.filter(function (a) { return a.verify_status === 'VERIFIED'; });
+    const verRep = active.filter(function (a) { return a.verify_status === 'NEEDS_REPAIR'; });
+    const verMiss = active.filter(function (a) { return a.verify_status === 'MISSING'; });
+    const unchk = active.length - verOk.length - verRep.length - verMiss.length;
+    const totQty = active.reduce(function (s, a) { return s + (Number(a.qty) || 1); }, 0);
+    const totVal = active.reduce(function (s, a) { return s + (Number(a.total_paise) || 0); }, 0);
+    const sName = pickBi(school.school_name_en, school.school_name_gu, isGu ? 'શાળાનું નામ' : 'School Name');
+    const vDate = calc.fmtDate((meta && meta.verifyDate) || calc.todayIso());
+    const witness = (meta && meta.witnessName) || '';
+    const incharge = (meta && meta.inchargeName) || '';
+    const remarks = (meta && meta.remarks) || '';
+    const fy = (meta && meta.fy) || (school.academic_year || '2026-27');
+
+    const subtitle = isGu ? 'વાર્ષિક ડેડસ્ટોક ભૌતિક ખરાઈ પ્રમાણપત્ર' : 'ANNUAL DEAD STOCK PHYSICAL VERIFICATION CERTIFICATE';
+    const issueItems = verRep.concat(verMiss);
+    const issueRows = issueItems.slice(0, 12).map(function (a, i) {
+      const stTxt = a.verify_status === 'MISSING' ? (isGu ? 'ખૂટતી (MISSING)' : 'MISSING') : (isGu ? 'સમારકામ જરૂરી' : 'NEEDS REPAIR');
+      return '<tr>' +
+        '<td>' + cell(String(i + 1), '', 'font-size:8.8px;font-weight:700;') + '</td>' +
+        '<td>' + cell(esc(a.asset_code || a.register_page || '—'), '', 'font-size:8.8px;') + '</td>' +
+        '<td>' + cell('<strong>' + esc(a.item_name) + '</strong>', 'pdf-cell-left', 'font-size:9px;') + '</td>' +
+        '<td>' + cell(esc(a.room_location || '—'), '', 'font-size:8.8px;') + '</td>' +
+        '<td>' + cell(String(a.qty || 1), '', 'font-size:9px;font-weight:700;') + '</td>' +
+        '<td>' + cell('<strong style="color:' + (a.verify_status === 'MISSING' ? '#BE123C' : '#B45309') + ';">' + esc(stTxt) + '</strong>', '', 'font-size:8.8px;') + '</td>' +
+      '</tr>';
+    }).join('');
+
+    const html = '<div class="pdf-page"><div class="pdf-sheet" style="padding:22px 26px;border:1.5px solid #1E3A5F;">' +
+      '<div>' +
+        docHeaderHtml(school, lang, subtitle, (isGu ? 'ખરાઈ તારીખ: ' : 'Verification Date: ') + vDate + ' • FY ' + fy, logoUrl, false) +
+        '<div style="font-size:12px;line-height:1.9;color:#0F172A;text-align:justify;margin:10px 0 14px;">' +
+          (isGu
+            ? ('આથી પ્રમાણિત કરવામાં આવે છે કે <strong>' + esc(sName) + '</strong> ના ડેડસ્ટોક રજીસ્ટરમાં નોંધાયેલ તમામ સક્રિય સાધન-સામગ્રીની વાર્ષિક ભૌતિક ખરાઈ તા. <strong>' + esc(vDate) + '</strong> ના રોજ રૂબરૂ ચકાસણી કરીને પૂર્ણ કરવામાં આવેલ છે. કુલ <strong>' + active.length + '</strong> નોંધ (<strong>' + totQty + '</strong> નંગ, કુલ અંદાજિત પુસ્તકીય મૂલ્ય <strong>' + esc(calc.fmtRs(totVal)) + '</strong>) ની રૂમ-વાર અને રજીસ્ટર મુજબ ચકાસણીની વિગત નીચે મુજબ છે:')
+            : ('This is to certify that annual physical verification of all active Dead Stock assets of <strong>' + esc(sName) + '</strong> was carried out on <strong>' + esc(vDate) + '</strong> covering <strong>' + active.length + '</strong> entries (<strong>' + totQty + '</strong> items, total book value <strong>' + esc(calc.fmtRs(totVal)) + '</strong>). The verification summary is recorded below:')) +
+        '</div>' +
+
+        '<table class="pdf-table" style="margin-bottom:14px;">' +
+          '<thead><tr style="background:#EEF4FA;">' +
+            '<th>' + cell(isGu ? 'કુલ સક્રિય નોંધ' : 'Total Active', '', 'font-size:9.2px;font-weight:700;') + '</th>' +
+            '<th>' + cell(isGu ? 'ભૌતિક રીતે બરાબર (Verified)' : 'Verified OK', '', 'font-size:9.2px;font-weight:700;color:#15803D;') + '</th>' +
+            '<th>' + cell(isGu ? 'સમારકામ જરૂરી' : 'Needs Repair', '', 'font-size:9.2px;font-weight:700;color:#B45309;') + '</th>' +
+            '<th>' + cell(isGu ? 'ખૂટતી વસ્તુ (Missing)' : 'Missing', '', 'font-size:9.2px;font-weight:700;color:#BE123C;') + '</th>' +
+            '<th>' + cell(isGu ? 'ચકાસણી બાકી' : 'Pending', '', 'font-size:9.2px;font-weight:700;') + '</th>' +
+          '</tr></thead>' +
+          '<tbody><tr>' +
+            '<td>' + cell('<strong>' + active.length + ' (' + totQty + ' ' + (isGu ? 'નંગ' : 'Qty') + ')</strong>', '', 'font-size:10.5px;min-height:30px;') + '</td>' +
+            '<td>' + cell('<strong style="color:#15803D;">' + verOk.length + '</strong>', '', 'font-size:11px;min-height:30px;') + '</td>' +
+            '<td>' + cell('<strong style="color:#B45309;">' + verRep.length + '</strong>', '', 'font-size:11px;min-height:30px;') + '</td>' +
+            '<td>' + cell('<strong style="color:#BE123C;">' + verMiss.length + '</strong>', '', 'font-size:11px;min-height:30px;') + '</td>' +
+            '<td>' + cell('<strong>' + unchk + '</strong>', '', 'font-size:11px;min-height:30px;') + '</td>' +
+          '</tr></tbody>' +
+        '</table>' +
+
+        (issueRows
+          ? ('<div style="font-size:10.5px;font-weight:700;color:#1E3A5F;margin-bottom:5px;">' + (isGu ? 'સમારકામ જરૂરી / ખૂટતી વસ્તુઓની વિગત:' : 'Items Flagged for Repair / Missing:') + '</div>' +
+             '<table class="pdf-table" style="margin-bottom:12px;"><thead><tr style="background:#FFFBEB;">' +
+               '<th style="width:7%;">' + cell('#', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
+               '<th style="width:16%;">' + cell(isGu ? 'કોડ / પેજ' : 'Code', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
+               '<th style="width:33%;">' + cell(isGu ? 'વસ્તુનું નામ' : 'Item', 'pdf-cell-left', 'font-size:8.8px;font-weight:700;') + '</th>' +
+               '<th style="width:16%;">' + cell(isGu ? 'રૂમ' : 'Room', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
+               '<th style="width:9%;">' + cell(isGu ? 'નંગ' : 'Qty', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
+               '<th style="width:19%;">' + cell(isGu ? 'ખરાઈ સ્થિતિ' : 'Status', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
+             '</tr></thead><tbody>' + issueRows + '</tbody></table>')
+          : '<div style="border:1px solid #BBF7D0;background:#F0FDF4;border-radius:8px;padding:10px 14px;font-size:10.5px;font-weight:600;color:#15803D;margin-bottom:12px;">✅ ' + (isGu ? 'તમામ ચકાસાયેલ ડેડસ્ટોક સાધન-સામગ્રી ભૌતિક રીતે ઉપલબ્ધ અને બરાબર જણાઈ છે.' : 'All verified assets were found physically present and in good order.') + '</div>') +
+
+        (remarks ? ('<div style="border:1px solid #CBD5E1;border-radius:8px;background:#F8FAFC;padding:8px 12px;font-size:10.2px;color:#334155;"><strong>' + (isGu ? 'ખરાઈ નોંધ: ' : 'Verification Remarks: ') + '</strong>' + esc(remarks) + '</div>') : '') +
+      '</div>' +
+
+      '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;padding-top:16px;border-top:1px dashed #94A3B8;margin-top:14px;text-align:center;font-size:9.5px;font-weight:700;color:#1E3A5F;">' +
+        '<div><div style="height:30px;"></div><div style="border-top:1px solid #334155;padding-top:4px;">' + (isGu ? 'પંચ / SMC પ્રતિનિધિ સહી' : 'SMC Witness Sign') + (witness ? ('<div style="font-size:8.5px;font-weight:500;color:#475569;">' + esc(witness) + '</div>') : '') + '</div></div>' +
+        '<div><div style="height:30px;"></div><div style="border-top:1px solid #334155;padding-top:4px;">' + (isGu ? 'ડેડસ્ટોક ઇન્ચાર્જ સહી' : 'Stock Incharge Sign') + (incharge ? ('<div style="font-size:8.5px;font-weight:500;color:#475569;">' + esc(incharge) + '</div>') : '') + '</div></div>' +
+        '<div><div style="height:30px;display:flex;align-items:center;justify-content:center;">' + (signUrl ? '<img src="' + signUrl + '" style="max-height:28px;max-width:110px;object-fit:contain;" />' : '') + '</div><div style="border-top:1px solid #334155;padding-top:4px;">' + (isGu ? (school.principal_desig_gu || 'આચાર્યશ્રી સહી અને સિક્કો') : (school.principal_desig_en || 'Principal Sign & Stamp')) + '</div></div>' +
+      '</div>' +
+    '</div></div>';
+
+    await global.SS_PDF.renderPagesToPdf([{ label: subtitle, html: html }], global.SS_PDF.cleanFilename('DeadStock_Verification_Cert_' + fy) + '.pdf', { orientation: 'portrait' });
+  }
+
+  /* ---------- 10. WRITE-OFF SCHEDULE (બાદપત્રક) + DEO SANCTION LETTER PDF ---------- */
+  async function exportWriteOffPackPdf(snap, school, lang, regFilter) {
+    const calc = global.SS_FIN_CALC;
+    const { esc, pickBi } = global.SS_I18N;
+    const isGu = lang === 'gu';
+    const { logoUrl, signUrl } = await loadBranding(school);
+    const rf = regFilter || 'ALL';
+
+    const list = (snap.assets || []).filter(function (a) {
+      if (rf !== 'ALL' && dsRegOf(a) !== rf) return false;
+      return a.condition === 'WRITTEN_OFF' || a.condition === 'UNUSABLE';
+    });
+
+    const totQty = list.reduce(function (s, a) { return s + (Number(a.qty) || 1); }, 0);
+    const totVal = list.reduce(function (s, a) { return s + (Number(a.total_paise) || 0); }, 0);
+    const resNos = Array.from(new Set(list.map(function (a) { return (a.writeoff_smc_res || '').trim(); }).filter(Boolean))).join(', ');
+    const sName = pickBi(school.school_name_en, school.school_name_gu, isGu ? 'શાળાનું નામ' : 'School Name');
+    const addr = pickBi(school.address_en, school.address_gu, pickBi(school.subtitle_en, school.subtitle_gu, ''));
+    const today = calc.fmtDate(calc.todayIso());
+
+    // Page 1: Official DEO Covering Letter (Secondary School)
+    const letterTitle = isGu ? 'બિનઉપયોગી ડેડસ્ટોક કમી (બાદપત્રક) મંજૂરી દરખાસ્ત પત્ર' : 'PROPOSAL LETTER FOR DEAD STOCK WRITE-OFF SANCTION';
+    const page1 = {
+      label: letterTitle,
+      html: '<div class="pdf-page"><div class="pdf-sheet" style="padding:24px 28px;border:1.5px solid #1E3A5F;">' +
+        '<div>' +
+          docHeaderHtml(school, lang, letterTitle, (isGu ? 'તારીખ: ' : 'Date: ') + today + ' • FY ' + snap.fy, logoUrl, false) +
+          '<div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#1E3A5F;margin:10px 0 14px;border-bottom:1px solid #CBD5E1;padding-bottom:6px;">' +
+            '<span>' + (isGu ? 'જાવક નં.: ___________________' : 'Outward No.: ___________________') + '</span>' +
+            '<span>' + (isGu ? 'તારીખ: ' : 'Date: ') + esc(today) + '</span>' +
+          '</div>' +
+          '<div style="font-size:12px;line-height:1.75;color:#0F172A;margin-bottom:14px;">' +
+            (isGu
+              ? ('પ્રતિશ્રી,<br/><strong>જિલ્લા શિક્ષણાધિકારીશ્રી (DEO),</strong><br/>જિલ્લા શિક્ષણાધિકારીશ્રીની કચેરી' + (addr ? (', ' + esc(addr)) : '') + '.')
+              : ('To,<br/><strong>The District Education Officer (DEO),</strong><br/>Office of the District Education Officer' + (addr ? (', ' + esc(addr)) : '') + '.')) +
+          '</div>' +
+          '<div style="text-align:center;font-size:12.5px;font-weight:700;color:#1E3A5F;text-decoration:underline;margin-bottom:14px;">' +
+            (isGu ? 'વિષય: શાળાના બિનઉપયોગી / ભંગાર ડેડસ્ટોક સાધન-સામગ્રી કમી (રાઇટ-ઓફ) કરવાની મંજૂરી મળવા બાબત.' : 'Subject: Request for sanction to write off unusable / condemned school dead stock items.') +
+          '</div>' +
+          '<div style="font-size:12px;line-height:1.95;color:#0F172A;text-align:justify;margin-bottom:16px;">' +
+            (isGu
+              ? ('માનનીય સાહેબશ્રી,<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;સવિનય ઉપરોક્ત વિષય અન્વયે જણાવવાનું કે અત્રેની <strong>' + esc(sName) + '</strong> માં વર્ષોથી વપરાશમાં રહેલ તથા હાલમાં સંપૂર્ણપણે બિનઉપયોગી / સમારકામ થઈ શકે તેમ ન હોય તેવા કુલ <strong>' + list.length + '</strong> નોંધના <strong>' + totQty + '</strong> નંગ (કુલ મૂળ ખરીદ કિંમત <strong>' + esc(calc.fmtRs(totVal)) + '</strong>) ડેડસ્ટોક રજીસ્ટરમાંથી કમી કરવા શાળા વ્યવસ્થાપન સમિતિ (SMC)' + (resNos ? (' ના ઠરાવ નં. <strong>' + esc(resNos) + '</strong>') : '') + ' અન્વયે સર્વાનુમતે નિર્ણય લેવામાં આવેલ છે.<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;આ સાથે કમી કરવાપાત્ર વસ્તુઓનું વિગતવાર <strong>બાદપત્રક (Write-Off Schedule)</strong> સામેલ રાખી રજૂ કરેલ છે. તો નિયમાનુસાર ડેડસ્ટોક કમી કરવા તથા ભંગાર નિકાલની મંજૂરી આપવા સવિનય વિનંતી છે.')
+              : ('Respected Sir/Madam,<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;With reference to the subject cited above, <strong>' + esc(sName) + '</strong> submits herewith the detailed Write-Off Schedule for <strong>' + list.length + '</strong> dead stock entries comprising <strong>' + totQty + '</strong> unusable/condemned items with an original book value of <strong>' + esc(calc.fmtRs(totVal)) + '</strong>' + (resNos ? (' as approved vide SMC Resolution No. <strong>' + esc(resNos) + '</strong>') : '') + '.<br/>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;It is kindly requested to grant administrative sanction to write off and dispose of the listed items as per government norms.')) +
+          '</div>' +
+          '<div style="border:1px solid #CBD5E1;border-radius:8px;background:#F8FAFC;padding:10px 14px;font-size:11px;line-height:1.7;color:#334155;">' +
+            '<strong>' + (isGu ? 'બિડાણ (Enclosures):' : 'Enclosures:') + '</strong><br/>' +
+            '1. ' + (isGu ? 'ડેડસ્ટોક કમી / બાદપત્રક (આગામી પાને સામેલ)' : 'Detailed Dead Stock Write-Off Schedule (attached overleaf)') + '<br/>' +
+            '2. ' + (isGu ? 'SMC ઠરાવની પ્રમાણિત નકલ' : 'Certified copy of SMC Resolution') + (resNos ? (' (' + esc(resNos) + ')') : '') +
+          '</div>' +
+        '</div>' +
+        sigFooterHtml(school, lang, signUrl, isGu ? 'SMC અધ્યક્ષશ્રી સહી' : 'SMC Chairperson Sign', (isGu ? 'પેજ 1 (DEO દરખાસ્ત પત્ર)' : 'Page 1 (DEO Covering Letter)')) +
+      '</div></div>'
+    };
+
+    // Page 2+: Detailed Write-Off Schedule (Landscape)
+    const schedSub = isGu ? 'ડેડસ્ટોક કમી / બાદપત્રક (Write-Off & Condemnation Schedule)' : 'DEAD STOCK WRITE-OFF / CONDEMNATION SCHEDULE';
+    const chunks = paginate(list, 14);
+    const schedPages = chunks.map(function (chunk, idx) {
+      const rows = chunk.length ? chunk.map(function (a, i) {
+        const stLbl = a.condition === 'WRITTEN_OFF' ? (isGu ? 'કમી કરેલ (Written-Off)' : 'Written-Off') : (isGu ? 'કમી માટે સૂચિત (Unusable)' : 'Proposed (Unusable)');
+        return '<tr>' +
+          '<td>' + cell(String(idx * 14 + i + 1), '', 'font-size:8.8px;font-weight:700;') + '</td>' +
+          '<td>' + cell(esc([a.asset_code, a.register_page].filter(Boolean).join(' / ') || '—'), '', 'font-size:8.6px;font-weight:700;') + '</td>' +
+          '<td>' + cell('<strong>' + esc(a.item_name) + '</strong>' + (a.specs ? ('<div style="font-size:7.8px;color:#475569;">' + esc(a.specs) + '</div>') : ''), 'pdf-cell-left', 'font-size:9px;') + '</td>' +
+          '<td>' + cell(esc(calc.fmtDate(a.acquired_date)), '', 'font-size:8.6px;') + '</td>' +
+          '<td>' + cell(String(a.qty || 1), '', 'font-size:9px;font-weight:700;') + '</td>' +
+          '<td>' + cell(esc(calc.fmtRs(a.total_paise)), 'pdf-cell-right', 'font-size:9px;font-weight:700;') + '</td>' +
+          '<td>' + cell(esc(a.writeoff_smc_res || '—'), '', 'font-size:8.6px;font-weight:700;color:#1E3A5F;') + '</td>' +
+          '<td>' + cell(esc(a.writeoff_date ? calc.fmtDate(a.writeoff_date) : '—'), '', 'font-size:8.6px;') + '</td>' +
+          '<td>' + cell(esc(stLbl + (a.remarks ? (' • ' + a.remarks) : '')), 'pdf-cell-left', 'font-size:8.3px;') + '</td>' +
+        '</tr>';
+      }).join('') : '<tr><td colspan="9">' + cell(isGu ? 'કોઈ કમી અથવા બિનઉપયોગી વસ્તુ નોંધાયેલ નથી.' : 'No written-off or unusable items found.', '', 'min-height:36px;color:#64748B;') + '</tr>';
+
+      const totRow = (idx === chunks.length - 1 && list.length)
+        ? ('<tr style="background:#FFF1F2;font-weight:700;">' +
+            '<td colspan="4">' + cell(isGu ? 'કુલ કમી / બાદપત્રક સરવાળો' : 'Total Write-Off Schedule', 'pdf-cell-right', 'font-size:9.2px;font-weight:700;') + '</td>' +
+            '<td>' + cell(String(totQty), '', 'font-size:9.5px;font-weight:700;color:#BE123C;') + '</td>' +
+            '<td>' + cell(esc(calc.fmtRs(totVal)), 'pdf-cell-right', 'font-size:9.5px;font-weight:700;color:#BE123C;') + '</td>' +
+            '<td colspan="3">' + cell('', '', '') + '</td>' +
+          '</tr>')
+        : '';
+
+      return {
+        label: schedSub,
+        html: '<div class="pdf-page"><div class="pdf-sheet" style="padding:18px 20px;">' +
+          '<div>' +
+            docHeaderHtml(school, lang, schedSub, 'FY ' + snap.fy + ' • ' + (isGu ? 'કુલ વસ્તુ: ' : 'Items: ') + totQty, logoUrl, true) +
+            '<table class="pdf-table"><thead><tr style="background:#EEF4FA;">' +
+              '<th style="width:5%;">' + cell('#', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:12%;">' + cell(isGu ? 'કોડ / પેજ' : 'Code/Page', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:23%;">' + cell(isGu ? 'વસ્તુનું નામ' : 'Item Name', 'pdf-cell-left', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:10%;">' + cell(isGu ? 'ખરીદ તા.' : 'Acq. Date', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:6%;">' + cell(isGu ? 'નંગ' : 'Qty', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:12%;">' + cell(isGu ? 'મૂળ કિંમત' : 'Book Value', 'pdf-cell-right', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:10%;">' + cell(isGu ? 'SMC ઠરાવ' : 'SMC Res.', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:9%;">' + cell(isGu ? 'કમી તા.' : 'WO Date', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+              '<th style="width:13%;">' + cell(isGu ? 'સ્થિતિ / કારણ' : 'Status / Reason', 'pdf-cell-left', 'font-size:8.5px;font-weight:700;') + '</th>' +
+            '</tr></thead><tbody>' + rows + totRow + '</tbody></table>' +
+          '</div>' +
+          sigFooterHtml(school, lang, signUrl, isGu ? 'ડેડસ્ટોક ઇન્ચાર્જ સહી' : 'Stock Incharge Sign', (isGu ? 'બાદપત્રક પેજ ' : 'Schedule Page ') + (idx + 1) + ' / ' + chunks.length) +
+        '</div></div>'
+      };
+    });
+
+    await global.SS_PDF.renderPagesToPdf([page1].concat(schedPages), global.SS_PDF.cleanFilename('DeadStock_WriteOff_DEO_Pack_' + snap.fy) + '.pdf', { orientation: 'portrait' });
   }
 
   global.SS_FIN_PDF = {
@@ -540,6 +909,9 @@
     exportBillIndexPdf,
     exportDonorReceiptPdf,
     exportDonorRegisterPdf,
-    exportDeadStockPdf
+    exportDeadStockPdf,
+    exportDeadStockTarijPdf,
+    exportVerificationCertPdf,
+    exportWriteOffPackPdf
   };
 })(window);
