@@ -776,6 +776,145 @@
     };
   }
 
+
+  /* ---------- PREVIOUS ACADEMIC YEAR SNAPSHOT (ATTENDANCE + ANNUAL RESULT %) ---------- */
+  function getPrevAcademicYear(ay) {
+    const m = String(ay || '2026-27').match(/^(\d{4})[-–](\d{2,4})$/);
+    if (!m) return '2025-26';
+    const y1 = parseInt(m[1], 10) - 1;
+    const y2 = String(y1 + 1).slice(-2);
+    return y1 + '-' + y2;
+  }
+
+  function computeStudentPrevYearSnapshot(st, student, sourceAy) {
+    if (!st || !student || !student.id) {
+      return { found: false, sourceAy: sourceAy || '', attendanceText: '', presentDays: 0, workingDays: 0, pctText: '', pctValue: null, examUsed: '' };
+    }
+    const ay = sourceAy || (st.school && st.school.academic_year) || '2026-27';
+    const range = getTermDateRange(ay, 'annual');
+    const hMap = getHolidayMap(st.att_holidays);
+    const sid = student.id;
+
+    // 1. Attendance from att_student_daily (matching academic_year or date range)
+    let pDays = 0;
+    let mDays = 0;
+    (st.att_student_daily || []).forEach(function (row) {
+      if (!row || !row.records || !row.records[sid]) return;
+      const dt = String(row.att_date || '').slice(0, 10);
+      const matchAy = row.academic_year ? (String(row.academic_year) === String(ay)) : (dt >= range.from && dt <= range.to);
+      if (!matchAy) return;
+      const ds = getDayStatus(dt, hMap);
+      if (!ds.isWorking) return;
+      const val = row.records[sid];
+      if (val === 'P') { pDays++; mDays++; }
+      else if (val === 'A' || val === 'L') { mDays++; }
+    });
+
+    // Fallback to res_student_meta (annual -> term2 -> term1) if daily attendance wasn't logged
+    if (mDays === 0) {
+      const metaList = (st.res_student_meta || []).filter(function (m) {
+        return m.student_id === sid && String(m.academic_year || '') === String(ay);
+      });
+      const prefOrder = ['annual', 'term2', 'term1'];
+      for (let i = 0; i < prefOrder.length; i++) {
+        const hit = metaList.find(function (m) {
+          return m.exam_type === prefOrder[i] && ((Number(m.present_days) || 0) > 0 || (Number(m.working_days) || 0) > 0);
+        });
+        if (hit) {
+          pDays = Number(hit.present_days) || 0;
+          mDays = Number(hit.working_days) || 0;
+          break;
+        }
+      }
+    }
+
+    const attendanceText = mDays > 0
+      ? (pDays + '/' + mDays)
+      : (pDays > 0 ? String(pDays) : '');
+
+    // 2. Result % from SS_RES_CALC (prefer annual -> term2 -> term1) with direct res_marks fallback
+    let pctValue = null;
+    let examUsed = '';
+
+    // Determine candidate class IDs for this student in sourceAy
+    const stuMarks = (st.res_marks || []).filter(function (m) {
+      return m.student_id === sid && String(m.academic_year || '') === String(ay);
+    });
+    const candidateClassIds = [];
+    if (stuMarks.length) {
+      stuMarks.forEach(function (m) {
+        if (m.class_id && candidateClassIds.indexOf(m.class_id) === -1) candidateClassIds.push(m.class_id);
+      });
+    }
+    if (student.class_id && candidateClassIds.indexOf(student.class_id) === -1) {
+      candidateClassIds.push(student.class_id);
+    }
+
+    const examOrder = ['annual', 'term2', 'term1'];
+    if (global.SS_RES_CALC && typeof global.SS_RES_CALC.computeClassResult === 'function' && candidateClassIds.length) {
+      const stForAy = Object.assign({}, st, {
+        school: Object.assign({}, st.school || {}, { academic_year: ay })
+      });
+      outerLoop:
+      for (let eIdx = 0; eIdx < examOrder.length; eIdx++) {
+        const et = examOrder[eIdx];
+        for (let cIdx = 0; cIdx < candidateClassIds.length; cIdx++) {
+          try {
+            const cRes = global.SS_RES_CALC.computeClassResult(stForAy, candidateClassIds[cIdx], et);
+            if (cRes && Array.isArray(cRes.rows)) {
+              const sRow = cRes.rows.find(function (r) { return r && r.student && r.student.id === sid; });
+              if (sRow) {
+                const rawPct = (sRow.pct !== undefined && sRow.pct !== null)
+                  ? sRow.pct
+                  : (sRow.percentage !== undefined && sRow.percentage !== null)
+                    ? sRow.percentage
+                    : (sRow.grandPct !== undefined && sRow.grandPct !== null ? sRow.grandPct : null);
+                if (rawPct !== null && Number.isFinite(Number(rawPct)) && (Number(sRow.totalObt || sRow.obtained || rawPct) > 0)) {
+                  pctValue = Math.round(Number(rawPct) * 100) / 100;
+                  examUsed = et;
+                  break outerLoop;
+                }
+              }
+            }
+          } catch (err) { /* ignore and try fallback */ }
+        }
+      }
+    }
+
+    // Direct res_marks fallback if computeClassResult didn't match (e.g. student already promoted to next class)
+    if (pctValue === null && stuMarks.length) {
+      for (let eIdx = 0; eIdx < examOrder.length; eIdx++) {
+        const et = examOrder[eIdx];
+        const em = stuMarks.filter(function (m) { return m.exam_type === et && !m.is_absent; });
+        if (!em.length) continue;
+        let totObt = 0, totMax = 0;
+        em.forEach(function (m) {
+          const obt = Number(m.marks_obtained !== undefined ? m.marks_obtained : (m.obtained !== undefined ? m.obtained : m.total_marks)) || 0;
+          const mx = Number(m.max_marks || m.total_max || 0);
+          totObt += obt;
+          if (mx > 0) totMax += mx;
+        });
+        if (totMax > 0 && totObt > 0) {
+          pctValue = Math.round((totObt / totMax) * 10000) / 100;
+          examUsed = et;
+          break;
+        }
+      }
+    }
+
+    const pctText = pctValue !== null ? String(pctValue) : '';
+    return {
+      found: Boolean(attendanceText || pctText),
+      sourceAy: ay,
+      attendanceText: attendanceText,
+      presentDays: pDays,
+      workingDays: mDays,
+      pctText: pctText,
+      pctValue: pctValue,
+      examUsed: examUsed
+    };
+  }
+
   global.SS_OPS_CALC = {
     STU_STATUSES,
     STAFF_STATUSES,
@@ -807,6 +946,8 @@
     computeRubricEntry,
     computeClassPerformanceSummary,
     computeClassMgmtSnapshot,
+    getPrevAcademicYear,
+    computeStudentPrevYearSnapshot,
     computePrincipalSnapshot,
     runOpsSelfDiagnostics
   };
