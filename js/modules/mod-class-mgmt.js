@@ -13,12 +13,40 @@
 (function (global) {
   'use strict';
 
+  let viewMode = 'hub'; // 'hub' | 'class'
   let activeTab = 'roster'; // roster | timetable | performance | logs | tasks | promote
   let selectedClassId = '';
   let logTypeFilter = 'ALL';
   let promoteSelectedIds = new Set();
   let lastPromoteClassId = '';
   let hostEl = null;
+
+  const HUB_COLORS = [
+    '#1E3A5F', '#0F766E', '#2563EB', '#7C3AED',
+    '#D97706', '#BE123C', '#0369A1', '#15803D',
+    '#4F46E5', '#C2410C'
+  ];
+
+  function ensureHubStyles() {
+    if (document.getElementById('cm-hub-inline-css')) return;
+    const style = document.createElement('style');
+    style.id = 'cm-hub-inline-css';
+    style.textContent =
+      '.cm-hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:18px;}' +
+      '.cm-hub-tile{appearance:none;background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:18px;padding:24px 16px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;cursor:pointer;transition:transform 0.16s ease,box-shadow 0.16s ease,border-color 0.16s ease;font-family:inherit;min-height:192px;}' +
+      '.cm-hub-tile:hover{transform:translateY(-3px);border-color:#1E3A5F;box-shadow:0 10px 24px rgba(30,58,95,0.10);}' +
+      '.cm-hub-tile:active{transform:translateY(0);}' +
+      '.cm-hub-circle{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#FFFFFF;font-weight:700;font-size:22px;letter-spacing:-0.01em;box-shadow:0 6px 14px rgba(15,23,42,0.14);flex-shrink:0;}' +
+      '.cm-hub-circle.is-compact{font-size:17px;}' +
+      '.cm-hub-name{font-size:14px;font-weight:700;color:#1E3A5F;line-height:1.3;margin-top:2px;}' +
+      '.cm-hub-count{font-size:28px;font-weight:700;color:#0F172A;line-height:1;font-variant-numeric:tabular-nums;}' +
+      '.cm-hub-status{font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;}' +
+      '.cm-hub-status.ok{color:#15803D;background:#DCFCE7;}' +
+      '.cm-hub-status.pending{color:#DC2626;background:#FEE2E2;}' +
+      '.cm-hub-status.holiday{color:#475569;background:#F1F5F9;}' +
+      '@media (max-width:540px){.cm-hub-grid{grid-template-columns:repeat(2,1fr);gap:12px;}.cm-hub-tile{padding:18px 10px 16px;min-height:172px;}.cm-hub-circle{width:56px;height:56px;font-size:20px;}.cm-hub-count{font-size:24px;}}';
+    document.head.appendChild(style);
+  }
 
   function isGu() { return global.SS_I18N.getLang() === 'gu'; }
   function esc(v) { return global.SS_I18N.esc(v); }
@@ -30,13 +58,108 @@
 
   function ensureClass(st) {
     const classes = (st && st.classes) || [];
-    if (!selectedClassId || !classes.some(function (c) { return c.id === selectedClassId; })) {
-      selectedClassId = (classes[0] && classes[0].id) || '';
+    if (!classes.length) {
+      selectedClassId = '';
+      viewMode = 'hub';
+      return;
+    }
+    if (selectedClassId && !classes.some(function (c) { return c.id === selectedClassId; })) {
+      selectedClassId = '';
+      viewMode = 'hub';
+    }
+    if (viewMode === 'class' && !selectedClassId) {
+      selectedClassId = classes[0].id;
     }
     if (lastPromoteClassId !== selectedClassId) {
       promoteSelectedIds = new Set();
       lastPromoteClassId = selectedClassId;
     }
+  }
+
+  function buildHubHtml(st, todaySum, gu) {
+    const classes = st.classes || [];
+    if (!classes.length) {
+      return '<div class="card"><div class="card-pad"><div class="empty-inline-box"><div style="font-size:32px;">🏫</div><strong>' +
+        (gu ? 'હજુ કોઈ ધોરણ ઉમેરેલ નથી' : 'No classes configured yet') +
+        '</strong><span class="field-hint">' +
+        (gu ? 'પહેલા સ્ટાફ અને વિષય વિભાગમાં ધોરણ 9–12 બનાવો.' : 'Create Classes 9–12 in Staff & Subject first.') +
+        '</span><button type="button" class="btn btn-primary btn-sm" data-nav="staff">' +
+        (gu ? 'સ્ટાફ અને વિષય ખોલો' : 'Open Staff & Subject') +
+        '</button></div></div></div>';
+    }
+
+    const attById = {};
+    (todaySum.byClass || []).forEach(function (c) {
+      if (c && c.cls) attById[c.cls.id] = c;
+    });
+
+    // Count divisions per standard to decide crisp circle text ("9" vs "9-A")
+    const stdCounts = {};
+    classes.forEach(function (c) {
+      const k = String(c.standard || '');
+      stdCounts[k] = (stdCounts[k] || 0) + 1;
+    });
+
+    const isWorking = todaySum.dayStatus && todaySum.dayStatus.isWorking;
+
+    const tilesHtml = classes.map(function (cls, idx) {
+      const info = attById[cls.id] || { active: 0, marked: 0, P: 0 };
+      const col = HUB_COLORS[idx % HUB_COLORS.length];
+      const stdStr = String(cls.standard || '');
+      const divStr = String(cls.division || '').trim();
+      const multiDiv = (stdCounts[stdStr] || 0) > 1 && divStr;
+      const circleTxt = multiDiv ? (stdStr + '-' + divStr) : stdStr;
+      const isCompact = circleTxt.length >= 3;
+
+      let stCls = 'pending';
+      let stTxt = gu ? '● હાજરી બાકી' : '● Pending';
+      if (!isWorking) {
+        stCls = 'holiday';
+        stTxt = gu ? '🗓️ રજા' : '🗓️ Holiday';
+      } else if (info.marked > 0) {
+        stCls = 'ok';
+        stTxt = gu ? '✓ હાજરી નોંધાઈ' : '✓ Updated';
+      }
+
+      return '<button type="button" class="cm-hub-tile" data-cm-act="open-class" data-id="' + esc(cls.id) + '">' +
+        '<div class="cm-hub-circle' + (isCompact ? ' is-compact' : '') + '" style="background:' + col + ';">' + esc(circleTxt || '—') + '</div>' +
+        '<div class="cm-hub-name">' + esc(classNameOf(cls, gu)) + '</div>' +
+        '<div class="cm-hub-count">' + info.active + '</div>' +
+        '<div class="cm-hub-status ' + stCls + '">' + esc(stTxt) + '</div>' +
+      '</button>';
+    }).join('');
+
+    const legendHtml = isWorking
+      ? ('<div class="btn-row" style="font-size:12px;">' +
+          '<span class="cm-hub-status ok">' + (gu ? '✓ હાજરી નોંધાઈ' : '✓ Updated') + '</span>' +
+          '<span class="cm-hub-status pending">' + (gu ? '● હાજરી બાકી' : '● Pending') + '</span>' +
+        '</div>')
+      : ('<span class="cm-hub-status holiday">🗓️ ' + (gu ? 'આજે રજા / રવિવાર' : 'Holiday / Sunday') + '</span>');
+
+    return (
+      '<div class="stack-lg">' +
+        '<div class="hero-banner">' +
+          '<div class="hero-inner">' +
+            '<div class="hero-top-row">' +
+              '<div style="min-width:0;flex:1;">' +
+                '<h2 class="hero-banner-title"><span>🏫</span><span>' + (gu ? 'ક્લાસ મેનેજમેન્ટ (વર્ગ સંચાલન)' : 'Class & Division Management') + '</span></h2>' +
+                '<p class="hero-banner-sub">' + (gu ? 'કોઈપણ ધોરણ પર ક્લિક કરો — વિદ્યાર્થી યાદી, રોલ નંબર, સમયપત્રક, પરફોર્મન્સ, નોંધ અને પ્રમોશન અંદર ઉપલબ્ધ છે.' : 'Click any class below to open its Roster, Timetable, Performance, Logs, Tasks & Promotion workspace.') + '</p>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>📚</span><span>' + (gu ? 'ધોરણ પસંદ કરો (' + classes.length + ' વર્ગ)' : 'Select Class (' + classes.length + ' Classes)') + '</span></h3></div>' +
+            legendHtml +
+          '</div>' +
+          '<div class="card-pad">' +
+            '<div class="cm-hub-grid">' + tilesHtml + '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
   }
 
   function refresh() {
@@ -45,6 +168,7 @@
 
   function render(container) {
     hostEl = container;
+    ensureHubStyles();
     const st = global.SS_STORE.getState();
     if (!st) return;
     ensureClass(st);
@@ -52,9 +176,16 @@
     const gu = isGu();
     const calc = global.SS_OPS_CALC;
     const classes = st.classes || [];
-    const snap = selectedClassId ? calc.computeClassMgmtSnapshot(st, selectedClassId) : null;
-    const perf = selectedClassId ? calc.computeClassPerformanceSummary(st, selectedClassId) : null;
     const todaySum = calc.computeSchoolDailySummary(st, calc.todayIso());
+
+    if (viewMode === 'hub' || !classes.length || !selectedClassId) {
+      container.innerHTML = buildHubHtml(st, todaySum, gu);
+      bindEvents(container);
+      return;
+    }
+
+    const snap = calc.computeClassMgmtSnapshot(st, selectedClassId);
+    const perf = calc.computeClassPerformanceSummary(st, selectedClassId);
     const todayClsAtt = todaySum.byClass.find(function (c) { return c.cls.id === selectedClassId; }) || null;
 
     const tabs = [
@@ -97,14 +228,17 @@
           '<div class="hero-inner">' +
             '<div class="hero-top-row">' +
               '<div style="min-width:0;flex:1;">' +
-                '<h2 class="hero-banner-title"><span>🏫</span><span>' + (gu ? 'ક્લાસ મેનેજમેન્ટ (વર્ગ સંચાલન)' : 'Class & Division Management') + '</span></h2>' +
-                '<p class="hero-banner-sub">' + (gu ? 'વિદ્યાર્થી યાદી, દૈનિક હાજરી, વર્ગ સમયપત્રક, વર્ગ પરફોર્મન્સ ગ્રેડિંગ (પરિણામ, સ્વચ્છતા, વર્તન, સિદ્ધિઓ) અને વાલી સંપર્ક.' : 'Student roster, daily attendance, class timetable, overall class grading (results, cleanliness, behaviour, achievements) & parent calls.') + '</p>' +
+                '<h2 class="hero-banner-title"><span>🏫</span><span>' + esc(snap && snap.cls ? classNameOf(snap.cls, gu) : (gu ? 'ક્લાસ મેનેજમેન્ટ' : 'Class Management')) + '</span></h2>' +
+                '<p class="hero-banner-sub">' + (gu ? 'વિદ્યાર્થી યાદી, દૈનિક હાજરી, વર્ગ સમયપત્રક, વર્ગ પરફોર્મન્સ ગ્રેડિંગ અને વાલી સંપર્ક.' : 'Student roster, daily attendance, class timetable, overall class grading & parent calls.') + '</p>' +
               '</div>' +
-              (classes.length
-                ? ('<select id="cm-cls-select" class="select-control" style="height:36px;width:auto;min-width:140px;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;">' +
-                    classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === selectedClassId ? ' selected' : '') + '>' + esc(classNameOf(c, gu)) + '</option>'; }).join('') +
-                  '</select>')
-                : '') +
+              '<div class="btn-row">' +
+                '<button type="button" class="btn btn-white-hero btn-sm" data-cm-act="back-hub">← ' + (gu ? 'બધા વર્ગો' : 'All Classes') + '</button>' +
+                (classes.length
+                  ? ('<select id="cm-cls-select" class="select-control" style="height:36px;width:auto;min-width:130px;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;">' +
+                      classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === selectedClassId ? ' selected' : '') + '>' + esc(classNameOf(c, gu)) + '</option>'; }).join('') +
+                    '</select>')
+                  : '') +
+              '</div>' +
             '</div>' +
             (snap
               ? ('<div class="hero-pills-row">' +
@@ -683,7 +817,19 @@
       const gu = lang === 'gu';
       const snap = selectedClassId ? global.SS_OPS_CALC.computeClassMgmtSnapshot(st, selectedClassId) : null;
 
-      if (act === 'tab') { activeTab = val; refresh(); }
+      if (act === 'open-class') {
+        selectedClassId = id;
+        viewMode = 'class';
+        activeTab = 'roster';
+        refresh();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      else if (act === 'back-hub') {
+        viewMode = 'hub';
+        refresh();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      else if (act === 'tab') { activeTab = val; refresh(); }
       else if (act === 'filter-log') { logTypeFilter = val; refresh(); }
       else if (act === 'open-autoroll' && snap) { openAutoRollModal(snap); }
       else if (act === 'open-perf') { openPerfModal(); }
