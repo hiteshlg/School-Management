@@ -21,6 +21,8 @@
     result:  { icon: '🏆',  key: 'navResult' },
     finance:    { icon: '💰',  key: 'navFinance' },
     committees: { icon: '🤝',  key: 'navCommittees' },
+    activities: { icon: '🎉',  key: 'navActivities' },
+    omr:        { icon: '📷',  key: 'navOmr' },
     principal:  { icon: '🎖️',  key: 'navPrincipal' },
     reports:    { icon: '📄',  key: 'navReports' },
     setting: { icon: '⚙️',  key: 'navSetting' }
@@ -266,6 +268,8 @@
       result:  global.SS_MOD_RESULT,
       finance:    global.SS_MOD_FINANCE,
       committees: global.SS_MOD_COMMITTEES,
+      activities: global.SS_MOD_ACTIVITIES,
+      omr:        global.SS_MOD_OMR,
       principal:  global.SS_MOD_PRINCIPAL,
       reports:    global.SS_MOD_REPORTS,
       setting: global.SS_MOD_SETTING

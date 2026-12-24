@@ -23,6 +23,8 @@
       navResult: 'પરિણામ',
       navFinance: 'હિસાબ અને બિલ',
       navCommittees: 'સમિતિ અને સભા',
+      navActivities: 'વાર્ષિક પ્રવૃત્તિ',
+      navOmr: 'OMR SnapGrade',
       navPrincipal: 'આચાર્ય વિભાગ',
       navReports: 'રિપોર્ટ્સ',
       navSetting: 'સેટિંગ',
@@ -107,6 +109,8 @@
       qaPrincipal: 'આચાર્ય વિભાગ',
       qaFinance: 'હિસાબ અને બિલ',
       qaCommittees: 'સમિતિ અને સભા',
+      qaActivities: 'વાર્ષિક પ્રવૃત્તિ',
+      qaOmr: 'OMR સ્કેનર',
       qaReports: 'રિપોર્ટ્સ અને PDF',
       qaSettings: 'શાળા વિગત ભરો',
 
@@ -141,6 +145,8 @@
       modPrincipalDesc: '4-પ્રકારની નોટિસ PDF, આવક–જાવક, લોગબુક, મુલાકાતી રજીસ્ટર, સ્ટાફ મૂવમેન્ટ અને નિરીક્ષણ બ્રીફ.',
       modFinanceDesc: 'રોકડ, આચાર્ય ખાતું, SMC ખાતું, ગ્રાન્ટ, બિલ વોલ્ટ, દાતા રજીસ્ટર અને ડેડસ્ટોક.',
       modCommitteesDesc: 'SMC સભ્યો, સત્તાવાર ઠરાવ બુક, વાર્ષિક આયોજન, બાળ સમિતિઓ અને વાલી સભા (PTA).',
+      modActivitiesDesc: 'વાર્ષિક ઉત્સવો, સ્પર્ધા વિજેતાઓ (GR લિંક), વિદ્યાર્થી સિદ્ધિ પ્રોફાઇલ અને પ્રશસ્તિ પત્ર PDF.',
+      modOmrDesc: 'એકમ કસોટી / MCQ માટે A4 OMR શીટ PDF, કેમેરા સ્કેનર, સ્કોરબોર્ડ અને પ્રશ્નવાર વિશ્લેષણ.',
       modReportsDesc: 'તમામ A4 PDF ગુણપત્રકો, માર્ક સ્લિપ, ID, LC અને Excel ડાઉનલોડ હબ.',
       modSettingDesc: 'શાળા પ્રોફાઈલ, લોગો, સહી, ગ્રેડ કટ-ઓફ, PIN લોક અને JSON બેકઅપ.',
 
@@ -179,6 +185,8 @@
       navResult: 'Result',
       navFinance: 'Accounts & Bills',
       navCommittees: 'Committees & Meetings',
+      navActivities: 'Annual Activities',
+      navOmr: 'OMR SnapGrade',
       navPrincipal: 'Principal Desk',
       navReports: 'Reports',
       navSetting: 'Setting',
@@ -263,6 +271,8 @@
       qaPrincipal: 'Principal Desk',
       qaFinance: 'Accounts & Bills',
       qaCommittees: 'Committees & SMC',
+      qaActivities: 'Annual Activities',
+      qaOmr: 'OMR SnapGrade',
       qaReports: 'Reports & PDF',
       qaSettings: 'School Profile',
 
@@ -297,6 +307,8 @@
       modPrincipalDesc: '4-type printable notices, inward/outward letters, logbook, visitor register, staff movement & inspection brief.',
       modFinanceDesc: 'Cash, Principal & SMC accounts, grants, split-grant bill vault, donors & dead stock.',
       modCommitteesDesc: 'SMC members, official ઠરાવ બુક (Resolution Book), SDP, Bal Samitis & Parent Meetings.',
+      modActivitiesDesc: 'Annual events, GR-linked competition winners, student achievement profiles & merit certificates.',
+      modOmrDesc: 'Standalone Unit Test / MCQ A4 OMR PDFs, offline camera bubble scanner, scoreboard & item analysis.',
       modReportsDesc: 'Central A4 PDF & Excel download hub for marksheets, slips, IDs, LC & analytics.',
       modSettingDesc: 'School profile, logo, signatures, grade cut-offs, PIN lock & JSON backup.',
 

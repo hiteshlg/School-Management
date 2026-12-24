@@ -700,6 +700,106 @@
     ], 'Committees_Meetings_' + ay);
   }
 
+
+  /* ---------- 10. ANNUAL ACTIVITIES & AWARDS WORKBOOK (v2.3) ---------- */
+  function exportActivitiesWorkbook(st, lang) {
+    const isGu = lang === 'gu';
+    const { pickBi } = global.SS_I18N;
+    const ay = (st.school && st.school.academic_year) || '2026-27';
+    const stuMap = {}; (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+    const staffMap = {}; (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
+
+    const evRows = (st.act_events || []).map(function (ev, i) {
+      const coord = ev.coordinator_staff_id ? staffMap[ev.coordinator_staff_id] : null;
+      return {
+        'Sr No': i + 1,
+        Date: ev.event_date,
+        'Title (GU)': ev.title_gu,
+        'Title (EN)': ev.title_en,
+        Category: ev.category,
+        Level: ev.level,
+        Boys: ev.boys_count || 0,
+        Girls: ev.girls_count || 0,
+        Total: (Number(ev.boys_count) || 0) + (Number(ev.girls_count) || 0),
+        Coordinator: coord ? pickBi(coord.name_en, coord.name_gu) : '',
+        Venue: ev.venue || '',
+        Status: ev.status,
+        Report: ev.report_text || ''
+      };
+    });
+
+    const awRows = (st.act_awards || []).map(function (aw, i) {
+      const s = aw.student_id ? stuMap[aw.student_id] : null;
+      const g = aw.guide_staff_id ? staffMap[aw.guide_staff_id] : null;
+      return {
+        'Sr No': i + 1,
+        Date: aw.award_date,
+        Student: s ? (isGu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu)) : (aw.student_label || ''),
+        'Std-Div': s ? ((s.standard || '') + (s.division ? '-' + s.division : '')) : '',
+        'GR No': s ? (s.gr_no || '') : '',
+        Competition: aw.competition_name,
+        Level: aw.level,
+        Rank: aw.rank_position,
+        'Guide Teacher': g ? pickBi(g.name_en, g.name_gu) : '',
+        'Cert No': aw.cert_no || '',
+        Remarks: aw.remarks || ''
+      };
+    });
+
+    exportSheets([
+      { name: 'Annual Events', rows: evRows },
+      { name: 'Competition Winners', rows: awRows }
+    ], 'Annual_Activities_' + ay);
+  }
+
+  /* ---------- 11. OMR SNAPGRADE SCOREBOARD & ITEM ANALYSIS WORKBOOK (v2.3) ---------- */
+  function exportOmrWorkbook(st, test, lang) {
+    if (!test) return;
+    const results = (st.omr_results || []).filter(function (r) { return r.test_id === test.id; })
+      .sort(function (a, b) { return (Number(b.score) || 0) - (Number(a.score) || 0); });
+    const scoreRows = results.map(function (r, i) {
+      return {
+        Rank: i + 1,
+        'Roll / GR': r.roll_no || '',
+        'Student Name': r.student_name || '',
+        Correct: r.correct_count || 0,
+        Wrong: r.wrong_count || 0,
+        Blank: r.blank_count || 0,
+        Score: r.score || 0,
+        'Max Score': r.max_score || 0,
+        'Percentage %': r.percentage || 0,
+        'Scan Mode': r.scan_mode || 'MANUAL'
+      };
+    });
+
+    const qCnt = Number(test.question_count) || 25;
+    const key = Array.isArray(test.answer_key) ? test.answer_key : [];
+    const itemRows = [];
+    for (let q = 0; q < qCnt; q++) {
+      let c = 0, w = 0, bl = 0;
+      const k = (key[q] || '').toUpperCase();
+      results.forEach(function (r) {
+        const resp = (Array.isArray(r.responses) ? (r.responses[q] || '') : '').toUpperCase();
+        if (!resp) bl++;
+        else if (k && resp === k) c++;
+        else w++;
+      });
+      itemRows.push({
+        Question: 'Q' + (q + 1),
+        'Answer Key': k || '',
+        Correct: c,
+        Wrong: w,
+        Blank: bl,
+        'Accuracy %': results.length ? Math.round((c / results.length) * 100) : 0
+      });
+    }
+
+    exportSheets([
+      { name: 'OMR Scoreboard', rows: scoreRows },
+      { name: 'Item Analysis', rows: itemRows }
+    ], 'OMR_' + String(test.title || 'Test').replace(/[^a-zA-Z0-9_-]+/g, '_'));
+  }
+
   global.SS_EXCEL = {
     exportSheets,
     exportGrWorkbook,
@@ -711,6 +811,8 @@
     exportPrincipalWorkbook,
     exportDivyangWorkbook,
     exportStaffMasterWorkbook,
-    exportCommitteesWorkbook
+    exportCommitteesWorkbook,
+    exportActivitiesWorkbook,
+    exportOmrWorkbook
   };
 })(window);

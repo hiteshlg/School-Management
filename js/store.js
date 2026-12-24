@@ -26,7 +26,8 @@
     'prn_notices', 'prn_visitors', 'prn_movements',
     'gr_divyang', 'staff_leaves', 'staff_trainings', 'tt_proxies',
     'staff_comp_offs', 'smc_members', 'smc_meetings', 'smc_resolutions',
-    'smc_work_plan', 'bal_samitis', 'pta_meetings'
+    'smc_work_plan', 'bal_samitis', 'pta_meetings',
+    'act_events', 'act_awards', 'omr_tests', 'omr_results'
   ];
 
   const FIN_TABLES = [
@@ -44,9 +45,16 @@
   ];
 
   const V21_TABLES = [
-    'gr_divyang', 'staff_leaves', 'staff_trainings', 'tt_proxies',
+    'gr_divyang', 'staff_leaves', 'staff_trainings', 'tt_proxies'
+  ];
+
+  const V22_TABLES = [
     'staff_comp_offs', 'smc_members', 'smc_meetings', 'smc_resolutions',
     'smc_work_plan', 'bal_samitis', 'pta_meetings'
+  ];
+
+  const V23_TABLES = [
+    'act_events', 'act_awards', 'omr_tests', 'omr_results'
   ];
 
   function genUuid() {
@@ -151,6 +159,10 @@
       smc_work_plan: [],
       bal_samitis: [],
       pta_meetings: [],
+      act_events: [],
+      act_awards: [],
+      omr_tests: [],
+      omr_results: [],
       lastSyncedAt: null
     };
   }
@@ -499,6 +511,23 @@
         console.warn('v2.2 hydrate warning (run sql/phase10_v2_committees_compoff.sql in Supabase):', v22Err);
       }
 
+      // v2.3 Annual Activities (#12) & OMR SnapGrade (#16) tables — hydrated safely
+      try {
+        const v23Queries = await Promise.all(V23_TABLES.map(function (tbl) {
+          return supabaseClient.from(tbl).select('*').eq('school_id', schoolId);
+        }));
+        v23Queries.forEach(function (q, idx) {
+          const tbl = V23_TABLES[idx];
+          if (!q.error && Array.isArray(q.data)) {
+            state[tbl] = q.data;
+          } else if (q.error) {
+            console.warn('v2.3 table hydrate skipped (' + tbl + '):', q.error.message || q.error);
+          }
+        });
+      } catch (v23Err) {
+        console.warn('v2.3 hydrate warning (run sql/phase11_v23_activities_omr.sql in Supabase):', v23Err);
+      }
+
       state.lastSyncedAt = new Date().toISOString();
 
       persistLocal();
@@ -560,7 +589,11 @@
       smc_resolutions: state.smc_resolutions,
       smc_work_plan: state.smc_work_plan,
       bal_samitis: state.bal_samitis,
-      pta_meetings: state.pta_meetings
+      pta_meetings: state.pta_meetings,
+      act_events: state.act_events,
+      act_awards: state.act_awards,
+      omr_tests: state.omr_tests,
+      omr_results: state.omr_results
     };
   }
 
