@@ -10,7 +10,24 @@
 (function (global) {
   'use strict';
 
-  let activeTab = 'result'; // 'result' | 'exam' | 'gr' | 'timetable'
+  let viewMode = 'hub'; // 'hub' | 'category'
+  let activeTab = 'result'; // 'result' | 'exam' | 'gr' | 'timetable' | 'finance' | 'ops' | 'comm' | 'act_omr'
+
+  function ensureRepHubStyles() {
+    if (document.getElementById('rep-hub-inline-css')) return;
+    const style = document.createElement('style');
+    style.id = 'rep-hub-inline-css';
+    style.textContent =
+      '.rep-hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:18px;}' +
+      '.rep-hub-tile{appearance:none;background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:18px;padding:24px 16px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;cursor:pointer;transition:transform 0.16s ease,box-shadow 0.16s ease,border-color 0.16s ease;font-family:inherit;min-height:186px;}' +
+      '.rep-hub-tile:hover{transform:translateY(-3px);border-color:#1E3A5F;box-shadow:0 10px 24px rgba(30,58,95,0.10);}' +
+      '.rep-hub-tile:active{transform:translateY(0);}' +
+      '.rep-hub-circle{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;line-height:1;box-shadow:0 6px 14px rgba(15,23,42,0.12);flex-shrink:0;}' +
+      '.rep-hub-name{font-size:14.5px;font-weight:700;color:#1E3A5F;line-height:1.35;}' +
+      '.rep-hub-count{font-size:12px;font-weight:600;color:#0F766E;background:#F0FDFA;border:1px solid #CCFBF1;padding:3px 11px;border-radius:999px;font-variant-numeric:tabular-nums;}' +
+      '@media (max-width:540px){.rep-hub-grid{grid-template-columns:repeat(2,1fr);gap:12px;}.rep-hub-tile{padding:18px 10px 16px;min-height:164px;gap:9px;}.rep-hub-circle{width:56px;height:56px;font-size:24px;}.rep-hub-name{font-size:13.2px;}}';
+    document.head.appendChild(style);
+  }
 
   // Shared Filter States
   let resExamType = 'term1';
@@ -40,6 +57,7 @@
   let repOmrTestId = '';
 
   function openForStudent(studentId) {
+    viewMode = 'category';
     activeTab = 'gr';
     grStudentId = studentId || '';
     grSearch = '';
@@ -74,17 +92,58 @@
       grStudentId = firstAct ? firstAct.id : '';
     }
 
+    ensureRepHubStyles();
+
     const tabs = [
-      { id: 'result',    icon: '🏆', label: isGu ? 'પરિણામ અને ગુણપત્રક' : 'Result & Marksheets' },
-      { id: 'exam',      icon: '📝', label: isGu ? 'પરીક્ષા આયોજન' : 'Exam Planning' },
-      { id: 'gr',        icon: '🗂️', label: isGu ? 'GR અને પ્રમાણપત્રો' : 'GR & Certificates' },
-      { id: 'timetable', icon: '📅', label: isGu ? 'સ્ટાફ અને ટાઇમટેબલ' : 'Staff & Time Table' },
-      { id: 'finance',   icon: '💰', label: isGu ? 'હિસાબ અને બિલ' : 'Accounts & Bills' },
-      { id: 'ops',       icon: '✅', label: isGu ? 'હાજરી, ક્લાસ & આચાર્ય' : 'Attendance, Class & Principal' },
-      { id: 'comm',      icon: '🤝', label: isGu ? 'સમિતિ & સભા' : 'Committees & SMC' },
-      { id: 'act_omr',   icon: '🎉', label: isGu ? 'પ્રવૃત્તિ & OMR' : 'Activities & OMR' }
+      { id: 'result',    icon: '🏆', color: '#1E3A5F', count: 7,  label: isGu ? 'પરિણામ અને ગુણપત્રક' : 'Result & Marksheets' },
+      { id: 'exam',      icon: '📝', color: '#2563EB', count: 7,  label: isGu ? 'પરીક્ષા આયોજન' : 'Exam Planning' },
+      { id: 'gr',        icon: '🗂️', color: '#0F766E', count: 15, label: isGu ? 'GR અને પ્રમાણપત્રો' : 'GR & Certificates' },
+      { id: 'timetable', icon: '📅', color: '#7C3AED', count: 8,  label: isGu ? 'સ્ટાફ અને ટાઇમટેબલ' : 'Staff & Time Table' },
+      { id: 'finance',   icon: '💰', color: '#D97706', count: 8,  label: isGu ? 'હિસાબ અને બિલ' : 'Accounts & Bills' },
+      { id: 'ops',       icon: '✅', color: '#15803D', count: 8,  label: isGu ? 'હાજરી, ક્લાસ & આચાર્ય' : 'Attendance, Class & Principal' },
+      { id: 'comm',      icon: '🤝', color: '#0369A1', count: 6,  label: isGu ? 'સમિતિ & સભા' : 'Committees & SMC' },
+      { id: 'act_omr',   icon: '🎉', color: '#BE123C', count: 7,  label: isGu ? 'પ્રવૃત્તિ & OMR' : 'Activities & OMR' }
     ];
 
+    if (viewMode === 'hub') {
+      const hubTilesHtml = tabs.map(function (tb) {
+        return '<button type="button" class="rep-hub-tile" data-rep-open="' + tb.id + '">' +
+          '<div class="rep-hub-circle" style="background:' + tb.color + ';">' + tb.icon + '</div>' +
+          '<div class="rep-hub-name">' + esc(tb.label) + '</div>' +
+          '<div class="rep-hub-count">' + tb.count + ' ' + (isGu ? 'રિપોર્ટ્સ' : 'Reports') + '</div>' +
+        '</button>';
+      }).join('');
+
+      container.innerHTML =
+        '<div class="stack-lg">' +
+          '<div class="hero-banner">' +
+            '<div class="hero-inner">' +
+              '<div class="hero-top-row">' +
+                '<div style="min-width:0;flex:1;">' +
+                  '<h2 class="hero-banner-title"><span>📄</span><span>' + (isGu ? 'કેન્દ્રિય A4 PDF અને Excel રિપોર્ટ્સ હબ' : 'Central A4 PDF & Excel Reports Hub') + '</span></h2>' +
+                  '<p class="hero-banner-sub">' + (isGu ? 'કોઈપણ વિભાગ પર ક્લિક કરો — તમામ A4 PDF અને Excel ફાઈલો સીધી ડાઉનલોડ થશે (ભાષા માટે ઉપરનું ગુજરાતી/EN ટોગલ વાપરો).' : 'Tap any category below to download print-ready A4 PDFs & Excel workbooks (switch language anytime with GU/EN toggle).') + '</p>' +
+                '</div>' +
+                '<span class="hero-chip">' + (isGu ? 'ભાષા: ગુજરાતી' : 'Lang: English') + '</span>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+
+          '<div class="card">' +
+            '<div class="card-head">' +
+              '<div><h3 class="card-title"><span>📚</span><span>' + (isGu ? 'રિપોર્ટ વિભાગ પસંદ કરો (' + tabs.length + ' વિભાગ)' : 'Select Report Category (' + tabs.length + ' Categories)') + '</span></h3></div>' +
+              '<span class="badge badge-teal">A4 PDF &amp; Excel</span>' +
+            '</div>' +
+            '<div class="card-pad">' +
+              '<div class="rep-hub-grid">' + hubTilesHtml + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+
+      bindEvents(container, st, isGu);
+      return;
+    }
+
+    const activeCat = tabs.find(function (tb) { return tb.id === activeTab; }) || tabs[0];
     let bodyHtml = '';
     if (activeTab === 'result') bodyHtml = renderResultReports(st, isGu, esc);
     else if (activeTab === 'exam') bodyHtml = renderExamReports(st, isGu, esc);
@@ -97,22 +156,21 @@
 
     container.innerHTML =
       '<div class="stack-lg">' +
-        // Clean Reports Hub Banner
-        '<div class="card"><div class="card-pad" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">' +
-          '<div>' +
-            '<h2 style="margin:0;font-size:16.5px;font-weight:700;color:var(--navy-800);">📄 ' + (isGu ? 'કેન્દ્રિય A4 PDF અને Excel રિપોર્ટ્સ હબ' : 'Central A4 PDF & Excel Reports Hub') + '</h2>' +
-            '<div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">' + (isGu ? 'તમામ ડોક્યુમેન્ટ્સ અહીંથી સીધા A4 PDF અથવા Excel માં ડાઉનલોડ થશે (ભાષા બદલવા ઉપરનું ગુજરાતી/EN ટોગલ વાપરો).' : 'Direct-download A4 PDFs & Excel workbooks for all modules (switch report language anytime with top GU/EN toggle).') + '</div>' +
+        '<div class="hero-banner">' +
+          '<div class="hero-inner">' +
+            '<div class="hero-top-row">' +
+              '<div style="min-width:0;flex:1;">' +
+                '<h2 class="hero-banner-title"><span>' + activeCat.icon + '</span><span>' + esc(activeCat.label) + '</span></h2>' +
+                '<p class="hero-banner-sub">' + (isGu ? 'સીધા પ્રિન્ટ-રેડી A4 PDF અને Excel ડાઉનલોડ (રિપોર્ટ ભાષા: ગુજરાતી).' : 'Direct print-ready A4 PDF & Excel downloads (Report Language: English).') + '</p>' +
+              '</div>' +
+              '<div class="btn-row">' +
+                '<button type="button" id="btn-rep-back-hub" class="btn btn-white-hero btn-sm">← ' + (isGu ? 'બધા રિપોર્ટ્સ' : 'All Reports') + '</button>' +
+                '<select id="rep-cat-switch" class="select-control" style="height:36px;width:auto;min-width:150px;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;">' +
+                  tabs.map(function (tb) { return '<option value="' + tb.id + '"' + (tb.id === activeTab ? ' selected' : '') + '>' + tb.icon + ' ' + esc(tb.label) + '</option>'; }).join('') +
+                '</select>' +
+              '</div>' +
+            '</div>' +
           '</div>' +
-          '<span class="badge badge-teal">' + (isGu ? 'રિપોર્ટ ભાષા: ગુજરાતી' : 'Report Language: English') + '</span>' +
-        '</div></div>' +
-
-        // 4 Module Report Tabs
-        '<div class="subtab-bar" role="tablist">' +
-          tabs.map(function (tb) {
-            return '<button type="button" class="subtab-btn ' + (activeTab === tb.id ? 'active' : '') + '" data-rep-tab="' + tb.id + '">' +
-              '<span>' + tb.icon + '</span><span>' + esc(tb.label) + '</span>' +
-            '</button>';
-          }).join('') +
         '</div>' +
         bodyHtml +
       '</div>';
@@ -853,12 +911,32 @@
     const resCalc = global.SS_RES_CALC;
     const ay = (st.school && st.school.academic_year) || '2026-27';
 
-    container.querySelectorAll('[data-rep-tab]').forEach(function (b) {
+    container.querySelectorAll('[data-rep-open]').forEach(function (b) {
       b.addEventListener('click', function () {
-        activeTab = b.getAttribute('data-rep-tab');
+        activeTab = b.getAttribute('data-rep-open');
+        viewMode = 'category';
         render(container);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       });
     });
+
+    const backHubBtn = document.getElementById('btn-rep-back-hub');
+    if (backHubBtn) {
+      backHubBtn.addEventListener('click', function () {
+        viewMode = 'hub';
+        render(container);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    }
+
+    const catSwitchSel = document.getElementById('rep-cat-switch');
+    if (catSwitchSel) {
+      catSwitchSel.addEventListener('change', function () {
+        activeTab = catSwitchSel.value;
+        viewMode = 'category';
+        render(container);
+      });
+    }
 
     /* --- TAB 1: RESULT REPORT EVENTS --- */
     const rEx = document.getElementById('rep-res-exam');
