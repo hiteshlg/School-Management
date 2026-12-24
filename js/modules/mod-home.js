@@ -80,6 +80,8 @@
       { id: 'result',  icon: '🏆',  bg: '#F0FDF4', title: t('navResult'),  desc: t('modResultDesc') },
       { id: 'finance',    icon: '💰',  bg: '#ECFDF5', title: t('navFinance'),   desc: t('modFinanceDesc') },
       { id: 'committees', icon: '🤝',  bg: '#FFF7ED', title: t('navCommittees'), desc: t('modCommitteesDesc') },
+      { id: 'activities', icon: '🎉',  bg: '#FDF2F8', title: t('navActivities'), desc: t('modActivitiesDesc') },
+      { id: 'omr',        icon: '📷',  bg: '#ECFEFF', title: t('navOmr'),        desc: t('modOmrDesc') },
       { id: 'principal',  icon: '🎖️',  bg: '#FEF3C7', title: t('navPrincipal'), desc: t('modPrincipalDesc') },
       { id: 'reports',    icon: '📄',  bg: '#F5F3FF', title: t('navReports'),   desc: t('modReportsDesc') },
       { id: 'setting', icon: '⚙️',  bg: '#EEF4FA', title: t('navSetting'), desc: t('modSettingDesc') }
@@ -153,6 +155,8 @@
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="class_mgmt"><span>🏫</span><span>' + esc(t('qaClassMgmt')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="finance"><span>💰</span><span>' + esc(t('qaFinance')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="committees"><span>🤝</span><span>' + esc(t('qaCommittees')) + '</span></button>' +
+              '<button type="button" class="qa-btn qa-btn-soft" data-nav="activities"><span>🎉</span><span>' + esc(t('qaActivities')) + '</span></button>' +
+              '<button type="button" class="qa-btn qa-btn-soft" data-nav="omr"><span>📷</span><span>' + esc(t('qaOmr')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="principal"><span>🎖️</span><span>' + esc(t('qaPrincipal')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="reports"><span>📄</span><span>' + esc(t('qaReports')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="setting"><span>🏫</span><span>' + esc(t('qaSettings')) + '</span></button>' +
