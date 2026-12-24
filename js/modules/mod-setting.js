@@ -237,6 +237,8 @@
                   '<label class="check-pill"><input type="checkbox" class="pin-tab-chk" value="lc"' + (prot.includes('lc') ? ' checked' : '') + ' /> LC</label>' +
                   '<label class="check-pill"><input type="checkbox" class="pin-tab-chk" value="finance"' + (prot.includes('finance') ? ' checked' : '') + ' /> ' + (isGu ? 'હિસાબ' : 'Accounts') + '</label>' +
                   '<label class="check-pill"><input type="checkbox" class="pin-tab-chk" value="committees"' + (prot.includes('committees') ? ' checked' : '') + ' /> ' + (isGu ? 'સમિતિ' : 'Committees') + '</label>' +
+                  '<label class="check-pill"><input type="checkbox" class="pin-tab-chk" value="activities"' + (prot.includes('activities') ? ' checked' : '') + ' /> ' + (isGu ? 'પ્રવૃત્તિ' : 'Activities') + '</label>' +
+                  '<label class="check-pill"><input type="checkbox" class="pin-tab-chk" value="omr"' + (prot.includes('omr') ? ' checked' : '') + ' /> OMR</label>' +
                   '<label class="check-pill"><input type="checkbox" class="pin-tab-chk" value="principal"' + (prot.includes('principal') ? ' checked' : '') + ' /> ' + (isGu ? 'આચાર્ય' : 'Principal') + '</label>' +
                   '<label class="check-pill"><input type="checkbox" class="pin-tab-chk" value="attendance"' + (prot.includes('attendance') ? ' checked' : '') + ' /> ' + (isGu ? 'હાજરી' : 'Attendance') + '</label>' +
                   '<label class="check-pill"><input type="checkbox" class="pin-tab-chk" value="setting"' + (prot.includes('setting') ? ' checked' : '') + ' /> ' + (isGu ? 'સેટિંગ' : 'Setting') + '</label>' +
