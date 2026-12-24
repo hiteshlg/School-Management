@@ -44,6 +44,9 @@
       '.cm-hub-status.ok{color:#15803D;background:#DCFCE7;}' +
       '.cm-hub-status.pending{color:#DC2626;background:#FEE2E2;}' +
       '.cm-hub-status.holiday{color:#475569;background:#F1F5F9;}' +
+      '.cm-ws-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;}' +
+      '.cm-ws-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;}' +
+      '@media (max-width:640px){.cm-ws-top{flex-direction:column;align-items:stretch;gap:8px;}.cm-ws-controls{width:100%;}.cm-ws-controls select{flex:1;min-width:0 !important;}}' +
       '@media (max-width:540px){.cm-hub-grid{grid-template-columns:repeat(2,1fr);gap:12px;}.cm-hub-tile{padding:18px 10px 16px;min-height:172px;}.cm-hub-circle{width:56px;height:56px;font-size:20px;}.cm-hub-count{font-size:24px;}}';
     document.head.appendChild(style);
   }
@@ -224,17 +227,13 @@
 
     container.innerHTML =
       '<div class="stack-lg">' +
-        '<div class="hero-banner">' +
-          '<div class="hero-inner">' +
-            '<div class="hero-top-row">' +
-              '<div style="min-width:0;flex:1;">' +
-                '<h2 class="hero-banner-title"><span>🏫</span><span>' + esc(snap && snap.cls ? classNameOf(snap.cls, gu) : (gu ? 'ક્લાસ મેનેજમેન્ટ' : 'Class Management')) + '</span></h2>' +
-                '<p class="hero-banner-sub">' + (gu ? 'વિદ્યાર્થી યાદી, દૈનિક હાજરી, વર્ગ સમયપત્રક, વર્ગ પરફોર્મન્સ ગ્રેડિંગ અને વાલી સંપર્ક.' : 'Student roster, daily attendance, class timetable, overall class grading & parent calls.') + '</p>' +
-              '</div>' +
-              '<div class="btn-row">' +
-                '<button type="button" class="btn btn-white-hero btn-sm" data-cm-act="back-hub">← ' + (gu ? 'બધા વર્ગો' : 'All Classes') + '</button>' +
+        '<div class="hero-banner" style="padding:14px 16px;">' +
+          '<div class="hero-inner" style="gap:10px;">' +
+            '<div class="cm-ws-top">' +
+              '<div class="cm-ws-controls">' +
+                '<button type="button" class="btn btn-white-hero btn-sm" data-cm-act="back-hub" style="white-space:nowrap;flex-shrink:0;">← ' + (gu ? 'બધા વર્ગો' : 'All Classes') + '</button>' +
                 (classes.length
-                  ? ('<select id="cm-cls-select" class="select-control" style="height:36px;width:auto;min-width:130px;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;">' +
+                  ? ('<select id="cm-cls-select" class="select-control" style="height:36px;width:auto;min-width:150px;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;border:none;border-radius:10px;">' +
                       classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === selectedClassId ? ' selected' : '') + '>' + esc(classNameOf(c, gu)) + '</option>'; }).join('') +
                     '</select>')
                   : '') +

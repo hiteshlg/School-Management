@@ -25,6 +25,11 @@
       '.rep-hub-circle{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;line-height:1;box-shadow:0 6px 14px rgba(15,23,42,0.12);flex-shrink:0;}' +
       '.rep-hub-name{font-size:14.5px;font-weight:700;color:#1E3A5F;line-height:1.35;}' +
       '.rep-hub-count{font-size:12px;font-weight:600;color:#0F766E;background:#F0FDFA;border:1px solid #CCFBF1;padding:3px 11px;border-radius:999px;font-variant-numeric:tabular-nums;}' +
+      '.rep-ws-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 16px;border-radius:16px;background:linear-gradient(135deg,#1E3A5F 0%,#0F766E 100%);color:#FFFFFF;box-shadow:0 4px 14px rgba(30,58,95,0.14);}' +
+      '.rep-ws-title{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:#FFFFFF;margin:0;line-height:1.25;}' +
+      '.rep-ws-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;}' +
+      '.rep-ws-select{height:36px;border-radius:10px;border:none;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;min-width:170px;max-width:250px;cursor:pointer;}' +
+      '@media (max-width:640px){.rep-ws-bar{padding:10px 12px;gap:8px;}.rep-ws-title{display:none;}.rep-ws-controls{width:100%;}.rep-ws-select{flex:1;min-width:0;max-width:none;}}' +
       '@media (max-width:540px){.rep-hub-grid{grid-template-columns:repeat(2,1fr);gap:12px;}.rep-hub-tile{padding:18px 10px 16px;min-height:164px;gap:9px;}.rep-hub-circle{width:56px;height:56px;font-size:24px;}.rep-hub-name{font-size:13.2px;}}';
     document.head.appendChild(style);
   }
@@ -116,16 +121,12 @@
 
       container.innerHTML =
         '<div class="stack-lg">' +
-          '<div class="hero-banner">' +
-            '<div class="hero-inner">' +
-              '<div class="hero-top-row">' +
-                '<div style="min-width:0;flex:1;">' +
-                  '<h2 class="hero-banner-title"><span>📄</span><span>' + (isGu ? 'કેન્દ્રિય A4 PDF અને Excel રિપોર્ટ્સ હબ' : 'Central A4 PDF & Excel Reports Hub') + '</span></h2>' +
-                  '<p class="hero-banner-sub">' + (isGu ? 'કોઈપણ વિભાગ પર ક્લિક કરો — તમામ A4 PDF અને Excel ફાઈલો સીધી ડાઉનલોડ થશે (ભાષા માટે ઉપરનું ગુજરાતી/EN ટોગલ વાપરો).' : 'Tap any category below to download print-ready A4 PDFs & Excel workbooks (switch language anytime with GU/EN toggle).') + '</p>' +
-                '</div>' +
-                '<span class="hero-chip">' + (isGu ? 'ભાષા: ગુજરાતી' : 'Lang: English') + '</span>' +
-              '</div>' +
+          '<div class="rep-ws-bar" style="padding:14px 16px;">' +
+            '<div style="display:flex;align-items:center;gap:8px;min-width:0;">' +
+              '<span style="font-size:20px;line-height:1;">📄</span>' +
+              '<h2 style="margin:0;font-size:16px;font-weight:700;color:#FFFFFF;line-height:1.25;">' + (isGu ? 'A4 PDF & Excel રિપોર્ટ્સ હબ' : 'A4 PDF & Excel Reports Hub') + '</h2>' +
             '</div>' +
+            '<span class="hero-chip" style="margin:0;">' + (isGu ? 'ભાષા: ગુજરાતી' : 'Lang: English') + '</span>' +
           '</div>' +
 
           '<div class="card">' +
@@ -156,20 +157,13 @@
 
     container.innerHTML =
       '<div class="stack-lg">' +
-        '<div class="hero-banner">' +
-          '<div class="hero-inner">' +
-            '<div class="hero-top-row">' +
-              '<div style="min-width:0;flex:1;">' +
-                '<h2 class="hero-banner-title"><span>' + activeCat.icon + '</span><span>' + esc(activeCat.label) + '</span></h2>' +
-                '<p class="hero-banner-sub">' + (isGu ? 'સીધા પ્રિન્ટ-રેડી A4 PDF અને Excel ડાઉનલોડ (રિપોર્ટ ભાષા: ગુજરાતી).' : 'Direct print-ready A4 PDF & Excel downloads (Report Language: English).') + '</p>' +
-              '</div>' +
-              '<div class="btn-row">' +
-                '<button type="button" id="btn-rep-back-hub" class="btn btn-white-hero btn-sm">← ' + (isGu ? 'બધા રિપોર્ટ્સ' : 'All Reports') + '</button>' +
-                '<select id="rep-cat-switch" class="select-control" style="height:36px;width:auto;min-width:150px;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;">' +
-                  tabs.map(function (tb) { return '<option value="' + tb.id + '"' + (tb.id === activeTab ? ' selected' : '') + '>' + tb.icon + ' ' + esc(tb.label) + '</option>'; }).join('') +
-                '</select>' +
-              '</div>' +
-            '</div>' +
+        '<div class="rep-ws-bar">' +
+          '<h2 class="rep-ws-title"><span>' + activeCat.icon + '</span><span>' + esc(activeCat.label) + '</span></h2>' +
+          '<div class="rep-ws-controls">' +
+            '<button type="button" id="btn-rep-back-hub" class="btn btn-white-hero btn-sm" style="white-space:nowrap;flex-shrink:0;">← ' + (isGu ? 'બધા રિપોર્ટ્સ' : 'All Reports') + '</button>' +
+            '<select id="rep-cat-switch" class="rep-ws-select">' +
+              tabs.map(function (tb) { return '<option value="' + tb.id + '"' + (tb.id === activeTab ? ' selected' : '') + '>' + tb.icon + ' ' + esc(tb.label) + '</option>'; }).join('') +
+            '</select>' +
           '</div>' +
         '</div>' +
         bodyHtml +
