@@ -6,8 +6,18 @@
   'use strict';
 
   let activeSubTab = 'profile'; // 'profile' | 'grading' | 'security'
+  let rolloverBackedUp = false;
+  let settingHostEl = null;
+  let pwaListenerAdded = false;
 
   function render(container) {
+    settingHostEl = container;
+    if (!pwaListenerAdded) {
+      pwaListenerAdded = true;
+      window.addEventListener('ss-pwa-changed', function () {
+        if (settingHostEl && activeSubTab === 'security' && document.body.contains(settingHostEl)) render(settingHostEl);
+      });
+    }
     const { esc, getLang } = global.SS_I18N;
     const isGu = getLang() === 'gu';
     const st = global.SS_STORE.getState();
@@ -28,7 +38,7 @@
     let bodyHtml = '';
     if (activeSubTab === 'profile') bodyHtml = buildProfileHtml(s, isGu, esc);
     else if (activeSubTab === 'grading') bodyHtml = buildGradingHtml(s, isGu, esc);
-    else bodyHtml = buildSecurityHtml(s, udise, syncedAt, pendingCnt, isOffline, isGu, esc);
+    else bodyHtml = buildSecurityHtml(st, s, udise, syncedAt, pendingCnt, isOffline, isGu, esc);
 
     container.innerHTML =
       '<div class="stack-lg">' +
@@ -211,7 +221,15 @@
     );
   }
 
-  function buildSecurityHtml(s, udise, syncedAt, pendingCnt, isOffline, isGu, esc) {
+  function suggestNextAcademicYear(curAy) {
+    const m = String(curAy || '2026-27').match(/^(\d{4})[-–](\d{2,4})$/);
+    if (!m) return '2027-28';
+    const y1 = parseInt(m[1], 10) + 1;
+    const y2 = String(y1 + 1).slice(-2);
+    return y1 + '-' + y2;
+  }
+
+  function buildSecurityHtml(st, s, udise, syncedAt, pendingCnt, isOffline, isGu, esc) {
     const prot = Array.isArray(s.pin_protected_tabs) ? s.pin_protected_tabs : ['gr', 'lc', 'setting'];
     const backupStr = s.last_backup_at ? new Date(s.last_backup_at).toLocaleString() : (isGu ? 'હજુ બેકઅપ લીધેલ નથી' : 'No backup yet');
 
@@ -287,6 +305,67 @@
             '</div>' +
           '</div>' +
         '</div>' +
+
+        // Card 4: Installable Offline-Ready PWA (Live Supabase Cloud Sync Intact)
+        (function () {
+          const pwa = global.SS_PWA || {};
+          const installed = typeof pwa.isInstalled === 'function' && pwa.isInstalled();
+          const canInstall = Boolean(pwa.deferredPrompt);
+          return '<div class="card">' +
+            '<div class="card-head">' +
+              '<div><h3 class="card-title"><span>📲</span><span>' + (isGu ? 'મોબાઇલ / PC એપ ઇન્સ્ટોલ કરો (PWA + ઓનલાઇન સિંક)' : 'Install App on Phone / PC (PWA + Live Cloud Sync)') + '</span></h3>' +
+              '<p class="card-subtitle">' + (isGu ? 'હોમ સ્ક્રીન પર સીધી એપ તરીકે ચાલશે — ઓનલાઇન હોય ત્યારે Supabase ક્લાઉડ સિંક ચાલુ રહેશે અને નેટવર્ક ન હોય ત્યારે ઓફલાઇન પણ ખુલશે.' : 'Runs as an installed standalone app with full live Supabase cloud sync when online & offline shell access when signal drops.') + '</p></div>' +
+              '<span class="badge ' + (installed ? 'badge-success' : (canInstall ? 'badge-teal' : 'badge-navy')) + '">' + (installed ? (isGu ? '✅ ઇન્સ્ટોલ થયેલ' : '✅ Installed') : (canInstall ? (isGu ? '✨ ઇન્સ્ટોલ તૈયાર' : '✨ Ready') : 'PWA v2.4')) + '</span>' +
+            '</div>' +
+            '<div class="card-pad stack-sm">' +
+              '<div class="btn-row">' +
+                (canInstall
+                  ? '<button type="button" id="btn-pwa-install" class="btn btn-teal">📲 ' + (isGu ? 'હમણાં એપ ઇન્સ્ટોલ કરો' : 'Install App Now') + '</button>'
+                  : ('<span class="field-hint">' + (installed
+                      ? (isGu ? 'તમે પહેલેથી જ ઇન્સ્ટોલ કરેલ PWA એપ વાપરી રહ્યા છો.' : 'You are running the installed PWA app.')
+                      : (isGu ? 'Chrome / Edge ના મેનુ (⋮) માંથી "Install App" અથવા "Add to Home Screen" પસંદ કરો.' : 'Open browser menu (⋮) → "Install App" / "Add to Home Screen".')) + '</span>')) +
+                '<button type="button" id="btn-pwa-refresh" class="btn btn-outline btn-sm">🔄 ' + (isGu ? 'કેશ અપડેટ ચેક કરો' : 'Check App Update') + '</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+        })() +
+
+        // Card 5: Safe 2-Step New Academic Year Rollover
+        (function () {
+          const curAy = s.academic_year || '2026-27';
+          const nextAy = suggestNextAcademicYear(curAy);
+          const act9 = (st.students || []).filter(function (x) { return x.status === 'active' && String(x.standard) === '9'; }).length;
+          const act10 = (st.students || []).filter(function (x) { return x.status === 'active' && String(x.standard) === '10'; }).length;
+          const act11 = (st.students || []).filter(function (x) { return x.status === 'active' && String(x.standard) === '11'; }).length;
+          const act12 = (st.students || []).filter(function (x) { return x.status === 'active' && String(x.standard) === '12'; }).length;
+          return '<div class="card">' +
+            '<div class="card-head">' +
+              '<div><h3 class="card-title"><span>🗓️</span><span>' + (isGu ? 'નવું શૈક્ષણિક વર્ષ શરૂ કરો (Safe Academic Year Rollover)' : 'Start New Academic Year (Safe Rollover)') + '</span></h3>' +
+              '<p class="card-subtitle">' + (isGu ? 'જૂના વર્ષનો કોઈપણ રેકોર્ડ (GR, રજા, પરિણામ, હિસાબ, ઠરાવ) ડિલીટ થતો નથી — નવા વર્ષ માટે CL/હાજરી/પરીક્ષા આપમેળે ફ્રેશ શરૂ થશે.' : 'Preserves all historical records (GR, leaves, results, accounts, resolutions) while starting fresh ledgers for the new academic year.') + '</p></div>' +
+              '<span class="badge badge-navy">' + (isGu ? 'ચાલુ વર્ષ: ' : 'Current: ') + esc(curAy) + '</span>' +
+            '</div>' +
+            '<div class="card-pad stack-md">' +
+              '<div class="sub-box stack-sm">' +
+                '<div style="font-weight:700;font-size:13px;color:var(--navy-800);">' + (isGu ? 'સ્ટેપ ૧: ફરજિયાત આર્કાઇવ બેકઅપ ડાઉનલોડ કરો' : 'Step 1: Mandatory Archive Backup') + ' ' + (rolloverBackedUp ? '<span class="badge badge-success">✅ પૂર્ણ</span>' : '<span class="badge badge-warn">બાકી</span>') + '</div>' +
+                '<div class="field-hint">' + (isGu ? ('ચાલુ વર્ષ ' + curAy + ' નો સંપૂર્ણ JSON બેકઅપ સાચવ્યા બાદ જ સ્ટેપ ૨ અનલોક થશે.') : ('Download full JSON backup of ' + curAy + ' to unlock Step 2.')) + '</div>' +
+                '<div><button type="button" id="btn-rollover-backup" class="btn btn-primary btn-sm">📥 ' + (isGu ? ('વર્ષ ' + curAy + ' નો આર્કાઇવ બેકઅપ ડાઉનલોડ') : ('Download ' + curAy + ' Archive Backup')) + '</button></div>' +
+              '</div>' +
+              '<div class="sub-box stack-sm" style="' + (rolloverBackedUp ? '' : 'opacity:0.55;pointer-events:none;') + '">' +
+                '<div style="font-weight:700;font-size:13px;color:var(--navy-800);">' + (isGu ? 'સ્ટેપ ૨: નવા વર્ષની સેટિંગ્સ અને ઓટો બઢતી' : 'Step 2: New Year Settings & Safe Promotion') + '</div>' +
+                '<div class="form-grid-2">' +
+                  '<div class="field-group"><label class="field-label">' + (isGu ? 'નવું શૈક્ષણિક વર્ષ*' : 'New Academic Year*') + '</label><input type="text" id="inp-rollover-ay" class="input-control fin-num" value="' + esc(nextAy) + '" placeholder="2027-28" /></div>' +
+                  '<div class="field-group"><label class="field-label">' + (isGu ? 'હાલના ચાલુ વિદ્યાર્થીઓ (GR)' : 'Current Active Students') + '</label><div class="field-hint" style="padding-top:8px;"><strong>Std 9:</strong> ' + act9 + ' • <strong>Std 10:</strong> ' + act10 + ' • <strong>Std 11:</strong> ' + act11 + ' • <strong>Std 12:</strong> ' + act12 + '</div></div>' +
+                '</div>' +
+                '<div class="stack-sm">' +
+                  '<label class="check-pill"><input type="checkbox" id="chk-ro-passout" checked /> ' + (isGu ? 'ધોરણ 10 (' + act10 + ') અને ધોરણ 12 (' + act12 + ') ના વિદ્યાર્થીઓને "પાસ-આઉટ (passed_out)" માર્ક કરો (GR રેકોર્ડ સલામત રહેશે)' : 'Mark Std 10 (' + act10 + ') & Std 12 (' + act12 + ') students as Passed Out (GR preserved)') + '</label>' +
+                  '<label class="check-pill"><input type="checkbox" id="chk-ro-promote" checked /> ' + (isGu ? 'ધોરણ 9 (' + act9 + ') → ધોરણ 10 અને ધોરણ 11 (' + act11 + ') → ધોરણ 12 માં ઓટો બઢતી કરો (મેચિંગ વર્ગમાં)' : 'Auto-promote Std 9 (' + act9 + ') → 10 and Std 11 (' + act11 + ') → 12 into matching classes') + '</label>' +
+                  '<label class="check-pill"><input type="checkbox" id="chk-ro-bal" /> ' + (isGu ? 'બાળ સમિતિના વિદ્યાર્થી પ્રમુખ/સભ્યો ખાલી કરો (નવા વર્ષની સમિતિ રચના માટે)' : 'Clear Bal Samiti student leaders/members for new academic council') + '</label>' +
+                '</div>' +
+                '<div><button type="button" id="btn-rollover-run" class="btn btn-teal">🚀 ' + (isGu ? 'નવું શૈક્ષણિક વર્ષ શરૂ કરો અને ક્લાઉડ સિંક કરો' : 'Start New Academic Year & Sync') + '</button></div>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+        })() +
       '</div>'
     );
   }
@@ -584,6 +663,131 @@
         };
         reader.readAsText(file);
         e.target.value = '';
+      });
+    }
+
+    // PWA Install & Cache Update Buttons
+    const pwaInstBtn = document.getElementById('btn-pwa-install');
+    if (pwaInstBtn && global.SS_PWA) {
+      pwaInstBtn.addEventListener('click', async function () {
+        const accepted = await global.SS_PWA.triggerInstall();
+        if (accepted) {
+          global.SS_UI.showToast(isGu ? '📲 એપ સફળતાપૂર્વક ઇન્સ્ટોલ થઈ!' : '📲 App installed successfully!', 'success');
+        }
+        render(container);
+      });
+    }
+    const pwaRefBtn = document.getElementById('btn-pwa-refresh');
+    if (pwaRefBtn) {
+      pwaRefBtn.addEventListener('click', async function () {
+        try {
+          if ('serviceWorker' in navigator) {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            for (let i = 0; i < regs.length; i++) await regs[i].update();
+          }
+          global.SS_UI.showToast(isGu ? 'એપ અપડેટ ચકાસણી પૂર્ણ! નવું વર્ઝન હશે તો રિફ્રેશ કરતા લોડ થશે.' : 'App update check complete!', 'success');
+        } catch (err) {
+          global.SS_UI.showToast(isGu ? 'ઓફલાઇન સ્થિતિમાં અપડેટ ચેક થઈ શક્યું નથી.' : 'Update check unavailable offline.', 'info');
+        }
+      });
+    }
+
+    // Safe 2-Step New Academic Year Rollover
+    const roBkBtn = document.getElementById('btn-rollover-backup');
+    if (roBkBtn) {
+      roBkBtn.addEventListener('click', function () {
+        const payload = global.SS_STORE.buildBackupPayload();
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'SchoolSuite_YearArchive_' + ((payload.school && payload.school.academic_year) || 'AY') + '_' + new Date().toISOString().slice(0, 10) + '.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        rolloverBackedUp = true;
+        global.SS_UI.showToast(isGu ? 'આર્કાઇવ બેકઅપ સેવ થયો! હવે સ્ટેપ ૨ અનલોક થયું છે.' : 'Archive backup saved! Step 2 unlocked.', 'success');
+        render(container);
+      });
+    }
+
+    const roRunBtn = document.getElementById('btn-rollover-run');
+    if (roRunBtn) {
+      roRunBtn.addEventListener('click', function () {
+        const newAy = (document.getElementById('inp-rollover-ay').value || '').trim();
+        if (!newAy) { global.SS_UI.showToast(isGu ? 'નવું શૈક્ષણિક વર્ષ દાખલ કરો.' : 'Enter new academic year.', 'error'); return; }
+        const doPassout = Boolean(document.getElementById('chk-ro-passout') && document.getElementById('chk-ro-passout').checked);
+        const doPromote = Boolean(document.getElementById('chk-ro-promote') && document.getElementById('chk-ro-promote').checked);
+        const doClearBal = Boolean(document.getElementById('chk-ro-bal') && document.getElementById('chk-ro-bal').checked);
+
+        global.SS_UI.openConfirm(
+          isGu ? ('નવું શૈક્ષણિક વર્ષ ' + newAy + ' શરૂ કરવું છે?') : ('Start Academic Year ' + newAy + '?'),
+          isGu
+            ? ('શાળાનું સક્રિય વર્ષ ' + newAy + ' સેટ થશે. જૂના વર્ષનો કોઈ રેકોર્ડ ડિલીટ થશે નહીં. શું તમે આગળ વધવા માંગો છો?')
+            : ('Active academic year will switch to ' + newAy + '. All historical records stay intact. Proceed?'),
+          async function () {
+            const curSt = global.SS_STORE.getState();
+            const classes = curSt.classes || [];
+            const activeStus = (curSt.students || []).filter(function (x) { return x.status === 'active'; });
+            let passedOutCnt = 0;
+            let promotedCnt = 0;
+
+            if (doPassout) {
+              activeStus.forEach(function (stu) {
+                const sd = String(stu.standard || '');
+                if (sd === '10' || sd === '12') {
+                  global.SS_STORE.upsertRow('students', Object.assign({}, stu, { status: 'passed_out' }));
+                  passedOutCnt++;
+                }
+              });
+            }
+
+            if (doPromote) {
+              activeStus.forEach(function (stu) {
+                const sd = String(stu.standard || '');
+                if (sd === '9' || sd === '11') {
+                  const nextStd = sd === '9' ? '10' : '12';
+                  const div = stu.division || 'A';
+                  const str = stu.stream || '';
+                  const targetCls = classes.find(function (c) {
+                    return String(c.standard) === nextStd && String(c.division || 'A') === div && String(c.stream || '') === str;
+                  }) || classes.find(function (c) { return String(c.standard) === nextStd; }) || null;
+                  global.SS_STORE.upsertRow('students', Object.assign({}, stu, {
+                    academic_year: newAy,
+                    standard: nextStd,
+                    class_id: targetCls ? targetCls.id : stu.class_id,
+                    division: targetCls ? (targetCls.division || div) : div
+                  }));
+                  promotedCnt++;
+                }
+              });
+            }
+
+            if (doClearBal) {
+              (curSt.bal_samitis || []).forEach(function (bs) {
+                global.SS_STORE.upsertRow('bal_samitis', Object.assign({}, bs, {
+                  academic_year: newAy,
+                  president_student_id: null,
+                  member_student_ids: []
+                }));
+              });
+            }
+
+            global.SS_STORE.updateSchool({ academic_year: newAy });
+            rolloverBackedUp = false;
+            if (typeof global.SS_STORE.flushPendingOps === 'function') {
+              await global.SS_STORE.flushPendingOps();
+            }
+            global.SS_UI.showToast(
+              isGu
+                ? ('🎉 નવું વર્ષ ' + newAy + ' શરૂ થયું! બઢતી: ' + promotedCnt + ' • પાસ-આઉટ: ' + passedOutCnt)
+                : ('🎉 Academic Year ' + newAy + ' started! Promoted: ' + promotedCnt + ', Passed Out: ' + passedOutCnt),
+              'success'
+            );
+            render(container);
+          }
+        );
       });
     }
   }

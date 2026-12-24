@@ -37,6 +37,7 @@
 
   let opsClassId = '';
   let opsYm = '';
+  let repOmrTestId = '';
 
   function openForStudent(studentId) {
     activeTab = 'gr';
@@ -80,7 +81,8 @@
       { id: 'timetable', icon: '📅', label: isGu ? 'સ્ટાફ અને ટાઇમટેબલ' : 'Staff & Time Table' },
       { id: 'finance',   icon: '💰', label: isGu ? 'હિસાબ અને બિલ' : 'Accounts & Bills' },
       { id: 'ops',       icon: '✅', label: isGu ? 'હાજરી, ક્લાસ & આચાર્ય' : 'Attendance, Class & Principal' },
-      { id: 'comm',      icon: '🤝', label: isGu ? 'સમિતિ & સભા' : 'Committees & SMC' }
+      { id: 'comm',      icon: '🤝', label: isGu ? 'સમિતિ & સભા' : 'Committees & SMC' },
+      { id: 'act_omr',   icon: '🎉', label: isGu ? 'પ્રવૃત્તિ & OMR' : 'Activities & OMR' }
     ];
 
     let bodyHtml = '';
@@ -90,7 +92,8 @@
     else if (activeTab === 'timetable') bodyHtml = renderTimetableReports(st, isGu, esc);
     else if (activeTab === 'finance') bodyHtml = renderFinanceReports(st, isGu, esc);
     else if (activeTab === 'ops') bodyHtml = renderOpsReports(st, isGu, esc);
-    else bodyHtml = renderCommitteesReports(st, isGu, esc);
+    else if (activeTab === 'comm') bodyHtml = renderCommitteesReports(st, isGu, esc);
+    else bodyHtml = renderActivitiesOmrReports(st, isGu, esc);
 
     container.innerHTML =
       '<div class="stack-lg">' +
@@ -739,10 +742,10 @@
           '<button type="button" id="btn-rep-comm-smc-plan" class="btn btn-primary btn-sm">⬇️ PDF</button>'
         ) +
         reportTile('🧒', '#FEF3C7',
-          isGu ? 'બાળ સમિતિઓ / બાળ સંસદ પત્રક PDF' : 'Bal Samiti / Bal Sansad Roster PDF',
-          isGu ? 'દરેક બાળ સમિતિના વિદ્યાર્થી પ્રમુખ, GR સભ્યો અને માર્ગદર્શક શિક્ષકનું A4 પત્રક.' : 'Student committees linked with GR student presidents, members & guide teachers.',
+          isGu ? 'બાળ સમિતિ પત્રક & હોદ્દેદાર બેજ PDF' : 'Bal Samiti Roster & Leader ID Badges PDF',
+          isGu ? 'બાળ સમિતિ રચના પત્રક તથા તમામ પ્રમુખ/સભ્યોના 8-per-page કટ-રેડી બેજ A4 PDF.' : 'Student committee roster plus 8-per-page cut-ready student leader ID badges.',
           (st.bal_samitis || []).length + ' ' + (isGu ? 'સમિતિ' : 'Comm.'),
-          '<button type="button" id="btn-rep-comm-bal" class="btn btn-primary btn-sm">⬇️ PDF</button>'
+          '<div class="btn-row"><button type="button" id="btn-rep-comm-bal" class="btn btn-primary btn-sm">📄 ' + (isGu ? 'પત્રક PDF' : 'Roster PDF') + '</button><button type="button" id="btn-rep-comm-badges" class="btn btn-teal btn-sm">🪪 ' + (isGu ? 'બેજ PDF' : 'Badges PDF') + '</button></div>'
         ) +
         reportTile('👨‍👩‍👧', '#FFF1F2',
           isGu ? 'તાજેતરની વાલી સભા (PTA) હાજરી & મિનિટ્સ PDF' : 'Latest Parent Meeting (PTA) Attendance & Minutes PDF',
@@ -756,6 +759,87 @@
           '5-Sheet XLSX',
           '<button type="button" id="btn-rep-comm-xl" class="btn btn-teal btn-sm">📊 Excel (.xlsx)</button>'
         ) +
+      '</div>'
+    );
+  }
+
+
+  function renderActivitiesOmrReports(st, isGu, esc) {
+    const tests = (st.omr_tests || []).slice().sort(function (a, b) {
+      return String(b.test_date || '').localeCompare(String(a.test_date || ''));
+    });
+    if (!repOmrTestId || !tests.some(function (t) { return t.id === repOmrTestId; })) {
+      repOmrTestId = tests[0] ? tests[0].id : '';
+    }
+    const selTest = tests.find(function (t) { return t.id === repOmrTestId; }) || null;
+    const selResCount = selTest ? (st.omr_results || []).filter(function (r) { return r.test_id === selTest.id; }).length : 0;
+
+    return (
+      '<div class="stack-lg">' +
+        '<div class="grid-2">' +
+          reportTile('🎉', '#FDF2F8',
+            isGu ? 'વાર્ષિક પ્રવૃત્તિ અને ઉજવણી રજીસ્ટર PDF' : 'Annual School Activities & Events Register PDF',
+            isGu ? 'શાળાના તમામ રાષ્ટ્રીય ઉત્સવો, રમતોત્સવ, વિજ્ઞાન મેળો, સહભાગી કુમાર/કન્યા અને અહેવાલ.' : 'Complete annual event calendar, coordinator, Boy/Girl counts & reports on A4.',
+            (st.act_events || []).length + ' ' + (isGu ? 'ઇવેન્ટ્સ' : 'Events'),
+            '<button type="button" id="btn-rep-act-events" class="btn btn-primary btn-sm">⬇️ PDF</button>'
+          ) +
+          reportTile('🏆', '#FFFBEB',
+            isGu ? 'સ્પર્ધા વિજેતા અને વિદ્યાર્થી સિદ્ધિ પત્રક PDF' : 'Competition Winners & Student Awards List PDF',
+            isGu ? 'શાળા, તાલુકા, જિલ્લા અને રાજ્ય કક્ષાના તમામ વિજેતા વિદ્યાર્થીઓની GR આધારિત યાદી.' : 'GR-linked competition winners, ranks, levels & guide teachers A4 register.',
+            (st.act_awards || []).length + ' ' + (isGu ? 'વિજેતા' : 'Awards'),
+            '<button type="button" id="btn-rep-act-awards" class="btn btn-teal btn-sm">⬇️ PDF</button>'
+          ) +
+          reportTile('📗', '#DCFCE7',
+            isGu ? 'વાર્ષિક પ્રવૃત્તિ & વિજેતા Excel (.xlsx)' : 'Annual Activities & Winners Excel (.xlsx)',
+            isGu ? '2 શીટ્સ: Annual Events અને Competition Winners સીધા Excel માં નિકાસ કરો.' : '2 Sheets: Annual Events & Competition Winners workbook.',
+            '2-Sheet XLSX',
+            '<button type="button" id="btn-rep-act-xl" class="btn btn-teal btn-sm">📊 Excel (.xlsx)</button>'
+          ) +
+        '</div>' +
+
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>📷</span><span>' + (isGu ? 'OMR SnapGrade (એકમ કસોટી / MCQ) રિપોર્ટ્સ' : 'OMR SnapGrade (Unit Test / MCQ) Reports') + '</span></h3>' +
+            '<p class="card-subtitle">' + (isGu ? 'કોઈપણ OMR ટેસ્ટ પસંદ કરીને શીટ્સ, સ્કોરબોર્ડ, પ્રશ્નવાર વિશ્લેષણ PDF અને Excel ડાઉનલોડ કરો.' : 'Select any OMR test to download Blank/Class OMR sheets, Scoreboard, Item Analysis PDFs & Excel.') + '</p></div>' +
+            (tests.length ? (
+              '<select id="rep-omr-test-sel" class="select-control" style="max-width:340px;height:36px;font-size:12.5px;">' +
+                tests.map(function (t) {
+                  return '<option value="' + esc(t.id) + '"' + (t.id === repOmrTestId ? ' selected' : '') + '>' + esc(t.title + ' (' + (t.test_date || '') + ')') + '</option>';
+                }).join('') +
+              '</select>'
+            ) : '<span class="badge badge-muted">' + (isGu ? 'કોઈ OMR ટેસ્ટ નથી' : 'No OMR Tests') + '</span>') +
+          '</div>' +
+          '<div class="card-pad">' +
+            (selTest ? (
+              '<div class="grid-2">' +
+                reportTile('📄', '#ECFEFF',
+                  isGu ? 'કોરી OMR શીટ PDF (Full & 2-in-1 A4)' : 'Blank OMR Sheet PDF (Full & 2-in-1 A4)',
+                  isGu ? '4 કોર્નર સ્કેન માર્કર સાથે ફોટોકોપી માટે તૈયાર કોરી A4 OMR શીટ.' : 'Print-ready blank OMR sheet with 4 corner alignment fiducials.',
+                  selTest.question_count + ' Q',
+                  '<div class="btn-row"><button type="button" id="btn-rep-omr-blank" class="btn btn-primary btn-sm">📄 Full A4</button>' + (Number(selTest.question_count) <= 30 ? '<button type="button" id="btn-rep-omr-blank2" class="btn btn-soft btn-sm">📄 2-in-1</button>' : '') + '</div>'
+                ) +
+                reportTile('🖨️', '#EEF4FA',
+                  isGu ? 'ક્લાસ પ્રી-ફિલ્ડ OMR પેક PDF (GR)' : 'GR Pre-Filled Class OMR Pack PDF',
+                  isGu ? 'દરેક વિદ્યાર્થીનું નામ, રોલ નંબર અને GR નંબર અગાઉથી છાપેલી OMR શીટ્સ.' : 'Pre-printed student name, Roll No. & GR No. OMR sheets for the class.',
+                  'GR Pack',
+                  '<button type="button" id="btn-rep-omr-pack" class="btn btn-teal btn-sm">🖨️ Class Pack PDF</button>'
+                ) +
+                reportTile('🏆', '#F0FDF4',
+                  isGu ? 'OMR સ્કોરબોર્ડ અને ક્રમ પત્રક PDF' : 'OMR Ranked Scoreboard PDF',
+                  isGu ? 'વિદ્યાર્થીવાર સાચા, ખોટા, ખાલી, મેળવેલ ગુણ, ટકા અને વર્ગ સરેરાશ સાથે A4 પત્રક.' : 'Ranked unit test scores, accuracy % & class average on A4.',
+                  selResCount + ' ' + (isGu ? 'શીટ્સ' : 'Graded'),
+                  '<button type="button" id="btn-rep-omr-scores" class="btn btn-primary btn-sm">⬇️ Scoreboard PDF</button>'
+                ) +
+                reportTile('📊', '#FEF3C7',
+                  isGu ? 'પ્રશ્નવાર વિશ્લેષણ PDF & Excel (.xlsx)' : 'Question-wise Item Analysis PDF & Excel',
+                  isGu ? 'દરેક પ્રશ્નની ચોકસાઈ %, મુશ્કેલી સ્તર (સરળ/મધ્યમ/કઠિન) અને વિકલ્પ વિતરણ.' : 'Per-question accuracy %, difficulty classification & 2-sheet Excel workbook.',
+                  selTest.question_count + ' Q + XLSX',
+                  '<div class="btn-row"><button type="button" id="btn-rep-omr-analysis" class="btn btn-primary btn-sm">📄 PDF</button><button type="button" id="btn-rep-omr-xl" class="btn btn-teal btn-sm">📊 Excel</button></div>'
+                ) +
+              '</div>'
+            ) : '<div class="empty-inline-box"><div style="font-size:26px;">📷</div><strong>' + (isGu ? 'પહેલા OMR SnapGrade વિભાગમાં ટેસ્ટ બનાવો' : 'Create a test in OMR SnapGrade first') + '</strong></div>') +
+          '</div>' +
+        '</div>' +
       '</div>'
     );
   }
@@ -1325,8 +1409,79 @@
     };
     bindCommBtn('btn-rep-comm-pta-att', function () { runLatestPta('attendance'); });
     bindCommBtn('btn-rep-comm-pta-min', function () { runLatestPta('minutes'); });
+    bindCommBtn('btn-rep-comm-badges', function () {
+      const stuMap = {}; (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+      const staffMap = {}; (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
+      if (global.SS_COMM_PDF && global.SS_COMM_PDF.exportBalSamitiBadgesPdf) {
+        global.SS_COMM_PDF.exportBalSamitiBadgesPdf(st.bal_samitis || [], 'ALL_MEMBERS', stuMap, staffMap, st.school, lang);
+      }
+    });
     bindCommBtn('btn-rep-comm-xl', function () {
       if (global.SS_EXCEL && global.SS_EXCEL.exportCommitteesWorkbook) global.SS_EXCEL.exportCommitteesWorkbook(st, lang);
+    });
+
+    /* --- TAB 8: ANNUAL ACTIVITIES & OMR SNAPGRADE REPORT EVENTS --- */
+    const omrSel = document.getElementById('rep-omr-test-sel');
+    if (omrSel) omrSel.addEventListener('change', function () { repOmrTestId = omrSel.value; render(container); });
+
+    const getSelOmrTest = function () {
+      return (st.omr_tests || []).find(function (t) { return t.id === repOmrTestId; }) || (st.omr_tests || [])[0] || null;
+    };
+    const omrClsLbl = function (t) {
+      const c = t && t.class_id ? (st.classes || []).find(function (x) { return x.id === t.class_id; }) : null;
+      return c ? ((isGu ? 'ધો. ' : 'Std ') + c.standard + (c.division ? '-' + c.division : '')) : (isGu ? 'બધા વર્ગ' : 'All Classes');
+    };
+    const omrSubLbl = function (t) {
+      const s = t && t.subject_id ? (st.subjects || []).find(function (x) { return x.id === t.subject_id; }) : null;
+      return s ? global.SS_I18N.pickBi(s.name_en, s.name_gu) : '';
+    };
+
+    bindCommBtn('btn-rep-act-events', function () {
+      const staffMap = {}; (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
+      if (global.SS_P11_PDF) global.SS_P11_PDF.exportActivitiesRegisterPdf(st.act_events || [], staffMap, st.school, lang);
+    });
+    bindCommBtn('btn-rep-act-awards', function () {
+      const stuMap = {}; (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
+      const staffMap = {}; (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
+      if (global.SS_P11_PDF) global.SS_P11_PDF.exportAwardsRegisterPdf(st.act_awards || [], stuMap, staffMap, st.school, lang);
+    });
+    bindCommBtn('btn-rep-act-xl', function () {
+      if (global.SS_EXCEL && global.SS_EXCEL.exportActivitiesWorkbook) global.SS_EXCEL.exportActivitiesWorkbook(st, lang);
+    });
+    bindCommBtn('btn-rep-omr-blank', function () {
+      const t = getSelOmrTest();
+      if (t && global.SS_P11_PDF) global.SS_P11_PDF.exportOmrBlankSheetPdf(t, omrClsLbl(t), omrSubLbl(t), st.school, lang, false);
+    });
+    bindCommBtn('btn-rep-omr-blank2', function () {
+      const t = getSelOmrTest();
+      if (t && global.SS_P11_PDF) global.SS_P11_PDF.exportOmrBlankSheetPdf(t, omrClsLbl(t), omrSubLbl(t), st.school, lang, true);
+    });
+    bindCommBtn('btn-rep-omr-pack', function () {
+      const t = getSelOmrTest();
+      if (!t || !global.SS_P11_PDF) return;
+      let stus = (st.students || []).filter(function (s) { return s.status === 'active'; });
+      if (t.class_id) {
+        const cls = (st.classes || []).find(function (c) { return c.id === t.class_id; });
+        if (cls) stus = stus.filter(function (s) { return s.class_id === cls.id || (String(s.standard) === String(cls.standard) && String(s.division || 'A') === String(cls.division || 'A')); });
+      }
+      stus.sort(function (a, b) { return (parseInt(a.roll_no, 10) || parseInt(a.gr_no, 10) || 9999) - (parseInt(b.roll_no, 10) || parseInt(b.gr_no, 10) || 9999); });
+      global.SS_P11_PDF.exportOmrClassPackPdf(t, stus, omrClsLbl(t), omrSubLbl(t), st.school, lang);
+    });
+    bindCommBtn('btn-rep-omr-scores', function () {
+      const t = getSelOmrTest();
+      if (!t || !global.SS_P11_PDF) return;
+      const res = (st.omr_results || []).filter(function (r) { return r.test_id === t.id; });
+      global.SS_P11_PDF.exportOmrScoreboardPdf(t, res, omrClsLbl(t), omrSubLbl(t), st.school, lang);
+    });
+    bindCommBtn('btn-rep-omr-analysis', function () {
+      const t = getSelOmrTest();
+      if (!t || !global.SS_P11_PDF) return;
+      const res = (st.omr_results || []).filter(function (r) { return r.test_id === t.id; });
+      global.SS_P11_PDF.exportOmrItemAnalysisPdf(t, res, omrClsLbl(t), omrSubLbl(t), st.school, lang);
+    });
+    bindCommBtn('btn-rep-omr-xl', function () {
+      const t = getSelOmrTest();
+      if (t && global.SS_EXCEL && global.SS_EXCEL.exportOmrWorkbook) global.SS_EXCEL.exportOmrWorkbook(st, t, lang);
     });
   }
 

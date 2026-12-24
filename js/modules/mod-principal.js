@@ -169,6 +169,19 @@
         '</div>' +
 
         '<div class="card">' +
+          '<div class="card-head"><div><h3 class="card-title"><span>🧭</span><span>' + (gu ? 'સમિતિ, વાર્ષિક પ્રવૃત્તિ અને OMR સારાંશ (17-Module Pulse)' : 'Committees, Annual Activities & OMR Pulse') + '</span></h3>' +
+          '<p class="card-subtitle">' + (gu ? 'SMC ઠરાવ બુક, બાળ સમિતિ, વાલી સભા, સ્પર્ધા વિજેતા અને OMR એકમ કસોટીની જીવંત સ્થિતિ.' : 'Live rollup across SMC, Bal Samiti, PTA, Annual Activities, Awards & OMR SnapGrade.') + '</p></div></div>' +
+          '<div class="card-pad">' +
+            '<div class="grid-kpi">' +
+              '<button type="button" class="kpi-card accent-navy" data-nav="committees"><div class="kpi-top"><span class="kpi-label">' + (gu ? 'SMC સભ્યો / ઠરાવ' : 'SMC Members / Res.') + '</span><span class="kpi-emoji-badge kpi-bg-navy">🤝</span></div><div class="kpi-value fin-num">' + (snap.smcMembersCount || 0) + ' / ' + (snap.smcResolutionsCount || 0) + '</div><div class="kpi-sub">' + (gu ? ('બાળ સમિતિ: ' + (snap.balSamitisCount || 0) + ' • PTA: ' + (snap.ptaMeetingsCount || 0)) : ('Bal Samiti: ' + (snap.balSamitisCount || 0) + ' • PTA: ' + (snap.ptaMeetingsCount || 0))) + '</div></button>' +
+              '<button type="button" class="kpi-card accent-amber" data-nav="activities"><div class="kpi-top"><span class="kpi-label">' + (gu ? 'વાર્ષિક ઇવેન્ટ / વિજેતા' : 'Events / Winners') + '</span><span class="kpi-emoji-badge kpi-bg-amber">🎉</span></div><div class="kpi-value fin-num">' + (snap.eventsCount || 0) + ' / ' + (snap.awardsCount || 0) + '</div><div class="kpi-sub">' + (gu ? 'પ્રવૃત્તિ & પ્રશસ્તિ પત્રો' : 'Events & Merit Certs') + '</div></button>' +
+              '<button type="button" class="kpi-card accent-blue" data-nav="omr"><div class="kpi-top"><span class="kpi-label">' + (gu ? 'OMR ટેસ્ટ / શીટ્સ' : 'OMR Tests / Sheets') + '</span><span class="kpi-emoji-badge kpi-bg-blue">📷</span></div><div class="kpi-value fin-num">' + (snap.omrTestsCount || 0) + ' / ' + (snap.omrGradedCount || 0) + '</div><div class="kpi-sub">' + (gu ? 'એકમ કસોટી MCQ સ્કેનર' : 'Unit Test MCQ Scanner') + '</div></button>' +
+              '<button type="button" class="kpi-card accent-teal" data-nav="reports"><div class="kpi-top"><span class="kpi-label">' + (gu ? 'વળતર રજા જમા નોંધ' : 'Comp-Off Credits') + '</span><span class="kpi-emoji-badge kpi-bg-teal">🎁</span></div><div class="kpi-value fin-num">' + (snap.compOffCreditsCount || 0) + '</div><div class="kpi-sub">' + (gu ? 'તમામ PDF રિપોર્ટ્સ ખોલો →' : 'Open Central Reports →') + '</div></button>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="card">' +
           '<div class="card-head"><div><h3 class="card-title"><span>🧪</span><span>' + (gu ? 'સ્વચાલિત સિસ્ટમ ચોકસાઈ ટેસ્ટ (Diagnostics)' : 'Automated System Diagnostics') + '</span></h3></div>' +
           '<button type="button" class="btn btn-teal btn-sm" data-prn-act="run-diag">▶ ' + (gu ? '8 ઓટો-ટેસ્ટ ચલાવો' : 'Run 8 Self-Tests') + '</button></div>' +
           '<div class="card-pad">' + diagHtml + '</div>' +
