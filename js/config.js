@@ -7,7 +7,7 @@
   const APP_CONFIG = Object.freeze({
     APP_NAME_EN: 'Secondary School Suite',
     APP_NAME_GU: 'માધ્યમિક શાળા વ્યવસ્થાપન',
-    VERSION: '2.7.1',
+    VERSION: '2.8.0',
 
     // Brand-new Supabase Project (completely separate from Shala Pravas)
     SUPABASE_URL: 'https://qjnvqyjsewvbonqaobna.supabase.co',
@@ -38,7 +38,7 @@
     }),
 
     // Allowed navigation routes
-    ROUTES: Object.freeze(['home', 'attendance', 'class_mgmt', 'staff', 'gr', 'exam', 'result', 'finance', 'committees', 'activities', 'tour', 'omr', 'principal', 'reports', 'setting'])
+    ROUTES: Object.freeze(['home', 'attendance', 'class_mgmt', 'staff', 'gr', 'exam', 'result', 'finance', 'committees', 'activities', 'tour', 'omr', 'principal', 'reports', 'setting', 'manual'])
   });
 
   global.SS_CONFIG = APP_CONFIG;

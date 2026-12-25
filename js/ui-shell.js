@@ -26,8 +26,32 @@
     omr:        { icon: '📷',  key: 'navOmr' },
     principal:  { icon: '🎖️',  key: 'navPrincipal' },
     reports:    { icon: '📄',  key: 'navReports' },
-    setting: { icon: '⚙️',  key: 'navSetting' }
+    setting: { icon: '⚙️',  key: 'navSetting' },
+    manual:  { icon: '📖',  key: 'navManual' }
   };
+
+  const EXTRA_I18N = {
+    gu: {
+      navTour: 'શાળા પ્રવાસ',
+      navManual: 'માર્ગદર્શિકા',
+      authGuideDivider: 'માર્ગદર્શિકા',
+      btnOpenManual: 'સિસ્ટમ ઉપયોગ માર્ગદર્શિકા (User Manual — GU / EN)',
+      manualCaption: 'લોગિન, પ્રથમ સેટઅપ અને તમામ વિભાગોની સ્ટેપ-બાય-સ્ટેપ ગુજરાતી અને અંગ્રેજી માર્ગદર્શિકા અહીં વાંચો.'
+    },
+    en: {
+      navTour: 'School Tours',
+      navManual: 'User Manual',
+      authGuideDivider: 'USER GUIDE',
+      btnOpenManual: 'System User Manual (Bilingual GU / EN)',
+      manualCaption: 'Read the step-by-step Gujarati & English guide for UDISE sign-up, initial setup, and all modules.'
+    }
+  };
+
+  function trKey(key) {
+    const lang = global.SS_I18N.getLang() === 'en' ? 'en' : 'gu';
+    if (EXTRA_I18N[lang] && EXTRA_I18N[lang][key]) return EXTRA_I18N[lang][key];
+    return global.SS_I18N.t(key);
+  }
 
   const EYE_OPEN_SVG = '<svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>';
   const EYE_OFF_SVG  = '<svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"/></svg>';
@@ -120,13 +144,7 @@
     });
 
     document.querySelectorAll('[data-i18n]').forEach(function (el) {
-      const k = el.getAttribute('data-i18n');
-      const v = t(k);
-      if (k === 'navTour' && (!v || v === 'navTour')) {
-        el.textContent = lang === 'gu' ? 'શાળા પ્રવાસ' : 'School Tours';
-      } else {
-        el.textContent = v;
-      }
+      el.textContent = trKey(el.getAttribute('data-i18n'));
     });
 
     document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
@@ -151,12 +169,7 @@
     const pageIcon = document.getElementById('topbar-page-icon');
     const pageTitle = document.getElementById('topbar-page-title-text');
     if (pageIcon) pageIcon.textContent = meta.icon;
-    if (pageTitle) {
-      const tv = t(meta.key);
-      pageTitle.textContent = (meta.key === 'navTour' && (!tv || tv === 'navTour'))
-        ? (global.SS_I18N.getLang() === 'gu' ? 'શાળા પ્રવાસ' : 'School Tours')
-        : tv;
-    }
+    if (pageTitle) pageTitle.textContent = trKey(meta.key);
 
     const schoolObj = (st && st.school) || {};
     const schoolDispName = pickBi(schoolObj.school_name_en, schoolObj.school_name_gu, t('appTitle'));
@@ -285,7 +298,8 @@
       omr:        global.SS_MOD_OMR,
       principal:  global.SS_MOD_PRINCIPAL,
       reports:    global.SS_MOD_REPORTS,
-      setting: global.SS_MOD_SETTING
+      setting: global.SS_MOD_SETTING,
+      manual:  global.SS_MOD_MANUAL
     };
 
     const mod = moduleMap[currentRoute] || global.SS_MOD_HOME;
@@ -445,10 +459,10 @@
         if (action === 'open-drawer') openMobileDrawer();
         else if (action === 'close-drawer') closeMobileDrawer();
         else if (action === 'sync-now') triggerManualCloudSync();
-        else if (action === 'enter-offline') {
-          global.SS_AUTH.enterOfflineLocalMode();
-          showToast(global.SS_I18N.t('msgOfflineEntered'), 'info');
-          showAppShell();
+        else if (action === 'open-manual') {
+          if (global.SS_MOD_MANUAL && typeof global.SS_MOD_MANUAL.openModalManual === 'function') {
+            global.SS_MOD_MANUAL.openModalManual('start');
+          }
         } else if (action === 'logout') {
           const t = global.SS_I18N.t;
           if (global.SS_AUTH.isOfflineLocal()) {
@@ -569,8 +583,14 @@
 
     const session = await global.SS_AUTH.initSession();
     document.getElementById('boot-loader').classList.add('hidden');
-    if (session) showAppShell();
-    else showAuthScreen();
+    if (session && !global.SS_AUTH.isOfflineLocal()) {
+      showAppShell();
+    } else {
+      if (global.SS_AUTH.isOfflineLocal() && typeof global.SS_AUTH.logout === 'function') {
+        await global.SS_AUTH.logout();
+      }
+      showAuthScreen();
+    }
   }
 
   document.addEventListener('DOMContentLoaded', boot);
