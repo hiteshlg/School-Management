@@ -38,17 +38,45 @@
       remark_templates: { en: {}, gu: {} }
     };
 
-    const synSpecSec = {
-      subject: { id: 'sub1', name_en: 'English', name_gu: 'અંગ્રેજી', part: 'A' },
-      rule: {
-        mode: 'sections',
-        written_max: 50,
-        internal_max: 0,
-        passing_marks: 17,
-        sections: { A: 10, B: 10, C: 10, D: 10, E: 10 }
-      },
-      totalMax: 50
-    };
+    function buildSynSectionSpec() {
+      const rc = global.SS_RES_CALC;
+      const cls = { id: 'c1', standard: '9', division: 'A', stream: '', t1_max: 50, t1_pass: 17, t2_max: 50, t2_pass: 17, ann_written_max: 80, ann_internal_max: 20, ann_total_pass: 33 };
+      const sub = { id: 'sub1', name_en: 'English', name_gu: 'અંગ્રેજી', part: 'A' };
+      const secs = {
+        A: { enabled: true, tag: 'Objectives', max: 10 },
+        B: { enabled: true, tag: 'Short Ans', max: 10 },
+        C: { enabled: true, tag: 'Grammar', max: 10 },
+        D: { enabled: true, tag: 'Writing', max: 10 },
+        E: { enabled: true, tag: 'Long Ans', max: 10 }
+      };
+      if (rc && typeof rc.getClassMappedSubjects === 'function') {
+        const mapped = rc.getClassMappedSubjects({
+          classes: [cls],
+          subjects: [sub],
+          class_subject_map: [{
+            id: 'm1', class_id: 'c1', subject_id: 'sub1',
+            exam_rules: { term1: { mode: 'sections', written_max: 50, internal_max: 0, pass_marks: 17, sections: secs } }
+          }]
+        }, cls, 'term1');
+        if (mapped && mapped[0]) return mapped[0];
+      }
+      return {
+        subject: sub,
+        rule: { mode: 'sections', written_max: 50, internal_max: 0, pass_marks: 17, sections: secs },
+        enabledSections: [
+          { key: 'A', col: 'sec_a', tag: 'Objectives', max: 10 },
+          { key: 'B', col: 'sec_b', tag: 'Short Ans', max: 10 },
+          { key: 'C', col: 'sec_c', tag: 'Grammar', max: 10 },
+          { key: 'D', col: 'sec_d', tag: 'Writing', max: 10 },
+          { key: 'E', col: 'sec_e', tag: 'Long Ans', max: 10 }
+        ],
+        writtenMax: 50,
+        internalMax: 0,
+        totalMax: 50,
+        passMarks: 17
+      };
+    }
+    const synSpecSec = buildSynSectionSpec();
 
     // TEST 1: Result Marks — Blank vs 0 vs AB distinction
     record('res_blank_zero_ab', 'Result: Blank vs 0 vs AB Distinction', 'પરિણામ: ખાલી vs 0 vs AB તફાવત', function () {
@@ -93,8 +121,12 @@
       if (!rc) return { pass: false, detail: 'SS_RES_CALC not loaded' };
       const spec100 = {
         subject: { id: 's100', name_en: 'Maths', part: 'A' },
-        rule: { mode: 'direct', written_max: 100, internal_max: 0, passing_marks: 33, sections: {} },
-        totalMax: 100
+        rule: { mode: 'direct', written_max: 100, internal_max: 0, pass_marks: 33, sections: {} },
+        enabledSections: [],
+        writtenMax: 100,
+        internalMax: 0,
+        totalMax: 100,
+        passMarks: 33
       };
       const checks = [
         { m: 80, g: 'A' }, { m: 79.5, g: 'B' }, { m: 60, g: 'B' },
