@@ -8,7 +8,6 @@
 
   let gsQuery = '';
   let gsScope = 'all'; // 'all' | 'students' | 'staff' | 'smc' | 'office'
-  let tickerDateIso = '';
   let tickerExpanded = false;
   let tickerPaused = false;
 
@@ -82,7 +81,6 @@
       '.pw-pill.sev-warn{background:#FFFBEB;color:#92400E;border-color:#FDE68A;}' +
       '.pw-pill.sev-info{background:#F0FDFA;color:#0F766E;border-color:#99F6E4;}' +
       '.pw-tools{display:flex;align-items:center;gap:6px;flex-shrink:0;margin-left:auto;}' +
-      '.pw-date-inp{height:30px;border-radius:8px;border:1px solid #CBD5E1;padding:0 6px;font-size:11.8px;font-weight:700;color:#1E3A5F;background:#FFFFFF;font-family:inherit;}' +
       '.pw-exp-list{border-top:1px dashed #CBD5E1;padding:10px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;background:#F8FAFC;}' +
       '.pw-exp-item{appearance:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:12px;border:1px solid #E2E8F0;background:#FFFFFF;text-align:left;cursor:pointer;font-family:inherit;width:100%;}' +
       '.pw-exp-item.sev-urgent{border-left:4px solid #DC2626;}' +
@@ -304,8 +302,8 @@
 
   function buildPendingTickerHtml(st, isGu) {
     const { esc } = global.SS_I18N;
-    if (!tickerDateIso) tickerDateIso = todayIsoLocal();
-    const res = collectPendingWorkItems(st, tickerDateIso, isGu);
+    const todayIso = todayIsoLocal();
+    const res = collectPendingWorkItems(st, todayIso, isGu);
     const items = res.items;
     const urgentCnt = items.filter(function (x) { return x.sev === 'urgent'; }).length;
 
@@ -314,12 +312,9 @@
         '<div class="pw-bar">' +
           '<span class="pw-label pw-label-ok">✅ ' +
             (res.isHoliday
-              ? (isGu ? ('રજાનો દિવસ (' + fmtDateShort(tickerDateIso) + ') — કોઈ બાકી કામ નથી') : ('Holiday (' + fmtDateShort(tickerDateIso) + ') — No Pending Work'))
-              : (isGu ? ('આજનું બધું કામ પૂર્ણ (' + fmtDateShort(tickerDateIso) + ')') : ('All Caught Up (' + fmtDateShort(tickerDateIso) + ')'))) +
+              ? (isGu ? 'રજાનો દિવસ — આજે કોઈ બાકી કામ નથી' : 'Holiday Today — No Pending Work')
+              : (isGu ? 'આજનું બધું કામ પૂર્ણ' : 'All Caught Up Today')) +
           '</span>' +
-          '<div class="pw-tools">' +
-            '<input type="date" id="home-pw-date" class="pw-date-inp" value="' + esc(tickerDateIso) + '" title="' + (isGu ? 'તારીખ બદલો' : 'Switch Date') + '" />' +
-          '</div>' +
         '</div>' +
       '</div>';
     }
@@ -353,7 +348,6 @@
           '</div>' +
         '</div>' +
         '<div class="pw-tools">' +
-          '<input type="date" id="home-pw-date" class="pw-date-inp" value="' + esc(tickerDateIso) + '" title="' + (isGu ? 'તારીખ બદલો' : 'Switch Date') + '" />' +
           '<button type="button" id="home-pw-toggle" class="btn btn-soft btn-sm" style="height:30px;padding:0 9px;font-size:11.5px;">' +
             (tickerExpanded ? (isGu ? '▲ સંકેલો' : '▲ Hide') : (isGu ? '📋 બધા જુઓ' : '📋 All')) +
           '</button>' +
@@ -782,13 +776,6 @@
       }
     });
 
-    container.addEventListener('change', function (e) {
-      if (e.target && e.target.id === 'home-pw-date') {
-        tickerDateIso = e.target.value || todayIsoLocal();
-        renderHome(container);
-      }
-    });
-
     container.addEventListener('click', function (e) {
       const pwTog = e.target.closest('#home-pw-toggle');
       if (pwTog) {
@@ -1033,9 +1020,9 @@
           '<div class="card-pad stack-md">' +
             '<h3 class="card-title"><span>⚡</span><span>' + esc(t('quickActionsTitle')) + '</span></h3>' +
             '<div class="quick-actions-wrap">' +
-              '<button type="button" class="qa-btn qa-btn-navy" data-nav="attendance"><span>✅</span><span>' + esc(t('qaAttendance')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-navy" data-nav="gr"><span>🗂️</span><span>' + esc(t('qaAddStudent')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-teal" data-nav="result"><span>🏆</span><span>' + esc(t('qaEnterMarks')) + '</span></button>' +
+              '<button type="button" class="qa-btn qa-btn-soft" data-nav="attendance"><span>✅</span><span>' + esc(t('qaAttendance')) + '</span></button>' +
+              '<button type="button" class="qa-btn qa-btn-soft" data-nav="gr"><span>🗂️</span><span>' + esc(t('qaAddStudent')) + '</span></button>' +
+              '<button type="button" class="qa-btn qa-btn-soft" data-nav="result"><span>🏆</span><span>' + esc(t('qaEnterMarks')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="exam"><span>📝</span><span>' + esc(t('qaExamPlan')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="staff"><span>👨‍🏫</span><span>' + esc(t('qaStaffSubject')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="staff"><span>📅</span><span>' + esc(t('qaTimetable')) + '</span></button>' +
