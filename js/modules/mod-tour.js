@@ -31,7 +31,7 @@
 
   let viewMode = 'hub';       // 'hub' | 'workspace'
   let activeTourId = '';
-  let activeSection = 'details'; // 'details' | 'roster' | 'seating' | 'approval'
+  let activeSection = ''; // '' (7-tile menu) | 'details' | 'roster' | 'seating' | 'approval' | 'id_qr' | 'whatsapp' | 'accounts'
   let activeBusId = '';
   let seatSplitMode = 'left_right'; // 'left_right' | 'front_back'
   let selectedSeatKey = '';   // seatNo string for tap-to-swap
@@ -80,16 +80,19 @@
     const style = document.createElement('style');
     style.id = 'tr-hub-inline-css';
     style.textContent =
-      '.tr-ws-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 16px;border-radius:16px;background:linear-gradient(135deg,#1E3A5F 0%,#0F766E 100%);color:#FFFFFF;box-shadow:0 4px 14px rgba(30,58,95,0.14);}' +
-      '.tr-ws-title{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:#FFFFFF;margin:0;line-height:1.25;}' +
-      '.tr-ws-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;}' +
-      '.tr-ws-select{height:36px;border-radius:10px;border:none;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;min-width:170px;max-width:250px;cursor:pointer;}' +
+      '.tr-ws-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:16px;background:linear-gradient(135deg,#1E3A5F 0%,#0F766E 100%);color:#FFFFFF;box-shadow:0 4px 14px rgba(30,58,95,0.14);}' +
+      '.tr-ws-top-row{display:flex;align-items:center;gap:8px;width:100%;flex-wrap:nowrap;}' +
+      '.tr-ws-select{height:38px;border-radius:10px;border:none;font-size:13.5px;font-weight:700;padding:0 12px;background:#FFFFFF;color:#1E3A5F;flex:1;min-width:0;cursor:pointer;}' +
+      '.tr-sec-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:14px;background:#FFFFFF;border:1.5px solid #CBD5E1;box-shadow:0 2px 8px rgba(15,23,42,0.05);}' +
+      '.tr-sec-lbl{font-size:12.5px;font-weight:700;color:#1E3A5F;white-space:nowrap;flex-shrink:0;}' +
+      '.tr-sec-select{height:40px;border-radius:10px;border:1.5px solid #0F766E;font-size:13.5px;font-weight:700;padding:0 12px;background:#F0FDFA;color:#1E3A5F;flex:1;min-width:0;cursor:pointer;}' +
       '.tr-hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:18px;}' +
       '.tr-hub-tile{appearance:none;background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:18px;padding:24px 16px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:11px;cursor:pointer;transition:transform 0.16s ease,box-shadow 0.16s ease,border-color 0.16s ease;font-family:inherit;min-height:190px;}' +
       '.tr-hub-tile:hover{transform:translateY(-3px);border-color:#1E3A5F;box-shadow:0 10px 24px rgba(30,58,95,0.10);}' +
       '.tr-hub-circle{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;line-height:1;box-shadow:0 6px 14px rgba(15,23,42,0.12);flex-shrink:0;}' +
       '.tr-hub-name{font-size:14.5px;font-weight:700;color:#1E3A5F;line-height:1.35;}' +
       '.tr-hub-pill{font-size:12px;font-weight:600;color:#0F766E;background:#F0FDFA;border:1px solid #CCFBF1;padding:3px 11px;border-radius:999px;font-variant-numeric:tabular-nums;}' +
+      '.tr-hub-pill.is-warn{color:#92400E;background:#FFFBEB;border-color:#FDE68A;}' +
       '.tr-bus-shell{border:2px solid #1E3A5F;border-radius:16px;padding:12px;background:#F8FAFC;}' +
       '.tr-seat-btn{appearance:none;border:1.5px solid #CBD5E1;background:#FFFFFF;border-radius:10px;padding:6px 4px;min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer;font-family:inherit;transition:transform 0.12s ease,box-shadow 0.12s ease;width:100%;overflow:hidden;}' +
       '.tr-seat-btn:hover{transform:translateY(-1px);box-shadow:0 4px 10px rgba(15,23,42,0.08);}' +
@@ -97,7 +100,7 @@
       '.tr-seat-btn.is-girl{background:#FDF2F8;border-color:#EC4899;color:#9D174D;}' +
       '.tr-seat-btn.is-teacher{background:#FEF3C7;border-color:#D97706;color:#92400E;}' +
       '.tr-seat-btn.is-selected{outline:3px solid #0F766E;outline-offset:1px;transform:scale(1.03);}' +
-      '@media (max-width:640px){.tr-ws-bar{padding:10px 12px;gap:8px;}.tr-ws-title{display:none;}.tr-ws-controls{width:100%;}.tr-ws-select{flex:1;min-width:0;max-width:none;}}' +
+      '@media (max-width:640px){.tr-ws-bar{padding:10px 12px;}.tr-sec-bar{padding:9px 12px;gap:8px;}.tr-sec-lbl{font-size:12px;}}' +
       '@media (max-width:540px){.tr-hub-grid{grid-template-columns:repeat(2,1fr);gap:12px;}.tr-hub-tile{padding:18px 10px 16px;min-height:166px;gap:9px;}.tr-hub-circle{width:56px;height:56px;font-size:24px;}.tr-hub-name{font-size:13.2px;}}';
     document.head.appendChild(style);
   }
@@ -208,7 +211,8 @@
         bloodGroup: s.blood_group || '',
         photoPath: s.photo_path || '',
         consent: Boolean(meta.consent),
-        feePaid: Boolean(meta.feePaid)
+        feePaid: Boolean(meta.feePaid),
+        medicalNote: meta.medicalNote || ''
       });
     });
 
@@ -230,7 +234,8 @@
         bloodGroup: m.bloodGroup || '',
         photoPath: '',
         consent: Boolean(meta.consent),
-        feePaid: Boolean(meta.feePaid)
+        feePaid: Boolean(meta.feePaid),
+        medicalNote: meta.medicalNote || m.medicalNote || ''
       });
     });
 
@@ -605,7 +610,7 @@
         viewMode = 'hub';
         activeTourId = '';
       } else {
-        renderWorkspace(container, st, activeTour, gu);
+        renderWorkspace(container, st, activeTour, tours, gu);
         bindEvents(container);
         if (activeSection === 'accounts') hydrateTourPhotos(activeTour);
         return;
@@ -657,18 +662,119 @@
   /* ==========================================================================
      TOUR WORKSPACE (SLIM HEADER + 4 FOCUSED SECTIONS)
      ========================================================================== */
-  function renderWorkspace(container, st, tour, gu) {
+  function renderWorkspace(container, st, tour, allTours, gu) {
     const res = resolveTourRoster(tour, st);
+    const td = tour.tour_data || {};
+    const tPdf = global.SS_TOUR_PDF;
+    const listTours = Array.isArray(allTours) && allTours.length ? allTours : [tour];
+    const buses = td.buses || [];
+    const totalCap = buses.reduce(function (a, b) { return a + (Number(b.capacity) || 0); }, 0);
+    const stopsCnt = (td.routeStops || []).length;
+    const fin = computeTripFinancials(tour, res);
+    const photosCnt = (td.photos || []).length;
+    const dtShort = tour.from_date ? (tPdf ? tPdf.fmtDateIN(tour.from_date) : String(tour.from_date).slice(0, 10)) : (gu ? 'તારીખ બાકી' : 'Date TBD');
+    const rosterWarn = res.students.length > 0 && (!res.ratioOk || !res.ladyEscortOk);
+
     const sections = [
-      { id: 'details',  icon: '🗺️', label: gu ? '૧. વિગત અને રૂટ' : '1. Details & Route' },
-      { id: 'roster',   icon: '👨‍🎓', label: gu ? '૨. વિદ્યાર્થી અને સ્ટાફ (' + res.students.length + ')' : '2. Students & Staff (' + res.students.length + ')' },
-      { id: 'seating',  icon: '🚌', label: gu ? '૩. બસ અને બેઠક (' + tour.tour_data.buses.length + ')' : '3. Buses & Seating (' + tour.tour_data.buses.length + ')' },
-      { id: 'approval', icon: '📄', label: gu ? '૪. ૧૯-મુદ્દા મંજૂરી PDF' : '4. 19-Pt Approval PDF' },
-      { id: 'id_qr',    icon: '🪪', label: gu ? '૫. ID કાર્ડ & હેડકાઉન્ટ' : '5. ID Cards & Headcount' },
-      { id: 'whatsapp', icon: '💬', label: gu ? '૬. WhatsApp સંદેશ & કાર્ડ' : '6. WhatsApp & Trip Cards' },
-      { id: 'accounts', icon: '💰', label: gu ? '૭. હિસાબ અને ફોટા' : '7. Accounts & Photos' }
+      {
+        id: 'details', icon: '🗺️', color: '#1E3A5F',
+        title: gu ? 'વિગત અને રૂટ' : 'Details & Route',
+        label: gu ? '૧. વિગત અને રૂટ' : '1. Details & Route',
+        pill: stopsCnt > 0 ? (dtShort + ' • ' + stopsCnt + (gu ? ' સ્ટોપ' : ' stops')) : dtShort,
+        warn: false
+      },
+      {
+        id: 'roster', icon: '👨‍🎓', color: '#0F766E',
+        title: gu ? 'વિદ્યાર્થી અને સ્ટાફ' : 'Students & Staff',
+        label: gu ? '૨. વિદ્યાર્થી અને સ્ટાફ (' + res.students.length + ')' : '2. Students & Staff (' + res.students.length + ')',
+        pill: (rosterWarn ? '⚠️ ' : '') + res.students.length + (gu ? ' વિદ્યાર્થી • ' : ' Stu • ') + res.staff.length + (gu ? ' સ્ટાફ' : ' Staff'),
+        warn: rosterWarn
+      },
+      {
+        id: 'seating', icon: '🚌', color: '#2563EB',
+        title: gu ? 'બસ અને બેઠક' : 'Buses & Seating',
+        label: gu ? '૩. બસ અને બેઠક (' + buses.length + ')' : '3. Buses & Seating (' + buses.length + ')',
+        pill: buses.length ? (buses.length + (gu ? ' બસ • ' : ' Bus • ') + totalCap + (gu ? ' સીટ' : ' seats')) : (gu ? 'બસ ઉમેરો' : 'Add Bus'),
+        warn: false
+      },
+      {
+        id: 'approval', icon: '📄', color: '#7C3AED',
+        title: gu ? '૧૯-મુદ્દા મંજૂરી PDF' : '19-Pt Approval PDF',
+        label: gu ? '૪. ૧૯-મુદ્દા મંજૂરી PDF' : '4. 19-Pt Approval PDF',
+        pill: gu ? 'DEO ફાઈલ PDF' : 'Official DEO Pack',
+        warn: false
+      },
+      {
+        id: 'id_qr', icon: '🪪', color: '#D97706',
+        title: gu ? 'ID કાર્ડ & હેડકાઉન્ટ' : 'ID Cards & Headcount',
+        label: gu ? '૫. ID કાર્ડ & હેડકાઉન્ટ' : '5. ID Cards & Headcount',
+        pill: gu ? 'QR & સુરક્ષા ID' : 'QR & Safety IDs',
+        warn: false
+      },
+      {
+        id: 'whatsapp', icon: '💬', color: '#15803D',
+        title: gu ? 'WhatsApp & કાર્ડ' : 'WhatsApp & Cards',
+        label: gu ? '૬. WhatsApp સંદેશ & કાર્ડ' : '6. WhatsApp & Trip Cards',
+        pill: gu ? '૬ સંદેશ • PNG કાર્ડ' : '6 Alerts • PNG Cards',
+        warn: false
+      },
+      {
+        id: 'accounts', icon: '💰', color: '#BE123C',
+        title: gu ? 'હિસાબ અને ફોટા' : 'Accounts & Photos',
+        label: gu ? '૭. હિસાબ અને ફોટા' : '7. Accounts & Photos',
+        pill: (fin.totalIncome > 0 || fin.totalExpense > 0)
+          ? ('₹' + Math.round(fin.balance).toLocaleString('en-IN') + ' • ' + photosCnt + '/6 ' + (gu ? 'ફોટા' : 'Pics'))
+          : (gu ? ('હિસાબ • ' + photosCnt + '/6 ફોટા') : ('Accounts • ' + photosCnt + '/6 Pics')),
+        warn: false
+      }
     ];
 
+    // Row 1 (Always visible, identical to Class Management): [ ← બધા પ્રવાસ ] | [ 🚌 Selected પ્રવાસ ⌄ ]
+    const topTourBar =
+      '<div class="tr-ws-bar">' +
+        '<div class="tr-ws-top-row">' +
+          '<button type="button" class="btn btn-white-hero btn-sm" data-tr-act="back-hub" style="white-space:nowrap;flex-shrink:0;">← ' + (gu ? 'બધા પ્રવાસ' : 'All Tours') + '</button>' +
+          '<select id="tr-tour-switch" class="tr-ws-select" aria-label="' + (gu ? 'પ્રવાસ પસંદ કરો' : 'Select Tour') + '">' +
+            listTours.map(function (tr) {
+              return '<option value="' + esc(tr.id) + '"' + (tr.id === tour.id ? ' selected' : '') + '>🚌 ' + esc(tr.tour_title || (gu ? 'શૈક્ષણિક પ્રવાસ' : 'Tour')) + '</option>';
+            }).join('') +
+          '</select>' +
+        '</div>' +
+      '</div>';
+
+    // 7-TILE TOUR MENU (when no section is currently open)
+    if (!activeSection) {
+      const statusTxt = tour.status === 'APPROVED'
+        ? (gu ? 'મંજૂર (Approved)' : 'Approved')
+        : tour.status === 'COMPLETED'
+          ? (gu ? 'પૂર્ણ (Completed)' : 'Completed')
+          : (gu ? 'આયોજન (Planning)' : 'Planning');
+
+      const menuTilesHtml = sections.map(function (s) {
+        return '<button type="button" class="tr-hub-tile" data-tr-act="open-sec" data-val="' + s.id + '">' +
+          '<div class="tr-hub-circle" style="background:' + s.color + ';">' + s.icon + '</div>' +
+          '<div class="tr-hub-name">' + esc(s.title) + '</div>' +
+          '<div class="tr-hub-pill' + (s.warn ? ' is-warn' : '') + '">' + esc(s.pill) + '</div>' +
+        '</button>';
+      }).join('');
+
+      container.innerHTML =
+        '<div class="stack-md">' +
+          topTourBar +
+          '<div class="card">' +
+            '<div class="card-head">' +
+              '<div><h3 class="card-title"><span>🚌</span><span>' + esc(tour.tour_title || (gu ? 'શાળા પ્રવાસ' : 'School Tour')) + '</span></h3></div>' +
+              '<span class="badge ' + (tour.status === 'APPROVED' ? 'badge-success' : tour.status === 'COMPLETED' ? 'badge-navy' : 'badge-warn') + '">' + esc(statusTxt) + '</span>' +
+            '</div>' +
+            '<div class="card-pad">' +
+              '<div class="tr-hub-grid">' + menuTilesHtml + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      return;
+    }
+
+    // INSIDE A SECTION: Row 1 + Row 2 (← પ્રવાસ મેનુ | Section Dropdown) + Section Content
     let bodyHtml = '';
     if (activeSection === 'details') bodyHtml = buildDetailsHtml(tour, gu);
     else if (activeSection === 'roster') bodyHtml = buildRosterHtml(tour, res, st, gu);
@@ -679,17 +785,15 @@
     else bodyHtml = buildAccountsHtml(tour, res, gu);
 
     container.innerHTML =
-      '<div class="stack-lg">' +
-        '<div class="tr-ws-bar">' +
-          '<h2 class="tr-ws-title"><span>🚌</span><span>' + esc(tour.tour_title || (gu ? 'શાળા પ્રવાસ' : 'Tour')) + '</span></h2>' +
-          '<div class="tr-ws-controls">' +
-            '<button type="button" class="btn btn-white-hero btn-sm" data-tr-act="back-hub" style="white-space:nowrap;flex-shrink:0;">← ' + (gu ? 'બધા પ્રવાસ' : 'All Tours') + '</button>' +
-            '<select id="tr-sec-switch" class="tr-ws-select">' +
-              sections.map(function (s) {
-                return '<option value="' + s.id + '"' + (s.id === activeSection ? ' selected' : '') + '>' + s.icon + ' ' + esc(s.label) + '</option>';
-              }).join('') +
-            '</select>' +
-          '</div>' +
+      '<div class="stack-md">' +
+        topTourBar +
+        '<div class="tr-sec-bar">' +
+          '<button type="button" class="btn btn-outline btn-sm" data-tr-act="back-tour-menu" style="white-space:nowrap;flex-shrink:0;">← ' + (gu ? 'પ્રવાસ મેનુ' : 'Tour Menu') + '</button>' +
+          '<select id="tr-sec-switch" class="tr-sec-select" aria-label="' + (gu ? 'પ્રવાસ વિભાગ' : 'Tour Section') + '">' +
+            sections.map(function (s) {
+              return '<option value="' + s.id + '"' + (s.id === activeSection ? ' selected' : '') + '>' + s.icon + ' ' + esc(s.label) + '</option>';
+            }).join('') +
+          '</select>' +
         '</div>' +
         bodyHtml +
       '</div>';
@@ -733,7 +837,8 @@
           '<div class="card-head">' +
             '<div><h3 class="card-title"><span>🗺️</span><span>' + (gu ? 'પ્રવાસની મુખ્ય વિગતો' : 'Tour Details & Scope') + '</span></h3></div>' +
             '<div class="btn-row">' + noticeBadge +
-              '<button type="button" class="btn btn-danger-soft btn-sm" data-tr-act="del-tour">🗑️ ' + (gu ? 'પ્રવાસ દૂર કરો' : 'Delete') + '</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" data-tr-act="dup-tour">📋 ' + (gu ? 'કોપી કરો' : 'Duplicate') + '</button>' +
+              '<button type="button" class="btn btn-danger-soft btn-sm" data-tr-act="del-tour">🗑️ ' + (gu ? 'દૂર કરો' : 'Delete') + '</button>' +
             '</div>' +
           '</div>' +
           '<form id="form-tr-details" class="card-pad stack-md">' +
@@ -773,6 +878,8 @@
                   '<input type="text" id="td-risky-note" class="input-control" value="' + esc(td.riskyVenueNote || '') + '" placeholder="' + (gu ? 'જો હા, તો સુરક્ષા વિગત' : 'Safety note if yes') + '" />' +
                 '</div></div>' +
             '</div>' +
+            '<div class="field-group"><label class="field-label">🎒 ' + (gu ? 'વિદ્યાર્થીએ સાથે લાવવાની વસ્તુઓ (અલ્પવિરામથી અલગ — WhatsApp & PNG કાર્ડમાં આવશે)' : 'Items Students Must Carry (comma separated — for WhatsApp & PNG Cards)') + '</label>' +
+              '<input type="text" id="td-items" class="input-control" value="' + esc((td.itemsToCarry || []).join(', ')) + '" placeholder="શાળા ઓળખપત્ર (ID Card), પાણીની બોટલ, ટોપી, નાસ્તો" /></div>' +
             '<div style="display:flex;justify-content:flex-end;">' +
               '<button type="submit" class="btn btn-teal">💾 ' + (gu ? 'વિગતો સેવ કરો' : 'Save Tour Details') + '</button>' +
             '</div>' +
@@ -821,7 +928,7 @@
         '<td class="text-center">' + (s.age != null ? ('<span class="badge badge-teal">' + s.age + ' ' + (gu ? 'વ.' : 'y') + '</span>') : '—') + '</td>' +
         '<td class="text-center"><button type="button" class="badge ' + (s.consent ? 'badge-success' : 'badge-muted') + '" style="cursor:pointer;border:none;" data-tr-act="toggle-consent" data-id="' + esc(s.id) + '">' + (s.consent ? (gu ? '✓ સંમતિ' : '✓ Yes') : (gu ? '○ બાકી' : '○ Pending')) + '</button></td>' +
         '<td class="text-center"><button type="button" class="badge ' + (s.feePaid ? 'badge-success' : 'badge-warn') + '" style="cursor:pointer;border:none;" data-tr-act="toggle-fee" data-id="' + esc(s.id) + '">' + (s.feePaid ? '₹ ✓' : '₹ ○') + '</button></td>' +
-        '<td class="text-right"><button type="button" class="btn btn-danger-soft btn-sm" data-tr-act="remove-stu" data-id="' + esc(s.id) + '" data-val="' + s.source + '">🗑️</button></td>' +
+        '<td class="text-right" style="white-space:nowrap;"><button type="button" class="btn ' + (s.medicalNote ? 'btn-teal' : 'btn-outline') + ' btn-sm" data-tr-act="edit-med" data-id="' + esc(s.id) + '" title="' + esc(s.medicalNote || (gu ? 'આરોગ્ય / એલર્જી નોંધ' : 'Medical / Allergy Note')) + '">🩺</button> <button type="button" class="btn btn-danger-soft btn-sm" data-tr-act="remove-stu" data-id="' + esc(s.id) + '" data-val="' + s.source + '">🗑️</button></td>' +
       '</tr>';
     }).join('');
 
@@ -1029,6 +1136,17 @@
               '<div class="field-group"><label class="field-label">' + (gu ? 'સ્થાનિક પોલીસ સ્ટેશન સરનામું' : 'Local Police Station') + '</label><textarea id="pm-pol" rows="3" class="textarea-control">' + esc(pm.policeStation || '') + '</textarea></div>' +
               '<div class="field-group"><label class="field-label">' + (gu ? 'RTO કચેરી સરનામું' : 'RTO Office Address') + '</label><textarea id="pm-rto" rows="3" class="textarea-control">' + esc(pm.rtoOffice || '') + '</textarea></div>' +
             '</div>' +
+            '<div class="sub-box stack-sm">' +
+              '<div class="sub-box-title" style="margin:0;">💰 ' + (gu ? 'અંદાજિત બજેટ વિગતો (વૈકલ્પિક — બજેટ પત્રક PDF માટે ₹)' : 'Estimated Budget Heads (Optional — for Budget Estimate PDF)') + '</div>' +
+              '<div class="form-grid-3">' +
+                '<div class="field-group"><label class="field-label">' + (gu ? 'શાળા ગ્રાન્ટ / દાન' : 'Grant / Donation') + '</label><input type="number" min="0" id="pm-bgrant" class="input-control fin-num" value="' + esc(pm.budgetGrant || '') + '" placeholder="0" /></div>' +
+                '<div class="field-group"><label class="field-label">' + (gu ? 'બસ ભાડું / ટોલ' : 'Bus & Toll') + '</label><input type="number" min="0" id="pm-bbus" class="input-control fin-num" value="' + esc(pm.budgetBus || '') + '" placeholder="0" /></div>' +
+                '<div class="field-group"><label class="field-label">' + (gu ? 'ભોજન / નાસ્તો' : 'Food & Water') + '</label><input type="number" min="0" id="pm-bfood" class="input-control fin-num" value="' + esc(pm.budgetFood || '') + '" placeholder="0" /></div>' +
+                '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રવેશ ટિકિટ' : 'Entry Tickets') + '</label><input type="number" min="0" id="pm-bentry" class="input-control fin-num" value="' + esc(pm.budgetEntry || '') + '" placeholder="0" /></div>' +
+                '<div class="field-group"><label class="field-label">' + (gu ? 'રાત્રિરોકાણ' : 'Stay / Hall') + '</label><input type="number" min="0" id="pm-bstay" class="input-control fin-num" value="' + esc(pm.budgetStay || '') + '" placeholder="0" /></div>' +
+                '<div class="field-group"><label class="field-label">' + (gu ? 'પરચુરણ / અન્ય' : 'Other / First-Aid') + '</label><input type="number" min="0" id="pm-bother" class="input-control fin-num" value="' + esc(pm.budgetOther || '') + '" placeholder="0" /></div>' +
+              '</div>' +
+            '</div>' +
           '</div>' +
         '</div>' +
 
@@ -1200,6 +1318,7 @@
         '<td><strong>' + esc(s.name) + '</strong><div class="field-hint">' + (gu ? 'ધો.' : 'Std ') + esc(s.std + (s.div ? ('-' + s.div) : '')) + (s.parentMobile ? (' • 📞 ' + esc(s.parentMobile)) : '') + '</div></td>' +
         '<td>' + (sl.busReg ? ('<span class="badge badge-navy">' + esc(sl.busReg) + '</span>') : '—') + (sl.seatNo ? (' <span class="badge badge-teal">' + (gu ? 'સીટ #' : 'Seat #') + sl.seatNo + '</span>') : '') + (buddy ? ('<div class="field-hint">🤝 ' + esc(buddy.name) + '</div>') : '') + '</td>' +
         '<td class="text-right" style="white-space:nowrap;">' +
+          '<button type="button" class="btn btn-outline btn-sm" data-tr-act="wa-stu-png" data-id="' + esc(s.id) + '" title="' + (gu ? 'કાર્ડ PNG ડાઉનલોડ' : 'Download Trip Card PNG') + '">🖼️</button> ' +
           '<button type="button" class="btn btn-outline btn-sm" data-tr-act="wa-stu-copy" data-id="' + esc(s.id) + '">📋</button> ' +
           (waPh
             ? '<a href="https://wa.me/' + waPh + '?text=' + encodeURIComponent(cardTxt) + '" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-sm">💬 ' + (gu ? 'વાલીને મોકલો' : 'Send') + '</a>'
@@ -1557,8 +1676,71 @@
       if (saved) {
         activeTourId = saved.id;
         viewMode = 'workspace';
-        activeSection = 'details';
+        activeSection = '';
         global.SS_UI.showToast(gu ? 'નવો પ્રવાસ બની ગયો!' : 'Tour created!', 'success');
+        refresh();
+      }
+    });
+  }
+
+
+  function openDuplicateTourModal(sourceTour, st) {
+    const gu = isGu();
+    const today = todayIso();
+    const body = '<form class="stack-md">' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'નવા પ્રવાસનું નામ*' : 'New Tour Title*') + '</label><input type="text" id="dup-title" class="input-control" value="' + esc((sourceTour.tour_title || '') + ' (Copy)') + '" /></div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'નવી પ્રસ્થાન તારીખ*' : 'New Start Date*') + '</label><input type="date" id="dup-from" class="input-control" value="' + today + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'નવી પરત તારીખ' : 'New End Date') + '</label><input type="date" id="dup-to" class="input-control" value="' + today + '" /></div>' +
+      '</div>' +
+      '<div class="btn-row">' +
+        '<label class="check-pill"><input type="checkbox" id="dup-keep-stu" /> ' + (gu ? 'વિદ્યાર્થી યાદી પણ કોપી કરો' : 'Also copy students') + '</label>' +
+        '<label class="check-pill"><input type="checkbox" id="dup-keep-stf" checked /> ' + (gu ? 'સ્ટાફ ફરજો કોપી કરો' : 'Also copy staff duties') + '</label>' +
+      '</div>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="dup-save" class="btn btn-teal btn-sm">📋 ' + (gu ? 'કોપી બનાવો' : 'Duplicate Tour') + '</button>';
+    global.SS_UI.openModal(gu ? '📋 પ્રવાસની નવી કોપી બનાવો' : '📋 Duplicate School Tour', body, foot);
+
+    document.getElementById('dup-save').addEventListener('click', function () {
+      const title = (document.getElementById('dup-title').value || '').trim();
+      if (!title) { global.SS_UI.showToast(gu ? 'પ્રવાસનું નામ લખો.' : 'Enter tour title.', 'error'); return; }
+      const fromD = document.getElementById('dup-from').value || today;
+      const toD = document.getElementById('dup-to').value || fromD;
+      const keepStu = document.getElementById('dup-keep-stu').checked;
+      const keepStf = document.getElementById('dup-keep-stf').checked;
+      const clonedTd = JSON.parse(JSON.stringify(sourceTour.tour_data || {}));
+      clonedTd.grStudentIds = keepStu ? (clonedTd.grStudentIds || []) : [];
+      clonedTd.manualStudents = keepStu ? (clonedTd.manualStudents || []) : [];
+      clonedTd.studentMeta = {};
+      clonedTd.duties = keepStf ? (clonedTd.duties || []) : [];
+      clonedTd.seatAssignments = {};
+      clonedTd.seatingLocked = false;
+      clonedTd.headcountCheckpoints = DEFAULT_CHECKPOINTS.map(function (c) { return { id: c.id, label: c.label, present: {} }; });
+      clonedTd.ledger = [];
+      clonedTd.photos = [];
+      clonedTd.completionReturned = '';
+      clonedTd.completionNotes = '';
+      if (clonedTd.packetMeta) {
+        clonedTd.packetMeta.outwardNo = '';
+        clonedTd.packetMeta.outwardDate = today;
+      }
+      const saved = saveTour({
+        id: global.SS_STORE.genUuid(),
+        academic_year: (st.school && st.school.academic_year) || '2026-27',
+        tour_title: title,
+        from_date: fromD,
+        to_date: toD < fromD ? fromD : toD,
+        district: sourceTour.district || '',
+        status: 'PLANNING',
+        tour_data: clonedTd
+      });
+      global.SS_UI.closeModal();
+      if (saved) {
+        activeTourId = saved.id;
+        viewMode = 'workspace';
+        activeSection = '';
+        global.SS_UI.showToast(gu ? '📋 પ્રવાસની નવી કોપી બની ગઈ!' : '📋 Tour duplicated!', 'success');
         refresh();
       }
     });
@@ -1896,7 +2078,13 @@
       smcResDate: v('pm-resdt', pm.smcResDate || todayIso()),
       deoAddressee: v('pm-deo', pm.deoAddressee || '').trim(),
       policeStation: v('pm-pol', pm.policeStation || '').trim(),
-      rtoOffice: v('pm-rto', pm.rtoOffice || '').trim()
+      rtoOffice: v('pm-rto', pm.rtoOffice || '').trim(),
+      budgetGrant: v('pm-bgrant', pm.budgetGrant || ''),
+      budgetBus: v('pm-bbus', pm.budgetBus || ''),
+      budgetFood: v('pm-bfood', pm.budgetFood || ''),
+      budgetEntry: v('pm-bentry', pm.budgetEntry || ''),
+      budgetStay: v('pm-bstay', pm.budgetStay || ''),
+      budgetOther: v('pm-bother', pm.budgetOther || '')
     });
   }
 
@@ -1914,7 +2102,14 @@
     };
 
     container.addEventListener('change', function (e) {
-      if (e.target.id === 'tr-sec-switch') {
+      if (e.target.id === 'tr-tour-switch') {
+        activeTourId = e.target.value;
+        activeBusId = '';
+        activeCpId = '';
+        selectedSeatKey = '';
+        selectedDocIds = null;
+        refresh();
+      } else if (e.target.id === 'tr-sec-switch') {
         activeSection = e.target.value;
         selectedSeatKey = '';
         refresh();
@@ -1991,6 +2186,8 @@
         tour.tour_data.parentMeetingDate = document.getElementById('td-pmeet').value || '';
         tour.tour_data.defaultFee = Math.max(0, Number(document.getElementById('td-fee').value) || 0);
         tour.tour_data.venues = (document.getElementById('td-venues').value || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+        const itemsEl = document.getElementById('td-items');
+        if (itemsEl) tour.tour_data.itemsToCarry = (itemsEl.value || '').split(/[\n,]/).map(function (s) { return s.trim(); }).filter(Boolean);
         tour.tour_data.riskyVenue = document.getElementById('td-risky').value;
         tour.tour_data.riskyVenueNote = (document.getElementById('td-risky-note').value || '').trim();
 
@@ -2017,7 +2214,7 @@
       if (act === 'open-tour') {
         activeTourId = id;
         viewMode = 'workspace';
-        activeSection = 'details';
+        activeSection = '';
         selectedSeatKey = '';
         refresh();
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2031,11 +2228,26 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
+      if (act === 'open-sec') {
+        activeSection = val || 'details';
+        selectedSeatKey = '';
+        refresh();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (act === 'back-tour-menu') {
+        activeSection = '';
+        selectedSeatKey = '';
+        refresh();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
 
       const tour = getTour();
       if (!tour) return;
 
-      if (act === 'del-tour') {
+      if (act === 'dup-tour') { openDuplicateTourModal(tour, st); }
+      else if (act === 'del-tour') {
         global.SS_UI.openConfirm(gu ? 'આ પ્રવાસ દૂર કરવો છે?' : 'Delete School Tour?', gu ? 'આ પ્રવાસની તમામ વિગતો કાયમ માટે દૂર થશે.' : 'Permanently delete this school tour?', function () {
           global.SS_STORE.deleteRow('school_tours', tour.id);
           viewMode = 'hub';
@@ -2072,6 +2284,15 @@
         const cur = tour.tour_data.studentMeta[id] || {};
         tour.tour_data.studentMeta[id] = Object.assign({}, cur, { feePaid: !cur.feePaid });
         saveTour(tour); refresh();
+      }
+      else if (act === 'edit-med') {
+        const cur = tour.tour_data.studentMeta[id] || {};
+        const note = window.prompt(gu ? 'વિદ્યાર્થીની આરોગ્ય / એલર્જી / બસ મુસાફરી નોંધ (ખાલી રાખવા Cancel/ખાલી કરો):' : 'Student Medical / Allergy / Motion-sickness note:', cur.medicalNote || '');
+        if (note !== null) {
+          tour.tour_data.studentMeta[id] = Object.assign({}, cur, { medicalNote: note.trim() });
+          saveTour(tour);
+          refresh();
+        }
       }
       else if (act === 'remove-stu') {
         if (val === 'gr') tour.tour_data.grStudentIds = (tour.tour_data.grStudentIds || []).filter(function (x) { return x !== id; });
@@ -2218,6 +2439,14 @@
         const txt = buildBroadcastText(val, tour, res, st, waDelayMins);
         await copyTourText(txt, gu ? '📋 WhatsApp સંદેશ કોપી થયો!' : '📋 Broadcast message copied!');
       }
+      else if (act === 'wa-stu-png') {
+        const res = resolveTourRoster(tour, st);
+        const stu = res.students.find(function (s) { return s.id === id; });
+        if (!stu || !global.SS_TOUR_PDF) return;
+        const sl = computeSeatLookup(tour);
+        const buddy = (sl[stu.id] && sl[stu.id].buddyId) ? res.students.find(function (x) { return x.id === sl[stu.id].buddyId; }) : null;
+        await global.SS_TOUR_PDF.downloadStudentTripCardPng(stu, sl[stu.id], buddy, tour, res, st);
+      }
       else if (act === 'wa-stu-copy') {
         const res = resolveTourRoster(tour, st);
         const stu = res.students.find(function (s) { return s.id === id; });
@@ -2270,5 +2499,13 @@
     });
   }
 
-  global.SS_MOD_TOUR = { render: render };
+  global.SS_MOD_TOUR = {
+    render: render,
+    normalizeTour: normalizeTour,
+    resolveTourRoster: resolveTourRoster,
+    buildBusLayout: buildBusLayout,
+    computeSeatLookup: computeSeatLookup,
+    computeTripFinancials: computeTripFinancials,
+    exportAccountsExcel: exportAccountsExcel
+  };
 })(window);
