@@ -26,21 +26,18 @@
     omr:        { icon: '📷',  key: 'navOmr' },
     principal:  { icon: '🎖️',  key: 'navPrincipal' },
     reports:    { icon: '📄',  key: 'navReports' },
-    setting: { icon: '⚙️',  key: 'navSetting' },
-    manual:  { icon: '📖',  key: 'navManual' }
+    setting: { icon: '⚙️',  key: 'navSetting' }
   };
 
   const EXTRA_I18N = {
     gu: {
       navTour: 'શાળા પ્રવાસ',
-      navManual: 'માર્ગદર્શિકા',
       authGuideDivider: 'માર્ગદર્શિકા',
       btnOpenManual: 'સિસ્ટમ ઉપયોગ માર્ગદર્શિકા (User Manual — GU / EN)',
       manualCaption: 'લોગિન, પ્રથમ સેટઅપ અને તમામ વિભાગોની સ્ટેપ-બાય-સ્ટેપ ગુજરાતી અને અંગ્રેજી માર્ગદર્શિકા અહીં વાંચો.'
     },
     en: {
       navTour: 'School Tours',
-      navManual: 'User Manual',
       authGuideDivider: 'USER GUIDE',
       btnOpenManual: 'System User Manual (Bilingual GU / EN)',
       manualCaption: 'Read the step-by-step Gujarati & English guide for UDISE sign-up, initial setup, and all modules.'
@@ -298,8 +295,7 @@
       omr:        global.SS_MOD_OMR,
       principal:  global.SS_MOD_PRINCIPAL,
       reports:    global.SS_MOD_REPORTS,
-      setting: global.SS_MOD_SETTING,
-      manual:  global.SS_MOD_MANUAL
+      setting: global.SS_MOD_SETTING
     };
 
     const mod = moduleMap[currentRoute] || global.SS_MOD_HOME;
