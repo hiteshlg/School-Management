@@ -47,6 +47,79 @@
     global.SS_UI.showToast(cleanName + '.csv ડાઉનલોડ થયું!', 'info');
   }
 
+  function getGrMismatchLabel(s, isGu) {
+    if (!s) return '';
+    const norm = function (v) { return String(v || '').trim().replace(/\s+/g, ' ').toUpperCase(); };
+    const grN = norm(s.full_name_en);
+    const idN = norm(s.id_card_name);
+    const nameDiff = Boolean(idN && grN && idN !== grN);
+    const grD = String(s.dob || '').slice(0, 10);
+    const idD = String(s.id_card_dob || '').slice(0, 10);
+    const dobDiff = Boolean(/^\d{4}-\d{2}-\d{2}$/.test(grD) && /^\d{4}-\d{2}-\d{2}$/.test(idD) && grD !== idD);
+    if (!nameDiff && !dobDiff) return '';
+    const parts = [];
+    if (nameDiff) parts.push(isGu ? 'નામ અલગ' : 'Name Mismatch');
+    if (dobDiff) parts.push(isGu ? 'જન્મ તા. અલગ' : 'DOB Mismatch');
+    return parts.join(' + ');
+  }
+
+  function buildGrRowObject(s, idx, calc, ay, lang) {
+    const isGu = lang === 'gu';
+    const age = calc.calculateAgeAsOfJuly31(s.dob, ay);
+    return {
+      'Sr No': idx + 1,
+      'GR No': s.gr_no || '',
+      'Status': String(s.status || '').toUpperCase(),
+      'Full Name (GU)': s.full_name_gu || '',
+      'Full Name (EN)': s.full_name_en || '',
+      'Std': s.standard || '',
+      'Stream': s.stream || '-',
+      'Div': s.division || '',
+      'Roll No': s.roll_no || '',
+      'Gender': s.gender || '',
+      'Father Name': s.father_name || '',
+      'DOB': calc.formatDisplayDate(s.dob),
+      'DOB in Words': calc.dobToWords(s.dob, lang),
+      'Age (31 July)': age ? (isGu ? age.gu : age.en) : '',
+      'Birthplace': s.birth_place || '',
+      'Admission Date': calc.formatDisplayDate(s.admission_date),
+      'Admitted Std': s.admitted_std || '',
+      'Previous School': s.previous_school || '',
+      'Native Place': s.native_place || '',
+      'Child UID': s.child_uid || '',
+      'APAAR ID': s.apaar_id || '',
+      'PEN ID': s.pen_id || '',
+      'Official ID Name': s.id_card_name || '',
+      'Official ID DOB': s.id_card_dob ? calc.formatDisplayDate(s.id_card_dob) : '',
+      'ID Mismatch': getGrMismatchLabel(s, isGu),
+      'Mother Name': s.mother_full_name || '',
+      'Mobile': s.contact_no || '',
+      'Mother Mobile': s.mother_mobile || '',
+      'Address': s.address || '',
+      'Village/City': s.village_city || '',
+      'Pincode': s.pincode || '',
+      'Category': s.category || '',
+      'Caste': s.caste || '',
+      'Religion': s.religion || '',
+      'Minority': s.minority_status || '',
+      'Blood Group': s.blood_group || '',
+      'Bank Name': s.bank_name || '',
+      'IFSC': s.ifsc_code || '',
+      'Account No': s.account_no || '',
+      'Ration Card': s.ration_card_no || '',
+      'BPL / AAY': s.bpl_status || 'None',
+      'NCC / NSS / Scouts': s.ncc_nss || 'None',
+      'Free Bicycle': s.free_bicycle || 'No',
+      'Prev Year Attendance': s.prev_year_attendance || '',
+      'Prev Year Result %': s.prev_year_pct || '',
+      'Board Seat No': s.board_seat_no || '',
+      'Board Reg No': s.board_reg_no || '',
+      'LC No': s.lc_no || '',
+      'Leaving Date': calc.formatDisplayDate(s.leaving_date),
+      'Leaving Reason': s.leaving_reason || ''
+    };
+  }
+
   function exportGrWorkbook(st, opts) {
     const options = opts || {};
     const calc = global.SS_GR_CALC;
@@ -62,23 +135,7 @@
 
     if (!options.onlyInwardOutward) {
       const masterRows = list.map(function (s, idx) {
-        const age = calc.calculateAgeAsOfJuly31(s.dob, ay);
-        return {
-          'Sr No': idx + 1, 'GR No': s.gr_no, 'Status': String(s.status || '').toUpperCase(),
-          'Full Name (GU)': s.full_name_gu, 'Full Name (EN)': s.full_name_en,
-          'Std': s.standard, 'Stream': s.stream || '-', 'Div': s.division, 'Roll No': s.roll_no, 'Gender': s.gender,
-          'Father Name': s.father_name, 'DOB': calc.formatDisplayDate(s.dob),
-          'DOB in Words': calc.dobToWords(s.dob, lang), 'Age (31 July)': age ? (lang === 'gu' ? age.gu : age.en) : '',
-          'Birthplace': s.birth_place, 'Admission Date': calc.formatDisplayDate(s.admission_date),
-          'Admitted Std': s.admitted_std, 'Previous School': s.previous_school, 'Native Place': s.native_place,
-          'Child UID': s.child_uid, 'APAAR ID': s.apaar_id, 'PEN ID': s.pen_id,
-          'Mother Name': s.mother_full_name, 'Mobile': s.contact_no, 'Mother Mobile': s.mother_mobile,
-          'Address': s.address, 'Village/City': s.village_city, 'Pincode': s.pincode,
-          'Category': s.category, 'Caste': s.caste, 'Religion': s.religion, 'Minority': s.minority_status,
-          'Blood Group': s.blood_group, 'Bank Name': s.bank_name, 'IFSC': s.ifsc_code, 'Account No': s.account_no,
-          'Ration Card': s.ration_card_no, 'Board Seat No': s.board_seat_no, 'Board Reg No': s.board_reg_no,
-          'LC No': s.lc_no, 'Leaving Date': calc.formatDisplayDate(s.leaving_date), 'Leaving Reason': s.leaving_reason
-        };
+        return buildGrRowObject(s, idx, calc, ay, lang);
       });
       sheets.push({ name: 'Master GR Register', rows: masterRows });
 
@@ -117,6 +174,62 @@
 
     const fname = options.onlyInwardOutward ? ('Inward_Outward_' + ay) : ('Master_GR_' + ay);
     exportSheets(sheets, fname);
+  }
+
+
+
+  function exportFilteredGrList(st, filteredStudents, filterMeta) {
+    const calc = global.SS_GR_CALC;
+    const lang = global.SS_I18N.getLang();
+    const isGu = lang === 'gu';
+    const school = (st && st.school) || {};
+    const ay = school.academic_year || '2026-27';
+    const list = Array.isArray(filteredStudents) ? filteredStudents : [];
+    const meta = filterMeta || {};
+
+    if (!list.length) {
+      global.SS_UI.showToast(isGu ? 'એક્સપોર્ટ કરવા માટે આ ફિલ્ટરમાં કોઈ વિદ્યાર્થી નથી.' : 'No students in current filter to export.', 'error');
+      return;
+    }
+
+    const rows = list.map(function (s, idx) {
+      return buildGrRowObject(s, idx, calc, ay, lang);
+    });
+
+    let boys = 0, girls = 0, mismatchCnt = 0, apaarPending = 0, penPending = 0, bplCnt = 0;
+    const catCnt = { GEN: 0, SC: 0, ST: 0, OBC: 0 };
+    list.forEach(function (s) {
+      if (s.gender === 'Boy') boys++;
+      else if (s.gender === 'Girl') girls++;
+      const c = catCnt[s.category] !== undefined ? s.category : 'GEN';
+      catCnt[c]++;
+      if (getGrMismatchLabel(s, isGu)) mismatchCnt++;
+      if (!String(s.apaar_id || '').trim()) apaarPending++;
+      if (!String(s.pen_id || '').trim()) penPending++;
+      if (s.bpl_status === 'BPL' || s.bpl_status === 'AAY') bplCnt++;
+    });
+
+    const summaryRows = [
+      { Metric: 'School Name', Value: school.school_name_en || school.school_name_gu || '' },
+      { Metric: 'UDISE Code', Value: school.udise_code || '' },
+      { Metric: 'Academic Year', Value: ay },
+      { Metric: 'Applied Filters', Value: meta.summaryLabel || 'All' },
+      { Metric: 'Total Students Exported', Value: list.length },
+      { Metric: 'Boys / Girls', Value: boys + ' / ' + girls },
+      { Metric: 'Category (GEN / SC / ST / OBC)', Value: catCnt.GEN + ' / ' + catCnt.SC + ' / ' + catCnt.ST + ' / ' + catCnt.OBC },
+      { Metric: 'BPL / AAY Students', Value: bplCnt },
+      { Metric: 'Official ID Mismatch Count', Value: mismatchCnt },
+      { Metric: 'APAAR ID Pending', Value: apaarPending },
+      { Metric: 'PEN ID Pending', Value: penPending },
+      { Metric: 'Exported On', Value: new Date().toISOString().slice(0, 10) }
+    ];
+
+    const tagPart = meta.fileTag ? ('_' + meta.fileTag) : '';
+    const fname = 'GR_Filtered' + tagPart + '_' + ay;
+    exportSheets([
+      { name: 'Filtered GR List', rows: rows },
+      { name: 'Filter Summary', rows: summaryRows }
+    ], fname);
   }
 
 
@@ -803,6 +916,7 @@
   global.SS_EXCEL = {
     exportSheets,
     exportGrWorkbook,
+    exportFilteredGrList,
     exportResultWorkbook,
     exportFinanceWorkbook,
     exportAttendanceWorkbook,
