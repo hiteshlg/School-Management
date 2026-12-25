@@ -1,0 +1,238 @@
+/* ==========================================================================
+   CORE CALCULATION SELF-TEST SUITE (v2.8.2 — 100% RAM-ISOLATED DIAGNOSTICS)
+   Verifies Result Marks (Blank/0/AB/0.5/Grades/Rank), GR Tarij, Age on 31 July,
+   Timetable Clash Detection, Auto-Proxy, Finance Ledger & Ops Attendance.
+   Never reads or modifies live school data in localStorage or Supabase.
+   ========================================================================== */
+(function (global) {
+  'use strict';
+
+  function runAll() {
+    const results = [];
+    function record(id, nameEn, nameGu, fn) {
+      try {
+        const out = fn();
+        results.push({
+          id: id,
+          nameEn: nameEn,
+          nameGu: nameGu,
+          pass: Boolean(out && out.pass),
+          detail: (out && out.detail) || ''
+        });
+      } catch (err) {
+        results.push({
+          id: id,
+          nameEn: nameEn,
+          nameGu: nameGu,
+          pass: false,
+          detail: 'Exception: ' + (err && err.message ? err.message : String(err))
+        });
+      }
+    }
+
+    // Synthetic school fixture shared across isolated tests
+    const synSchool = {
+      academic_year: '2026-27',
+      grade_cutoffs: { A: 80, B: 60, C: 45, D: 33 },
+      diagnostic_cutoffs: { excellent: 80, good: 60, average: 40 },
+      remark_templates: { en: {}, gu: {} }
+    };
+
+    const synSpecSec = {
+      subject: { id: 'sub1', name_en: 'English', name_gu: 'અંગ્રેજી', part: 'A' },
+      rule: {
+        mode: 'sections',
+        written_max: 50,
+        internal_max: 0,
+        passing_marks: 17,
+        sections: { A: 10, B: 10, C: 10, D: 10, E: 10 }
+      },
+      totalMax: 50
+    };
+
+    // TEST 1: Result Marks — Blank vs 0 vs AB distinction
+    record('res_blank_zero_ab', 'Result: Blank vs 0 vs AB Distinction', 'પરિણામ: ખાલી vs 0 vs AB તફાવત', function () {
+      const rc = global.SS_RES_CALC;
+      if (!rc) return { pass: false, detail: 'SS_RES_CALC not loaded' };
+      const blankEv = rc.evaluateSubjectMark(
+        { sec_a: null, sec_b: null, sec_c: null, sec_d: null, sec_e: null, direct_obtained: null, is_absent: false },
+        synSpecSec, 'term1', synSchool
+      );
+      const zeroEv = rc.evaluateSubjectMark(
+        { sec_a: 0, sec_b: 0, sec_c: 0, sec_d: 0, sec_e: 0, direct_obtained: null, is_absent: false },
+        synSpecSec, 'term1', synSchool
+      );
+      const abEv = rc.evaluateSubjectMark(
+        { sec_a: null, sec_b: null, sec_c: null, sec_d: null, sec_e: null, direct_obtained: null, is_absent: true },
+        synSpecSec, 'term1', synSchool
+      );
+      const ok = blankEv.status === 'blank' && blankEv.totalObt === null &&
+                 zeroEv.status !== 'blank' && zeroEv.totalObt === 0 && zeroEv.passed === false &&
+                 abEv.isAbsent === true && abEv.status === 'absent';
+      return {
+        pass: ok,
+        detail: 'Blank=' + blankEv.status + ' | Zero=' + zeroEv.totalObt + ' (pass:' + zeroEv.passed + ') | AB=' + abEv.status
+      };
+    });
+
+    // TEST 2: Result Marks — 0.5 Half-Mark Precision
+    record('res_half_marks', 'Result: 0.5 Half-Mark Summation & %', 'પરિણામ: 0.5 અર્ધ-ગુણ સરવાળો અને %', function () {
+      const rc = global.SS_RES_CALC;
+      if (!rc) return { pass: false, detail: 'SS_RES_CALC not loaded' };
+      const ev = rc.evaluateSubjectMark(
+        { sec_a: 8.5, sec_b: 7.5, sec_c: 9.5, sec_d: 6.5, sec_e: 8.0, is_absent: false },
+        synSpecSec, 'term1', synSchool
+      );
+      const ok = ev.totalObt === 40 && Math.abs(ev.pct - 80) < 0.01 && ev.grade === 'A';
+      return { pass: ok, detail: 'Obt=' + ev.totalObt + '/50, Pct=' + ev.pct + '%, Grade=' + ev.grade };
+    });
+
+    // TEST 3: Result Marks — Grade Cut-off Boundaries (80/60/45/33)
+    record('res_grade_cutoffs', 'Result: Grade Cut-Off Boundaries (A–E)', 'પરિણામ: ગ્રેડ કટ-ઓફ સીમાઓ (A–E)', function () {
+      const rc = global.SS_RES_CALC;
+      if (!rc) return { pass: false, detail: 'SS_RES_CALC not loaded' };
+      const spec100 = {
+        subject: { id: 's100', name_en: 'Maths', part: 'A' },
+        rule: { mode: 'direct', written_max: 100, internal_max: 0, passing_marks: 33, sections: {} },
+        totalMax: 100
+      };
+      const checks = [
+        { m: 80, g: 'A' }, { m: 79.5, g: 'B' }, { m: 60, g: 'B' },
+        { m: 45, g: 'C' }, { m: 33, g: 'D' }, { m: 32.5, g: 'E' }
+      ];
+      const out = checks.map(function (c) {
+        const ev = rc.evaluateSubjectMark({ direct_obtained: c.m, is_absent: false }, spec100, 'term1', synSchool);
+        return { m: c.m, want: c.g, got: ev.grade, ok: ev.grade === c.g };
+      });
+      const ok = out.every(function (x) { return x.ok; });
+      return { pass: ok, detail: out.map(function (x) { return x.m + '→' + x.got; }).join(', ') };
+    });
+
+    // TEST 4: Result — Class Ledger Ranking & Absent Exclusion
+    record('res_ranking', 'Result: Class Ledger Ranking & Absent Handling', 'પરિણામ: વર્ગ રેન્ક અને ગેરહાજર ગણતરી', function () {
+      const rc = global.SS_RES_CALC;
+      if (!rc) return { pass: false, detail: 'SS_RES_CALC not loaded' };
+      const synState = {
+        school: synSchool,
+        classes: [{ id: 'c1', standard: '9', division: 'A', stream: '', t1_max: 50, t2_max: 50, ann_written_max: 80, ann_internal_max: 20 }],
+        subjects: [{ id: 'sub1', name_en: 'English', name_gu: 'અંગ્રેજી', part: 'A' }],
+        class_subject_map: [{ id: 'm1', class_id: 'c1', subject_id: 'sub1', exam_rules: { term1: { mode: 'direct', written_max: 50, passing_marks: 17 } } }],
+        students: [
+          { id: 'u1', gr_no: '1', roll_no: '1', class_id: 'c1', standard: '9', division: 'A', status: 'active', full_name_en: 'A', gender: 'Boy', category: 'GEN' },
+          { id: 'u2', gr_no: '2', roll_no: '2', class_id: 'c1', standard: '9', division: 'A', status: 'active', full_name_en: 'B', gender: 'Girl', category: 'SC' },
+          { id: 'u3', gr_no: '3', roll_no: '3', class_id: 'c1', standard: '9', division: 'A', status: 'active', full_name_en: 'C', gender: 'Boy', category: 'OBC' }
+        ],
+        res_marks: [
+          { academic_year: '2026-27', exam_type: 'term1', class_id: 'c1', student_id: 'u1', subject_id: 'sub1', direct_obtained: 45, is_absent: false },
+          { academic_year: '2026-27', exam_type: 'term1', class_id: 'c1', student_id: 'u2', subject_id: 'sub1', direct_obtained: 30, is_absent: false },
+          { academic_year: '2026-27', exam_type: 'term1', class_id: 'c1', student_id: 'u3', subject_id: 'sub1', direct_obtained: null, is_absent: true }
+        ],
+        res_student_meta: []
+      };
+      const res = rc.computeClassResult(synState, 'c1', 'term1');
+      const r1 = res.rows.find(function (r) { return r.student.id === 'u1'; });
+      const r2 = res.rows.find(function (r) { return r.student.id === 'u2'; });
+      const r3 = res.rows.find(function (r) { return r.student.id === 'u3'; });
+      const ok = Boolean(r1 && r1.rank === 1 && r2 && r2.rank === 2 && r3 && !r3.rank);
+      return { pass: ok, detail: 'R1=' + (r1 && r1.rank) + ', R2=' + (r2 && r2.rank) + ', AB_Rank=' + (r3 && r3.rank ? r3.rank : 'none') };
+    });
+
+    // TEST 5: GR Tarij Reconciliation Equation
+    record('gr_tarij', 'GR Tarij: Opening + Admissions − LC = Active', 'GR તારીજ: ઉઘડતી + પ્રવેશ − LC = ચાલુ', function () {
+      const gc = global.SS_GR_CALC;
+      if (!gc) return { pass: false, detail: 'SS_GR_CALC not loaded' };
+      const stus = [
+        { id: '1', gr_no: '101', status: 'active', gender: 'Boy', standard: '9', division: 'A', category: 'GEN', admission_date: '2025-06-15', admission_source: 'opening' },
+        { id: '2', gr_no: '102', status: 'active', gender: 'Girl', standard: '9', division: 'A', category: 'SC', admission_date: '2026-06-20', admission_source: 'other_school_lc' },
+        { id: '3', gr_no: '103', status: 'lc_issued', gender: 'Boy', standard: '9', division: 'A', category: 'OBC', admission_date: '2025-06-15', admission_source: 'opening', leaving_date: '2026-07-10', leaving_category: 'lc_issued' }
+      ];
+      const tj = gc.computeTarij(stus, '2026-27', null, 'july31');
+      const ok = Boolean(tj.isReconciled && tj.activeTotal === 2 && tj.grTarij.netInspectionStrength === 2);
+      return { pass: ok, detail: 'Active=' + tj.activeTotal + ', NetTarij=' + tj.grTarij.netInspectionStrength + ', Reconciled=' + tj.isReconciled };
+    });
+
+    // TEST 6: GR Age Calculation as of 31 July
+    record('gr_age_july31', 'GR: Exact Age as of 31 July Cutoff', 'GR: 31 જુલાઈ મુજબ ચોક્કસ ઉંમર', function () {
+      const gc = global.SS_GR_CALC;
+      if (!gc) return { pass: false, detail: 'SS_GR_CALC not loaded' };
+      const age = gc.calculateAgeAsOfJuly31('2012-07-31', '2026-27');
+      const ok = Boolean(age && age.years === 14 && age.months === 0 && age.days === 0);
+      return { pass: ok, detail: age ? (age.years + 'Y ' + age.months + 'M ' + age.days + 'D') : 'null' };
+    });
+
+    // TEST 7: Timetable — Hard Teacher-Clash Detection
+    record('tt_clash', 'Timetable: Double-Booked Teacher Clash Detection', 'ટાઇમટેબલ: ડબલ-બુક શિક્ષક ક્લેશ ચકાસણી', function () {
+      const tt = global.SS_TIMETABLE;
+      if (!tt) return { pass: false, detail: 'SS_TIMETABLE not loaded' };
+      const synSt = {
+        staff: [{ id: 't1', name_en: 'T1', is_active: true, weekly_period_limit: 36 }],
+        classes: [
+          { id: 'c1', standard: '9', division: 'A', class_teacher_id: 't1' },
+          { id: 'c2', standard: '10', division: 'A', class_teacher_id: '' }
+        ],
+        subjects: [{ id: 's1', name_en: 'English', part: 'A' }],
+        class_subject_map: [
+          { class_id: 'c1', subject_id: 's1', teacher_id: 't1', periods_per_week: 6 },
+          { class_id: 'c2', subject_id: 's1', teacher_id: 't1', periods_per_week: 6 }
+        ]
+      };
+      const grid = tt.createBlankGrid(synSt.classes);
+      grid.c1.Monday[0] = { subject_id: 's1', teacher_id: 't1', locked: false };
+      grid.c2.Monday[0] = { subject_id: 's1', teacher_id: 't1', locked: false };
+      const val = tt.validateGrid(grid, synSt);
+      const ok = Boolean(val && Array.isArray(val.violations) && val.violations.length > 0);
+      return { pass: ok, detail: 'Violations detected=' + (val && val.violations ? val.violations.length : 0) };
+    });
+
+    // TEST 8: Timetable — Auto-Proxy Excludes Absent Teacher & Picks Free Staff
+    record('tt_proxy', 'Auto-Proxy: Excludes Absent Staff & Assigns Free Teacher', 'ઓટો-પ્રોક્સી: ગેરહાજર શિક્ષક બાદ અને ખાલી શિક્ષક પસંદગી', function () {
+      const tt = global.SS_TIMETABLE;
+      if (!tt) return { pass: false, detail: 'SS_TIMETABLE not loaded' };
+      const synSt = {
+        staff: [
+          { id: 't1', name_en: 'AbsentTr', is_active: true, weekly_period_limit: 36 },
+          { id: 't2', name_en: 'FreeTr', is_active: true, weekly_period_limit: 36 }
+        ],
+        classes: [{ id: 'c1', standard: '9', division: 'A', class_teacher_id: 't1' }],
+        subjects: [{ id: 's1', name_en: 'English', part: 'A' }],
+        class_subject_map: [{ class_id: 'c1', subject_id: 's1', teacher_id: 't1', periods_per_week: 6 }]
+      };
+      const grid = tt.createBlankGrid(synSt.classes);
+      grid.c1.Monday[0] = { subject_id: 's1', teacher_id: 't1', locked: false };
+      const rec = { grid_data: grid, timing_config: tt.createDefaultTimingConfig() };
+      // 2026-12-28 is a Monday
+      const prx = tt.generateAutoProxies(synSt, rec, '2026-12-28', ['t1']);
+      const a0 = prx && prx.arrangements && prx.arrangements[0];
+      const ok = Boolean(prx && prx.ok && a0 && a0.proxy_teacher_id === 't2');
+      return { pass: ok, detail: 'Assigned=' + (a0 ? a0.proxy_teacher_id : 'none') + ' (expected t2)' };
+    });
+
+    // TEST 9: Finance 8-Test Accounting Engine Rollup
+    record('fin_suite', 'Finance Engine: 8 Accounting & Zero-Overlap Tests', 'હિસાબ એન્જિન: 8 ઓવરલેપ-પ્રૂફ ગણતરી ટેસ્ટ', function () {
+      if (!global.SS_FIN_CALC || typeof global.SS_FIN_CALC.runSelfDiagnostics !== 'function') {
+        return { pass: false, detail: 'SS_FIN_CALC diagnostics unavailable' };
+      }
+      const d = global.SS_FIN_CALC.runSelfDiagnostics();
+      return { pass: Boolean(d.allPassed), detail: d.passedCount + ' / ' + d.totalCount + ' passed' };
+    });
+
+    // TEST 10: Operations 8-Test Attendance & Principal Rollup
+    record('ops_suite', 'Ops Engine: 8 Attendance, Holiday & Principal Tests', 'હાજરી અને આચાર્ય એન્જિન: 8 ચોકસાઈ ટેસ્ટ', function () {
+      if (!global.SS_OPS_CALC || typeof global.SS_OPS_CALC.runOpsSelfDiagnostics !== 'function') {
+        return { pass: false, detail: 'SS_OPS_CALC diagnostics unavailable' };
+      }
+      const d = global.SS_OPS_CALC.runOpsSelfDiagnostics();
+      return { pass: Boolean(d.allPassed), detail: d.passedCount + ' / ' + d.totalCount + ' passed' };
+    });
+
+    const passedCount = results.filter(function (r) { return r.pass; }).length;
+    return {
+      allPassed: passedCount === results.length,
+      passedCount: passedCount,
+      totalCount: results.length,
+      results: results
+    };
+  }
+
+  global.SS_SELFTEST = { runAll: runAll };
+})(window);

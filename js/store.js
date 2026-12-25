@@ -35,11 +35,23 @@
     tt_proxies:        'school_id,proxy_date'
   };
 
-  // Ensure parent tables sync before child tables with FK references (e.g. classes -> att_student_daily)
+  // Complete FK dependency order across all 44 tables (parents sync BEFORE children; deletes run in reverse)
   const TABLE_SYNC_PRIORITY = {
-    staff: 1, classes: 2, subjects: 3, class_subject_map: 4, students: 5,
-    fin_grants: 6, fin_donors: 7, fin_bills: 8, fin_transactions: 9,
-    act_events: 10, omr_tests: 11
+    // Level 1: Root entities
+    staff: 1, classes: 2, subjects: 3, smc_members: 4, smc_meetings: 5, att_holidays: 6,
+    // Level 2: Direct school/class/staff/subject tables
+    class_subject_map: 10, timetables: 11, students: 12,
+    fin_grants: 13, fin_donors: 14, act_events: 15, omr_tests: 16, school_tours: 17,
+    prn_circulars: 18, prn_meetings: 19, prn_logs: 20, prn_notices: 21,
+    prn_visitors: 22, prn_movements: 23, smc_work_plan: 24, pta_meetings: 25,
+    tarij_overrides: 26, res_exam_plans: 27,
+    // Level 3: Child tables referencing students / classes / staff / tests / grants
+    fin_bills: 30, gr_divyang: 31, staff_leaves: 32, staff_trainings: 33,
+    staff_comp_offs: 34, tt_proxies: 35, att_student_daily: 36, att_staff_daily: 37,
+    cls_notes: 38, cls_performance: 39, bal_samitis: 40, smc_resolutions: 41,
+    act_awards: 42, omr_results: 43, res_marks: 44, res_student_meta: 45,
+    // Level 4: Leaf financial ledger & stock tables referencing bills/grants/donors
+    fin_transactions: 50, fin_assets: 51, fin_consumables: 52, fin_reconciliations: 53
   };
 
   const ARRAY_TABLES = [
@@ -365,13 +377,29 @@
         const batch = pendingOps.slice();
         pendingOps = [];
 
-        // Order parent tables before child tables (e.g. classes before att_student_daily)
+        // Order safely: 1) Deletes (child -> parent, REVERSAL first), 2) School, 3) Upserts (parent -> child, REVERSAL last)
         batch.sort(function (a, b) {
-          if (a.type === 'school' && b.type !== 'school') return -1;
-          if (b.type === 'school' && a.type !== 'school') return 1;
-          const pa = TABLE_SYNC_PRIORITY[a.table] || 50;
-          const pb = TABLE_SYNC_PRIORITY[b.table] || 50;
-          return pa - pb;
+          const rankType = function (t) { return t === 'delete' ? 0 : t === 'school' ? 1 : 2; };
+          const ra = rankType(a.type), rb = rankType(b.type);
+          if (ra !== rb) return ra - rb;
+          const pa = TABLE_SYNC_PRIORITY[a.table] || 60;
+          const pb = TABLE_SYNC_PRIORITY[b.table] || 60;
+          if (a.type === 'delete') {
+            if (pa !== pb) return pb - pa; // child tables deleted BEFORE parent tables
+            if (a.table === 'fin_transactions' && b.table === 'fin_transactions') {
+              const aRev = a.isReversal ? 0 : 1;
+              const bRev = b.isReversal ? 0 : 1;
+              return aRev - bRev; // delete REVERSAL rows before original transaction
+            }
+            return 0;
+          }
+          if (pa !== pb) return pa - pb; // parent tables upserted BEFORE child tables
+          if (a.table === 'fin_transactions' && b.table === 'fin_transactions') {
+            const aRev = (a.row && a.row.tx_type === 'REVERSAL') ? 1 : 0;
+            const bRev = (b.row && b.row.tx_type === 'REVERSAL') ? 1 : 0;
+            return aRev - bRev; // upsert parent transaction before REVERSAL row
+          }
+          return 0;
         });
 
         const failed = [];
@@ -531,6 +559,45 @@
     emitChange();
   }
 
+  async function fetchAllRowsPaginated(supabaseClient, table, schoolId, orderCol) {
+    const PAGE_SIZE = 1000;
+    const MAX_PAGES = 50; // Safety ceiling: 50,000 rows per table
+    let allRows = [];
+
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const from = page * PAGE_SIZE;
+      const to = from + PAGE_SIZE - 1;
+      let query = supabaseClient.from(table).select('*').eq('school_id', schoolId);
+      if (orderCol) query = query.order(orderCol, { ascending: true });
+      query = query.order('id', { ascending: true }).range(from, to);
+
+      const res = await query;
+      if (res.error) return { data: null, error: res.error };
+      const chunk = Array.isArray(res.data) ? res.data : [];
+      allRows = allRows.concat(chunk);
+      if (chunk.length < PAGE_SIZE) break;
+    }
+    return { data: allRows, error: null };
+  }
+
+  async function hydrateTableGroupSafe(supabaseClient, schoolId, tables, groupLabel) {
+    try {
+      const queries = await Promise.all(tables.map(function (tbl) {
+        return fetchAllRowsPaginated(supabaseClient, tbl, schoolId, null);
+      }));
+      queries.forEach(function (q, idx) {
+        const tbl = tables[idx];
+        if (!q.error && Array.isArray(q.data)) {
+          state[tbl] = q.data;
+        } else if (q.error) {
+          console.warn(groupLabel + ' table hydrate skipped (' + tbl + '):', q.error.message || q.error);
+        }
+      });
+    } catch (grpErr) {
+      console.warn(groupLabel + ' hydrate warning:', grpErr);
+    }
+  }
+
   async function hydrateFromCloud(supabaseClient, schoolId, udise) {
     if (!supabaseClient || !schoolId) return state;
     if (!state || activeUdise !== udise) loadLocalCache(udise, schoolId);
@@ -544,16 +611,16 @@
     try {
       const queries = await Promise.all([
         supabaseClient.from('schools').select('*').eq('school_id', schoolId).maybeSingle(),
-        supabaseClient.from('staff').select('*').eq('school_id', schoolId).order('sort_order'),
-        supabaseClient.from('classes').select('*').eq('school_id', schoolId).order('sort_order'),
-        supabaseClient.from('subjects').select('*').eq('school_id', schoolId).order('sort_order'),
-        supabaseClient.from('class_subject_map').select('*').eq('school_id', schoolId),
-        supabaseClient.from('timetables').select('*').eq('school_id', schoolId),
-        supabaseClient.from('students').select('*').eq('school_id', schoolId),
-        supabaseClient.from('tarij_overrides').select('*').eq('school_id', schoolId),
-        supabaseClient.from('res_exam_plans').select('*').eq('school_id', schoolId),
-        supabaseClient.from('res_marks').select('*').eq('school_id', schoolId),
-        supabaseClient.from('res_student_meta').select('*').eq('school_id', schoolId)
+        fetchAllRowsPaginated(supabaseClient, 'staff', schoolId, 'sort_order'),
+        fetchAllRowsPaginated(supabaseClient, 'classes', schoolId, 'sort_order'),
+        fetchAllRowsPaginated(supabaseClient, 'subjects', schoolId, 'sort_order'),
+        fetchAllRowsPaginated(supabaseClient, 'class_subject_map', schoolId, null),
+        fetchAllRowsPaginated(supabaseClient, 'timetables', schoolId, null),
+        fetchAllRowsPaginated(supabaseClient, 'students', schoolId, null),
+        fetchAllRowsPaginated(supabaseClient, 'tarij_overrides', schoolId, null),
+        fetchAllRowsPaginated(supabaseClient, 'res_exam_plans', schoolId, null),
+        fetchAllRowsPaginated(supabaseClient, 'res_marks', schoolId, null),
+        fetchAllRowsPaginated(supabaseClient, 'res_student_meta', schoolId, null)
       ]);
 
       const firstErr = queries.find(function (q) { return q.error; });
@@ -579,124 +646,14 @@
       state.res_marks = queries[9].data || [];
       state.res_student_meta = queries[10].data || [];
 
-      // Phase 7 Finance tables — hydrated safely so Phase 0-6 still syncs cleanly even before SQL migration
-      try {
-        const finQueries = await Promise.all(FIN_TABLES.map(function (tbl) {
-          return supabaseClient.from(tbl).select('*').eq('school_id', schoolId);
-        }));
-        finQueries.forEach(function (q, idx) {
-          const tbl = FIN_TABLES[idx];
-          if (!q.error && Array.isArray(q.data)) {
-            state[tbl] = q.data;
-          } else if (q.error) {
-            console.warn('Finance table hydrate skipped (' + tbl + '):', q.error.message || q.error);
-          }
-        });
-      } catch (finErr) {
-        console.warn('Finance hydrate warning (run sql/phase7_finance.sql in Supabase):', finErr);
-      }
-
-      // Phase 8 Operations tables (Attendance, Class Mgmt, Principal) — hydrated safely
-      try {
-        const opsQueries = await Promise.all(OPS_TABLES.map(function (tbl) {
-          return supabaseClient.from(tbl).select('*').eq('school_id', schoolId);
-        }));
-        opsQueries.forEach(function (q, idx) {
-          const tbl = OPS_TABLES[idx];
-          if (!q.error && Array.isArray(q.data)) {
-            state[tbl] = q.data;
-          } else if (q.error) {
-            console.warn('Ops table hydrate skipped (' + tbl + '):', q.error.message || q.error);
-          }
-        });
-      } catch (opsErr) {
-        console.warn('Phase 8 hydrate warning (run sql/phase8_ops.sql in Supabase):', opsErr);
-      }
-
-      // Phase 8.5 Stabilisation Patch tables (Class Performance, Notices, Visitors, Movements) — hydrated safely
-      try {
-        const p85Queries = await Promise.all(PATCH85_TABLES.map(function (tbl) {
-          return supabaseClient.from(tbl).select('*').eq('school_id', schoolId);
-        }));
-        p85Queries.forEach(function (q, idx) {
-          const tbl = PATCH85_TABLES[idx];
-          if (!q.error && Array.isArray(q.data)) {
-            state[tbl] = q.data;
-          } else if (q.error) {
-            console.warn('Patch 8.5 table hydrate skipped (' + tbl + '):', q.error.message || q.error);
-          }
-        });
-      } catch (p85Err) {
-        console.warn('v1.2.1 hydrate warning (run sql/phase8_5_patch.sql in Supabase):', p85Err);
-      }
-
-      // v2.1 Academic & Staff Depth tables (Divyang, Staff Leaves, Trainings, Auto-Proxy) — hydrated safely
-      try {
-        const v21Queries = await Promise.all(V21_TABLES.map(function (tbl) {
-          return supabaseClient.from(tbl).select('*').eq('school_id', schoolId);
-        }));
-        v21Queries.forEach(function (q, idx) {
-          const tbl = V21_TABLES[idx];
-          if (!q.error && Array.isArray(q.data)) {
-            state[tbl] = q.data;
-          } else if (q.error) {
-            console.warn('v2.1 table hydrate skipped (' + tbl + '):', q.error.message || q.error);
-          }
-        });
-      } catch (v21Err) {
-        console.warn('v2.1 hydrate warning (run sql/phase9_v2_academic_staff.sql in Supabase):', v21Err);
-      }
-
-      // v2.2 Committees, Meetings & Comp-Off (વળતર રજા) tables — hydrated safely
-      try {
-        const v22Queries = await Promise.all(V22_TABLES.map(function (tbl) {
-          return supabaseClient.from(tbl).select('*').eq('school_id', schoolId);
-        }));
-        v22Queries.forEach(function (q, idx) {
-          const tbl = V22_TABLES[idx];
-          if (!q.error && Array.isArray(q.data)) {
-            state[tbl] = q.data;
-          } else if (q.error) {
-            console.warn('v2.2 table hydrate skipped (' + tbl + '):', q.error.message || q.error);
-          }
-        });
-      } catch (v22Err) {
-        console.warn('v2.2 hydrate warning (run sql/phase10_v2_committees_compoff.sql in Supabase):', v22Err);
-      }
-
-      // v2.3 Annual Activities (#12) & OMR SnapGrade (#16) tables — hydrated safely
-      try {
-        const v23Queries = await Promise.all(V23_TABLES.map(function (tbl) {
-          return supabaseClient.from(tbl).select('*').eq('school_id', schoolId);
-        }));
-        v23Queries.forEach(function (q, idx) {
-          const tbl = V23_TABLES[idx];
-          if (!q.error && Array.isArray(q.data)) {
-            state[tbl] = q.data;
-          } else if (q.error) {
-            console.warn('v2.3 table hydrate skipped (' + tbl + '):', q.error.message || q.error);
-          }
-        });
-      } catch (v23Err) {
-        console.warn('v2.3 hydrate warning (run sql/phase11_v23_activities_omr.sql in Supabase):', v23Err);
-      }
-
-      // v2.6 Shala Pravas (school_tours) — hydrated safely
-      try {
-        const v26Queries = await Promise.all(V26_TABLES.map(function (tbl) {
-          return supabaseClient.from(tbl).select('*').eq('school_id', schoolId);
-        }));
-        v26Queries.forEach(function (q, idx) {
-          const tbl = V26_TABLES[idx];
-          if (!q.error && Array.isArray(q.data)) {
-            state[tbl] = q.data;
-          } else if (q.error) {
-            console.warn('v2.6 table hydrate skipped (' + tbl + '):', q.error.message || q.error);
-          }
-        });
-      } catch (v26Err) {
-        console.warn('v2.6 hydrate warning (run sql/phase13_1_school_tours.sql in Supabase):', v26Err);
-      }
+      // Hydrate all extended module table groups safely with full pagination
+      await hydrateTableGroupSafe(supabaseClient, schoolId, FIN_TABLES, 'Finance');
+      await hydrateTableGroupSafe(supabaseClient, schoolId, OPS_TABLES, 'Phase 8 Ops');
+      await hydrateTableGroupSafe(supabaseClient, schoolId, PATCH85_TABLES, 'Patch 8.5');
+      await hydrateTableGroupSafe(supabaseClient, schoolId, V21_TABLES, 'v2.1');
+      await hydrateTableGroupSafe(supabaseClient, schoolId, V22_TABLES, 'v2.2');
+      await hydrateTableGroupSafe(supabaseClient, schoolId, V23_TABLES, 'v2.3');
+      await hydrateTableGroupSafe(supabaseClient, schoolId, V26_TABLES, 'v2.6');
 
       // CRITICAL: Never wipe unsynced local mutations (e.g. attendance marked offline or failed flush)
       if (pendingOps.length > 0) {
@@ -774,16 +731,74 @@
     };
   }
 
-  async function restoreFromBackupPayload(parsed) {
+  function validateBackupPayload(parsed) {
     if (!parsed || typeof parsed !== 'object' || !parsed.school) {
-      throw new Error('Invalid backup JSON format');
+      return { valid: false, reason: 'INVALID_FORMAT' };
     }
+    const backupUdise = String(parsed.udiseCode || (parsed.school && parsed.school.udise_code) || '').trim();
+    const currentUdise = String(activeUdise || '').trim();
+    const udiseMismatch = Boolean(backupUdise && currentUdise && backupUdise !== currentUdise);
+
+    let totalBackupRows = 0;
+    let totalWillDeleteRows = 0;
+    ARRAY_TABLES.forEach(function (tbl) {
+      const incoming = Array.isArray(parsed[tbl]) ? parsed[tbl] : [];
+      totalBackupRows += incoming.length;
+      const incomingIds = new Set(incoming.map(function (r) { return r && r.id; }).filter(Boolean));
+      const existing = (state && Array.isArray(state[tbl])) ? state[tbl] : [];
+      existing.forEach(function (oldRow) {
+        if (oldRow && oldRow.id && !incomingIds.has(oldRow.id)) {
+          totalWillDeleteRows++;
+        }
+      });
+    });
+
+    return {
+      valid: true,
+      udiseMismatch: udiseMismatch,
+      backupUdise: backupUdise,
+      currentUdise: currentUdise,
+      exportedAt: parsed.exportedAt || '',
+      schoolName: (parsed.school.school_name_gu || parsed.school.school_name_en || ''),
+      studentsCount: Array.isArray(parsed.students) ? parsed.students.length : 0,
+      classesCount: Array.isArray(parsed.classes) ? parsed.classes.length : 0,
+      staffCount: Array.isArray(parsed.staff) ? parsed.staff.length : 0,
+      totalBackupRows: totalBackupRows,
+      totalWillDeleteRows: totalWillDeleteRows
+    };
+  }
+
+  async function restoreFromBackupPayload(parsed, opts) {
+    const options = opts || {};
+    const check = validateBackupPayload(parsed);
+    if (!check.valid) {
+      const err = new Error('Invalid backup JSON format');
+      err.code = 'INVALID_FORMAT';
+      throw err;
+    }
+    if (check.udiseMismatch && !options.allowCrossUdise) {
+      const err = new Error('UDISE mismatch: backup belongs to ' + check.backupUdise + ', logged in as ' + check.currentUdise);
+      err.code = 'UDISE_MISMATCH';
+      err.backupUdise = check.backupUdise;
+      err.currentUdise = check.currentUdise;
+      throw err;
+    }
+
+    // Snapshot existing rows BEFORE overwriting so ghost rows absent from backup are explicitly deleted from cloud
+    const previousStateByTable = {};
+    ARRAY_TABLES.forEach(function (tbl) {
+      previousStateByTable[tbl] = (state && Array.isArray(state[tbl])) ? state[tbl].slice() : [];
+    });
+
     const base = createEmptyState(activeUdise, activeSchoolId);
     state.school = Object.assign(base.school, parsed.school, {
       school_id: activeSchoolId,
       udise_code: activeUdise
     });
-    pendingOps = [{ type: 'school' }];
+
+    const deleteOps = [];
+    const upsertOps = [];
+    let restoredRows = 0;
 
     ARRAY_TABLES.forEach(function (tbl) {
       const arr = Array.isArray(parsed[tbl]) ? parsed[tbl] : [];
@@ -793,7 +808,19 @@
           school_id: activeSchoolId
         });
       });
-      // Ensure self-referencing REVERSAL transactions always sync AFTER their parent transaction
+
+      const restoredIds = new Set(cleanedRows.map(function (r) { return r.id; }));
+      previousStateByTable[tbl].forEach(function (oldRow) {
+        if (oldRow && oldRow.id && !restoredIds.has(oldRow.id)) {
+          deleteOps.push({
+            type: 'delete',
+            table: tbl,
+            id: oldRow.id,
+            isReversal: Boolean(tbl === 'fin_transactions' && oldRow.tx_type === 'REVERSAL')
+          });
+        }
+      });
+
       if (tbl === 'fin_transactions') {
         cleanedRows.sort(function (a, b) {
           const aRev = a.tx_type === 'REVERSAL' ? 1 : 0;
@@ -801,16 +828,26 @@
           return aRev - bRev;
         });
       }
+
       state[tbl] = cleanedRows;
+      restoredRows += cleanedRows.length;
       cleanedRows.forEach(function (clean) {
-        pendingOps.push({ type: 'upsert', table: tbl, id: clean.id, row: clean });
+        upsertOps.push({ type: 'upsert', table: tbl, id: clean.id, row: clean });
       });
     });
 
+    // Queue order: deletes (child->parent) -> school -> upserts (parent->child)
+    pendingOps = deleteOps.concat([{ type: 'school' }], upsertOps);
+
     persistLocal();
     emitChange();
-    await flushPendingOps();
-    return true;
+    const synced = await flushPendingOps();
+    return {
+      ok: true,
+      synced: synced,
+      restoredRows: restoredRows,
+      deletedGhostRows: deleteOps.length
+    };
   }
 
   function clearMemoryOnLogout() {
@@ -872,6 +909,7 @@
     deleteRow,
     flushPendingOps,
     buildBackupPayload,
+    validateBackupPayload,
     restoreFromBackupPayload,
     clearMemoryOnLogout,
     getState,
