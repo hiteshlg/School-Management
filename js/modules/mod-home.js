@@ -10,6 +10,7 @@
   let gsScope = 'all'; // 'all' | 'students' | 'staff' | 'smc' | 'office'
   let tickerExpanded = false;
   let tickerPaused = false;
+  let sessionRandomQaOrder = null;
 
   function ensureUnifiedTileStyles() {
     if (document.getElementById('ss-unified-tiles-css')) return;
@@ -1015,30 +1016,74 @@
           '</button>' +
         '</div>' +
 
-        // 3. Quick Actions Row (ઝડપી કાર્યો)
-        '<div class="card">' +
-          '<div class="card-pad stack-md">' +
-            '<h3 class="card-title"><span>⚡</span><span>' + esc(t('quickActionsTitle')) + '</span></h3>' +
-            '<div class="quick-actions-wrap">' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="attendance"><span>✅</span><span>' + esc(t('qaAttendance')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="gr"><span>🗂️</span><span>' + esc(t('qaAddStudent')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="result"><span>🏆</span><span>' + esc(t('qaEnterMarks')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="exam"><span>📝</span><span>' + esc(t('qaExamPlan')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="staff"><span>👨‍🏫</span><span>' + esc(t('qaStaffSubject')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="staff"><span>📅</span><span>' + esc(t('qaTimetable')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="class_mgmt"><span>🏫</span><span>' + esc(t('qaClassMgmt')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="finance"><span>💰</span><span>' + esc(t('qaFinance')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="committees"><span>🤝</span><span>' + esc(t('qaCommittees')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="activities"><span>🎉</span><span>' + esc(t('qaActivities')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="wish"><span>✨</span><span>' + esc(isGu ? 'શુભેચ્છા & સન્માન' : 'Wish & Honour') + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="tour"><span>🚌</span><span>' + esc(isGu ? 'શાળા પ્રવાસ' : 'School Tours') + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="omr"><span>📷</span><span>' + esc(t('qaOmr')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="principal"><span>🎖️</span><span>' + esc(t('qaPrincipal')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="reports"><span>📄</span><span>' + esc(t('qaReports')) + '</span></button>' +
-              '<button type="button" class="qa-btn qa-btn-soft" data-nav="setting"><span>🏫</span><span>' + esc(t('qaSettings')) + '</span></button>' +
+        // 3. Smart Quick Actions Row (Top 6 Most Used, or 6 Random for New Users)
+        (function () {
+          const qaPool = [
+            { id: 'attendance', icon: '✅',  label: t('qaAttendance') },
+            { id: 'gr',         icon: '🗂️',  label: t('qaAddStudent') },
+            { id: 'result',     icon: '🏆',  label: t('qaEnterMarks') },
+            { id: 'exam',       icon: '📝',  label: t('qaExamPlan') },
+            { id: 'staff',      icon: '👨‍🏫', label: t('qaStaffSubject') },
+            { id: 'class_mgmt', icon: '🏫',  label: t('qaClassMgmt') },
+            { id: 'finance',    icon: '💰',  label: t('qaFinance') },
+            { id: 'committees', icon: '🤝',  label: t('qaCommittees') },
+            { id: 'activities', icon: '🎉',  label: t('qaActivities') },
+            { id: 'wish',       icon: '✨',  label: isGu ? 'શુભેચ્છા & સન્માન' : 'Wish & Honour' },
+            { id: 'tour',       icon: '🚌',  label: isGu ? 'શાળા પ્રવાસ' : 'School Tours' },
+            { id: 'omr',        icon: '📷',  label: t('qaOmr') },
+            { id: 'principal',  icon: '🎖️',  label: t('qaPrincipal') },
+            { id: 'reports',    icon: '📄',  label: t('qaReports') },
+            { id: 'setting',    icon: '⚙️',  label: t('qaSettings') }
+          ];
+
+          if (!sessionRandomQaOrder) {
+            const ids = qaPool.map(function (x) { return x.id; });
+            for (let i = ids.length - 1; i > 0; i--) {
+              const j = Math.floor(Math.random() * (i + 1));
+              const tmp = ids[i]; ids[i] = ids[j]; ids[j] = tmp;
+            }
+            sessionRandomQaOrder = ids;
+          }
+
+          let usage = {};
+          try {
+            const u = (st && st.udiseCode) || (school && school.udise_code) || 'local';
+            const pref = (global.SS_CONFIG && global.SS_CONFIG.STORAGE_PREFIX) || 'ss_suite_';
+            usage = JSON.parse(localStorage.getItem(pref + u + '_qa_usage_v1') || '{}') || {};
+          } catch (e) { usage = {}; }
+
+          const usedItems = qaPool
+            .filter(function (item) { return (Number(usage[item.id]) || 0) > 0; })
+            .sort(function (a, b) { return (Number(usage[b.id]) || 0) - (Number(usage[a.id]) || 0); });
+
+          const picked = usedItems.slice(0, 6);
+          const pickedIds = new Set(picked.map(function (x) { return x.id; }));
+          if (picked.length < 6) {
+            for (let k = 0; k < sessionRandomQaOrder.length && picked.length < 6; k++) {
+              const rid = sessionRandomQaOrder[k];
+              if (!pickedIds.has(rid)) {
+                const found = qaPool.find(function (x) { return x.id === rid; });
+                if (found) { picked.push(found); pickedIds.add(rid); }
+              }
+            }
+          }
+
+          const hasUsage = usedItems.length > 0;
+          const badgeTxt = hasUsage
+            ? (isGu ? 'સૌથી વધુ વપરાતા 6' : 'Top 6 Most Used')
+            : (isGu ? 'ઝડપી સૂચનો' : 'Quick Suggestions');
+
+          return '<div class="card">' +
+            '<div class="card-pad stack-md">' +
+              '<h3 class="card-title"><span>⚡</span><span>' + esc(t('quickActionsTitle')) + '</span></h3>' +
+              '<div class="quick-actions-wrap">' +
+                picked.map(function (item) {
+                  return '<button type="button" class="qa-btn qa-btn-soft" data-nav="' + item.id + '"><span>' + item.icon + '</span><span>' + esc(item.label) + '</span></button>';
+                }).join('') +
+              '</div>' +
             '</div>' +
-          '</div>' +
-        '</div>' +
+          '</div>';
+        })() +
 
         // 4. Balanced 2-Column Insights
         '<div class="grid-2">' +
