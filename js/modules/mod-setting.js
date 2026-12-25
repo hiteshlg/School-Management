@@ -368,22 +368,24 @@
         // Card 4: Installable Offline-Ready PWA (Live Supabase Cloud Sync Intact)
         (function () {
           const pwa = global.SS_PWA || {};
+          const appVer = (global.SS_CONFIG && global.SS_CONFIG.VERSION) || '2.7.1';
           const installed = typeof pwa.isInstalled === 'function' && pwa.isInstalled();
           const canInstall = Boolean(pwa.deferredPrompt);
+          const updReady = typeof pwa.isUpdateReady === 'function' && pwa.isUpdateReady();
           return '<div class="card">' +
             '<div class="card-head">' +
-              '<div><h3 class="card-title"><span>📲</span><span>' + (isGu ? 'મોબાઇલ / PC એપ ઇન્સ્ટોલ કરો (PWA + ઓનલાઇન સિંક)' : 'Install App on Phone / PC (PWA + Live Cloud Sync)') + '</span></h3>' +
-              '<p class="card-subtitle">' + (isGu ? 'હોમ સ્ક્રીન પર સીધી એપ તરીકે ચાલશે — ઓનલાઇન હોય ત્યારે Supabase ક્લાઉડ સિંક ચાલુ રહેશે અને નેટવર્ક ન હોય ત્યારે ઓફલાઇન પણ ખુલશે.' : 'Runs as an installed standalone app with full live Supabase cloud sync when online & offline shell access when signal drops.') + '</p></div>' +
-              '<span class="badge ' + (installed ? 'badge-success' : (canInstall ? 'badge-teal' : 'badge-navy')) + '">' + (installed ? (isGu ? '✅ ઇન્સ્ટોલ થયેલ' : '✅ Installed') : (canInstall ? (isGu ? '✨ ઇન્સ્ટોલ તૈયાર' : '✨ Ready') : 'PWA v2.4')) + '</span>' +
+              '<div><h3 class="card-title"><span>📲</span><span>' + (isGu ? 'મોબાઇલ / PC એપ (PWA + ઓટો અપડેટ)' : 'Mobile / PC App (PWA + Auto-Update)') + '</span></h3>' +
+              '<p class="card-subtitle">' + (isGu ? 'નેટવર્ક ચાલુ હોય ત્યારે નવા અપડેટ્સ આપમેળે લોડ થાય છે અને નેટવર્ક ન હોય ત્યારે એપ ઓફલાઇન પણ ચાલે છે.' : 'Network-First auto-updates load fresh code immediately online while keeping full offline access.') + '</p></div>' +
+              '<span class="badge ' + (updReady ? 'badge-warn' : installed ? 'badge-success' : (canInstall ? 'badge-teal' : 'badge-navy')) + '">' + (updReady ? (isGu ? '✨ અપડેટ તૈયાર' : '✨ Update Ready') : installed ? ('✅ v' + appVer) : ('PWA v' + appVer)) + '</span>' +
             '</div>' +
             '<div class="card-pad stack-sm">' +
               '<div class="btn-row">' +
                 (canInstall
                   ? '<button type="button" id="btn-pwa-install" class="btn btn-teal">📲 ' + (isGu ? 'હમણાં એપ ઇન્સ્ટોલ કરો' : 'Install App Now') + '</button>'
                   : ('<span class="field-hint">' + (installed
-                      ? (isGu ? 'તમે પહેલેથી જ ઇન્સ્ટોલ કરેલ PWA એપ વાપરી રહ્યા છો.' : 'You are running the installed PWA app.')
+                      ? (isGu ? ('ઇન્સ્ટોલ કરેલ એપ વર્ઝન v' + appVer + ' ચાલી રહ્યું છે.') : ('Running installed PWA v' + appVer + '.'))
                       : (isGu ? 'Chrome / Edge ના મેનુ (⋮) માંથી "Install App" અથવા "Add to Home Screen" પસંદ કરો.' : 'Open browser menu (⋮) → "Install App" / "Add to Home Screen".')) + '</span>')) +
-                '<button type="button" id="btn-pwa-refresh" class="btn btn-outline btn-sm">🔄 ' + (isGu ? 'કેશ અપડેટ ચેક કરો' : 'Check App Update') + '</button>' +
+                '<button type="button" id="btn-pwa-refresh" class="btn btn-teal btn-sm">🔄 ' + (isGu ? 'તાજું અપડેટ લોડ કરો (Force Refresh)' : 'Force Refresh Latest Update') + '</button>' +
               '</div>' +
             '</div>' +
           '</div>';
@@ -757,14 +759,16 @@
     const pwaRefBtn = document.getElementById('btn-pwa-refresh');
     if (pwaRefBtn) {
       pwaRefBtn.addEventListener('click', async function () {
-        try {
-          if ('serviceWorker' in navigator) {
-            const regs = await navigator.serviceWorker.getRegistrations();
-            for (let i = 0; i < regs.length; i++) await regs[i].update();
-          }
-          global.SS_UI.showToast(isGu ? 'એપ અપડેટ ચકાસણી પૂર્ણ! નવું વર્ઝન હશે તો રિફ્રેશ કરતા લોડ થશે.' : 'App update check complete!', 'success');
-        } catch (err) {
-          global.SS_UI.showToast(isGu ? 'ઓફલાઇન સ્થિતિમાં અપડેટ ચેક થઈ શક્યું નથી.' : 'Update check unavailable offline.', 'info');
+        if (!navigator.onLine) {
+          global.SS_UI.showToast(isGu ? 'ઓફલાઇન સ્થિતિમાં અપડેટ ડાઉનલોડ થઈ શકતું નથી.' : 'Cannot download updates while offline.', 'info');
+          return;
+        }
+        pwaRefBtn.disabled = true;
+        global.SS_UI.showToast(isGu ? '🔄 નવું વર્ઝન લોડ થઈ રહ્યું છે (તમારો ડેટા સંપૂર્ણ સુરક્ષિત છે)...' : '🔄 Refreshing app cache (your data stays safe)...', 'info');
+        if (global.SS_PWA && typeof global.SS_PWA.forceRefresh === 'function') {
+          await global.SS_PWA.forceRefresh();
+        } else {
+          window.location.reload();
         }
       });
     }
