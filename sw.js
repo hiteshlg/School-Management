@@ -9,7 +9,7 @@
    ========================================================================== */
 'use strict';
 
-const APP_CACHE    = 'ss-suite-app-v2.8.1';
+const APP_CACHE    = 'ss-suite-app-v2.8.2';
 const FONT_CACHE   = 'ss-suite-fonts-v1';
 const VENDOR_CACHE = 'ss-suite-vendor-v1';
 
@@ -43,6 +43,7 @@ const CORE_ASSETS = [
   './js/pdf-committees.js',
   './js/pdf-phase11.js',
   './js/pdf-tour.js',
+  './js/calc-selftest.js',
   './js/modules/mod-home.js',
   './js/modules/mod-attendance.js',
   './js/modules/mod-class-mgmt.js',
