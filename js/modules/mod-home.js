@@ -8,6 +8,9 @@
 
   let gsQuery = '';
   let gsScope = 'all'; // 'all' | 'students' | 'staff' | 'smc' | 'office'
+  let tickerDateIso = '';
+  let tickerExpanded = false;
+  let tickerPaused = false;
 
   function ensureUnifiedTileStyles() {
     if (document.getElementById('ss-unified-tiles-css')) return;
@@ -54,6 +57,335 @@
       '.gs-item-meta{font-size:11.8px;color:#475569;margin-top:2px;line-height:1.4;}' +
       '.gs-item-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}';
     document.head.appendChild(style);
+  }
+
+  function ensureHomeActionStyles() {
+    if (document.getElementById('ss-home-ticker-css')) return;
+    const style = document.createElement('style');
+    style.id = 'ss-home-ticker-css';
+    style.textContent =
+      '.pw-card{background:#FFFFFF;border:1.5px solid #CBD5E1;border-radius:16px;overflow:hidden;box-shadow:0 3px 12px rgba(30,58,95,0.06);}' +
+      '.pw-card.has-urgent{border-color:#FCA5A5;}' +
+      '.pw-card.all-clear{border-color:#86EFAC;background:linear-gradient(135deg,#F0FDF4 0%,#ECFDF5 100%);}' +
+      '.pw-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;flex-wrap:wrap;}' +
+      '.pw-label{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11.5px;font-weight:700;white-space:nowrap;flex-shrink:0;}' +
+      '.pw-label-urgent{background:#FEF2F2;color:#B91C1C;border:1px solid #FECACA;}' +
+      '.pw-label-warn{background:#FFFBEB;color:#92400E;border:1px solid #FDE68A;}' +
+      '.pw-label-ok{background:#DCFCE7;color:#166534;border:1px solid #86EFAC;}' +
+      '.pw-marquee-wrap{flex:1;min-width:180px;overflow:hidden;position:relative;mask-image:linear-gradient(90deg,transparent 0,#000 16px,#000 calc(100% - 16px),transparent 100%);-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 16px,#000 calc(100% - 16px),transparent 100%);}' +
+      '.pw-marquee-track{display:inline-flex;align-items:center;gap:10px;white-space:nowrap;animation:ss-pw-scroll 34s linear infinite;will-change:transform;}' +
+      '.pw-marquee-wrap:hover .pw-marquee-track,.pw-marquee-track.is-paused{animation-play-state:paused;}' +
+      '@keyframes ss-pw-scroll{0%{transform:translateX(0);}100%{transform:translateX(-50%);}}' +
+      '.pw-pill{appearance:none;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:12.2px;font-weight:700;cursor:pointer;font-family:inherit;border:1px solid #CBD5E1;background:#F8FAFC;color:#1E3A5F;transition:transform 0.12s ease;}' +
+      '.pw-pill:hover{transform:translateY(-1px);}' +
+      '.pw-pill.sev-urgent{background:#FEF2F2;color:#991B1B;border-color:#FECACA;}' +
+      '.pw-pill.sev-warn{background:#FFFBEB;color:#92400E;border-color:#FDE68A;}' +
+      '.pw-pill.sev-info{background:#F0FDFA;color:#0F766E;border-color:#99F6E4;}' +
+      '.pw-tools{display:flex;align-items:center;gap:6px;flex-shrink:0;margin-left:auto;}' +
+      '.pw-date-inp{height:30px;border-radius:8px;border:1px solid #CBD5E1;padding:0 6px;font-size:11.8px;font-weight:700;color:#1E3A5F;background:#FFFFFF;font-family:inherit;}' +
+      '.pw-exp-list{border-top:1px dashed #CBD5E1;padding:10px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;background:#F8FAFC;}' +
+      '.pw-exp-item{appearance:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:12px;border:1px solid #E2E8F0;background:#FFFFFF;text-align:left;cursor:pointer;font-family:inherit;width:100%;}' +
+      '.pw-exp-item.sev-urgent{border-left:4px solid #DC2626;}' +
+      '.pw-exp-item.sev-warn{border-left:4px solid #D97706;}' +
+      '.pw-exp-item.sev-info{border-left:4px solid #0F766E;}' +
+      '.bday-strip{background:linear-gradient(135deg,#FFFBEB 0%,#FEF3C7 50%,#FFEDD5 100%);border:1.5px solid #F59E0B;border-radius:16px;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;box-shadow:0 4px 14px rgba(245,158,11,0.14);}' +
+      '.bday-strip-chips{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;min-width:200px;}' +
+      '.bday-person-chip{display:inline-flex;align-items:center;gap:6px;background:#FFFFFF;border:1px solid #FCD34D;border-radius:999px;padding:4px 8px 4px 11px;font-size:12.5px;font-weight:700;color:#78350F;}';
+    document.head.appendChild(style);
+  }
+
+  function todayIsoLocal() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  function addDaysIso(iso, delta) {
+    const p = String(iso || todayIsoLocal()).split('-');
+    const dt = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10) + delta);
+    return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+  }
+
+  function isSchoolHoliday(st, iso) {
+    const p = String(iso || '').split('-');
+    if (p.length !== 3) return false;
+    const dt = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10));
+    const hol = (st.att_holidays || []).find(function (h) {
+      return String(h.holiday_date || '').slice(0, 10) === iso;
+    });
+    if (hol) {
+      if (hol.is_working_day || hol.holiday_type === 'WORKING_DAY') return false;
+      return true;
+    }
+    return dt.getDay() === 0;
+  }
+
+  function collectPendingWorkItems(st, refIso, isGu) {
+    const items = [];
+    const activeStudents = (st.students || []).filter(function (s) { return s.status === 'active'; });
+    const activeStaff = (st.staff || []).filter(function (t) { return t.is_active !== false; });
+    const classes = st.classes || [];
+    const holiday = isSchoolHoliday(st, refIso);
+
+    if (!holiday) {
+      const unmarkedClasses = classes.filter(function (c) {
+        const hasStu = activeStudents.some(function (s) {
+          return s.class_id === c.id || (String(s.standard) === String(c.standard) && String(s.division || 'A') === String(c.division || 'A'));
+        });
+        if (!hasStu) return false;
+        const marked = (st.att_student_daily || []).some(function (a) {
+          return a.class_id === c.id && String(a.att_date || '').slice(0, 10) === refIso;
+        });
+        return !marked;
+      });
+      if (unmarkedClasses.length > 0) {
+        const preview = unmarkedClasses.slice(0, 2).map(function (c) {
+          return (isGu ? 'ધો.' : 'Std ') + c.standard + (c.division ? ('-' + c.division) : '');
+        }).join(', ');
+        items.push({
+          sev: 'urgent', icon: '✅', nav: 'attendance',
+          text: isGu
+            ? ('વિદ્યાર્થી હાજરી બાકી (' + unmarkedClasses.length + ' વર્ગ: ' + preview + (unmarkedClasses.length > 2 ? '…' : '') + ')')
+            : ('Student Attendance Unmarked (' + unmarkedClasses.length + ' class: ' + preview + (unmarkedClasses.length > 2 ? '…' : '') + ')')
+        });
+      }
+
+      const staffAttRow = (st.att_staff_daily || []).find(function (a) {
+        return String(a.att_date || '').slice(0, 10) === refIso;
+      });
+      if (activeStaff.length > 0 && !staffAttRow) {
+        items.push({
+          sev: 'urgent', icon: '👨‍🏫', nav: 'attendance',
+          text: isGu ? 'સ્ટાફ હાજરી (મસ્ટર) નોંધવાની બાકી છે' : 'Staff Muster Not Marked Yet'
+        });
+      }
+
+      const absentStaffIds = new Set();
+      if (staffAttRow && staffAttRow.entries && typeof staffAttRow.entries === 'object') {
+        Object.keys(staffAttRow.entries).forEach(function (sid) {
+          const val = staffAttRow.entries[sid];
+          const code = String(typeof val === 'object' && val ? (val.status || '') : (val || '')).toUpperCase();
+          if (code && code !== 'P' && code !== 'PRESENT' && code !== 'LATE' && code !== 'HD') {
+            absentStaffIds.add(sid);
+          }
+        });
+      }
+      (st.staff_leaves || []).forEach(function (lv) {
+        const f = String(lv.from_date || '').slice(0, 10);
+        const to = String(lv.to_date || lv.from_date || '').slice(0, 10);
+        const stt = String(lv.status || '').toLowerCase();
+        if (f && refIso >= f && refIso <= to && stt !== 'rejected' && stt !== 'cancelled' && lv.staff_id) {
+          absentStaffIds.add(lv.staff_id);
+        }
+      });
+      if (absentStaffIds.size > 0) {
+        const hasProxy = (st.tt_proxies || []).some(function (p) {
+          return String(p.proxy_date || '').slice(0, 10) === refIso;
+        });
+        if (!hasProxy) {
+          items.push({
+            sev: 'urgent', icon: '🔄', nav: 'staff',
+            text: isGu
+              ? (absentStaffIds.size + ' ગેરહાજર શિક્ષક માટે ઓટો-પ્રોક્સી ગોઠવવાનું બાકી')
+              : ('Auto-Proxy Pending for ' + absentStaffIds.size + ' Absent Staff')
+          });
+        }
+      }
+    }
+
+    const outStaff = (st.prn_movements || []).filter(function (m) {
+      return String(m.move_date || '').slice(0, 10) === refIso && m.out_time && !m.in_time;
+    });
+    if (outStaff.length > 0) {
+      items.push({
+        sev: 'urgent', icon: '🚶', nav: 'principal',
+        text: isGu
+          ? (outStaff.length + ' સ્ટાફ સભ્ય મૂવમેન્ટ રજીસ્ટરમાં હજુ "OUT" છે')
+          : (outStaff.length + ' Staff Still Marked "OUT" in Movement Register')
+      });
+    }
+
+    const dueLimit = addDaysIso(refIso, 3);
+    const overdueLetters = (st.prn_circulars || []).filter(function (c) {
+      const stt = String(c.status || 'pending').toLowerCase();
+      if (stt === 'completed' || stt === 'done' || stt === 'replied' || stt === 'closed') return false;
+      const due = String(c.due_date || '').slice(0, 10);
+      return Boolean(due && due <= refIso);
+    });
+    const soonLetters = (st.prn_circulars || []).filter(function (c) {
+      const stt = String(c.status || 'pending').toLowerCase();
+      if (stt === 'completed' || stt === 'done' || stt === 'replied' || stt === 'closed') return false;
+      const due = String(c.due_date || '').slice(0, 10);
+      return Boolean(due && due > refIso && due <= dueLimit);
+    });
+    if (overdueLetters.length > 0) {
+      items.push({
+        sev: 'urgent', icon: '📨', nav: 'principal',
+        text: isGu
+          ? (overdueLetters.length + ' આવક/જાવક પત્રની મુદત પૂર્ણ (જવાબ બાકી)')
+          : (overdueLetters.length + ' Overdue Office Circular(s) Need Reply')
+      });
+    } else if (soonLetters.length > 0) {
+      items.push({
+        sev: 'warn', icon: '📨', nav: 'principal',
+        text: isGu
+          ? (soonLetters.length + ' પત્રની મુદત આગામી 3 દિવસમાં')
+          : (soonLetters.length + ' Circular(s) Due Within 3 Days')
+      });
+    }
+
+    const pendLogs = (st.prn_logs || []).filter(function (lg) {
+      const stt = String(lg.status || '').toLowerCase();
+      return stt === 'pending' || stt === 'open' || stt === 'follow_up';
+    });
+    if (pendLogs.length > 0) {
+      items.push({
+        sev: 'warn', icon: '📒', nav: 'principal',
+        text: isGu
+          ? (pendLogs.length + ' લોગબુક / નિરીક્ષણ નોંધ પર કાર્યવાહી બાકી')
+          : (pendLogs.length + ' Pending Logbook / Inspection Follow-Up(s)')
+      });
+    }
+
+    const pendRes = (st.smc_resolutions || []).filter(function (r) {
+      const stt = String(r.status || 'pending').toLowerCase();
+      return stt !== 'completed' && stt !== 'implemented' && stt !== 'done' && stt !== 'verified' && stt !== 'closed';
+    });
+    if (pendRes.length > 0) {
+      items.push({
+        sev: 'warn', icon: '🤝', nav: 'committees',
+        text: isGu
+          ? (pendRes.length + ' SMC ઠરાવનો અમલ બાકી')
+          : (pendRes.length + ' SMC Resolution(s) Pending Implementation')
+      });
+    }
+
+    const unpaidBills = (st.fin_bills || []).filter(function (b) {
+      const stt = String(b.status || '').toUpperCase();
+      if (stt === 'PAID' || stt === 'CANCELLED') return false;
+      if (stt === 'PENDING' || stt === 'PARTIAL' || stt === 'UNPAID') return true;
+      return (Number(b.amount_paise) || 0) > (Number(b.paid_paise) || 0);
+    });
+    if (unpaidBills.length > 0) {
+      items.push({
+        sev: 'warn', icon: '🧾', nav: 'finance',
+        text: isGu
+          ? (unpaidBills.length + ' બિલની ચુકવણી બાકી')
+          : (unpaidBills.length + ' Unpaid / Pending Bill(s)')
+      });
+    }
+
+    const tourLim = addDaysIso(refIso, 15);
+    const soonTours = (st.school_tours || []).filter(function (tr) {
+      const fd = String(tr.from_date || '').slice(0, 10);
+      const stt = String(tr.status || '').toLowerCase();
+      return Boolean(fd && fd >= refIso && fd <= tourLim && stt !== 'completed' && stt !== 'cancelled');
+    });
+    if (soonTours.length > 0) {
+      items.push({
+        sev: 'warn', icon: '🚌', nav: 'tour',
+        text: isGu
+          ? ('શાળા પ્રવાસ "' + (soonTours[0].tour_title || '') + '" આગામી 15 દિવસમાં (' + fmtDateShort(soonTours[0].from_date) + ')')
+          : ('Upcoming Tour "' + (soonTours[0].tour_title || '') + '" on ' + fmtDateShort(soonTours[0].from_date))
+      });
+    }
+
+    const drafts = (st.students || []).filter(function (s) { return s.status === 'draft'; });
+    if (drafts.length > 0) {
+      items.push({
+        sev: 'info', icon: '🗂️', nav: 'gr',
+        text: isGu
+          ? (drafts.length + ' અપૂર્ણ GR વિદ્યાર્થી ડ્રાફ્ટ પૂર્ણ કરવાના બાકી')
+          : (drafts.length + ' Incomplete GR Draft Profile(s)')
+      });
+    }
+
+    return { items: items, isHoliday: holiday };
+  }
+
+  function buildPendingTickerHtml(st, isGu) {
+    const { esc } = global.SS_I18N;
+    if (!tickerDateIso) tickerDateIso = todayIsoLocal();
+    const res = collectPendingWorkItems(st, tickerDateIso, isGu);
+    const items = res.items;
+    const urgentCnt = items.filter(function (x) { return x.sev === 'urgent'; }).length;
+
+    if (items.length === 0) {
+      return '<div class="pw-card all-clear">' +
+        '<div class="pw-bar">' +
+          '<span class="pw-label pw-label-ok">✅ ' +
+            (res.isHoliday
+              ? (isGu ? ('રજાનો દિવસ (' + fmtDateShort(tickerDateIso) + ') — કોઈ બાકી કામ નથી') : ('Holiday (' + fmtDateShort(tickerDateIso) + ') — No Pending Work'))
+              : (isGu ? ('આજનું બધું કામ પૂર્ણ (' + fmtDateShort(tickerDateIso) + ')') : ('All Caught Up (' + fmtDateShort(tickerDateIso) + ')'))) +
+          '</span>' +
+          '<div class="pw-tools">' +
+            '<input type="date" id="home-pw-date" class="pw-date-inp" value="' + esc(tickerDateIso) + '" title="' + (isGu ? 'તારીખ બદલો' : 'Switch Date') + '" />' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    const pillsHtml = items.map(function (it) {
+      return '<button type="button" class="pw-pill sev-' + it.sev + '" data-nav="' + it.nav + '">' +
+        '<span>' + it.icon + '</span><span>' + esc(it.text) + '</span>' +
+      '</button>';
+    }).join('');
+
+    const expandedHtml = tickerExpanded
+      ? ('<div class="pw-exp-list">' +
+          items.map(function (it) {
+            return '<button type="button" class="pw-exp-item sev-' + it.sev + '" data-nav="' + it.nav + '">' +
+              '<span style="font-size:12.8px;font-weight:700;color:#1E3A5F;">' + it.icon + ' ' + esc(it.text) + '</span>' +
+              '<span style="font-size:11.5px;font-weight:700;color:#0F766E;white-space:nowrap;">' + (isGu ? 'ખોલો →' : 'Open →') + '</span>' +
+            '</button>';
+          }).join('') +
+        '</div>')
+      : '';
+
+    return '<div class="pw-card' + (urgentCnt > 0 ? ' has-urgent' : '') + '">' +
+      '<div class="pw-bar">' +
+        '<span class="pw-label ' + (urgentCnt > 0 ? 'pw-label-urgent' : 'pw-label-warn') + '">' +
+          (urgentCnt > 0 ? '🔔 ' : '📌 ') +
+          (isGu ? ('બાકી કામ: ' + items.length) : ('Pending: ' + items.length)) +
+        '</span>' +
+        '<div class="pw-marquee-wrap" id="home-pw-marquee" title="' + (isGu ? 'રોકવા માટે ટેપ કરો' : 'Tap/Hover to pause') + '">' +
+          '<div class="pw-marquee-track' + (tickerPaused ? ' is-paused' : '') + '">' +
+            pillsHtml + pillsHtml +
+          '</div>' +
+        '</div>' +
+        '<div class="pw-tools">' +
+          '<input type="date" id="home-pw-date" class="pw-date-inp" value="' + esc(tickerDateIso) + '" title="' + (isGu ? 'તારીખ બદલો' : 'Switch Date') + '" />' +
+          '<button type="button" id="home-pw-toggle" class="btn btn-soft btn-sm" style="height:30px;padding:0 9px;font-size:11.5px;">' +
+            (tickerExpanded ? (isGu ? '▲ સંકેલો' : '▲ Hide') : (isGu ? '📋 બધા જુઓ' : '📋 All')) +
+          '</button>' +
+        '</div>' +
+      '</div>' +
+      expandedHtml +
+    '</div>';
+  }
+
+  function buildHomeBirthdayStripHtml(st, bSum, isGu) {
+    if (!bSum || !bSum.today || bSum.today.length === 0) return '';
+    const { esc } = global.SS_I18N;
+    const chips = bSum.today.map(function (p) {
+      const waPh = cleanWaPhone(p.mobile);
+      const waMsg = global.SS_MOD_WISH && global.SS_MOD_WISH.buildWhatsAppMessage
+        ? encodeURIComponent(global.SS_MOD_WISH.buildWhatsAppMessage(p, st, true))
+        : '';
+      const waUrl = waPh ? ('https://wa.me/' + waPh + '?text=' + waMsg) : ('https://wa.me/?text=' + waMsg);
+      return '<span class="bday-person-chip">' +
+        '<span>' + (p.kind === 'staff' ? '👨‍🏫 ' : '🎂 ') + esc(p.name) + '</span>' +
+        '<button type="button" class="btn btn-primary btn-sm" style="padding:2px 8px;font-size:11px;border-radius:999px;" data-home-bday-card="' + esc(p.id) + '" data-home-bday-kind="' + p.kind + '">🎨 ' + (isGu ? 'કાર્ડ' : 'Card') + '</button>' +
+        '<a href="' + waUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-teal btn-sm" style="padding:2px 8px;font-size:11px;border-radius:999px;">💬</a>' +
+      '</span>';
+    }).join('');
+
+    return '<div class="bday-strip">' +
+      '<div style="font-size:13.5px;font-weight:700;color:#92400E;white-space:nowrap;">🎉 ' +
+        (isGu ? ('આજે ' + bSum.today.length + ' જન્મદિવસ!') : (bSum.today.length + ' Birthday' + (bSum.today.length > 1 ? 's' : '') + ' Today!')) +
+      '</div>' +
+      '<div class="bday-strip-chips">' + chips + '</div>' +
+      '<button type="button" class="btn btn-outline btn-sm" data-nav="wish" style="background:#FFFFFF;border-color:#F59E0B;color:#92400E;">✨ ' + (isGu ? 'બધા જુઓ' : 'Open Studio') + '</button>' +
+    '</div>';
   }
 
   function normSearchText(v) {
@@ -450,7 +782,39 @@
       }
     });
 
+    container.addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'home-pw-date') {
+        tickerDateIso = e.target.value || todayIsoLocal();
+        renderHome(container);
+      }
+    });
+
     container.addEventListener('click', function (e) {
+      const pwTog = e.target.closest('#home-pw-toggle');
+      if (pwTog) {
+        tickerExpanded = !tickerExpanded;
+        renderHome(container);
+        return;
+      }
+
+      const bCard = e.target.closest('[data-home-bday-card]');
+      if (bCard && global.SS_MOD_WISH && global.SS_MOD_WISH.getBirthdaySummary) {
+        const sid = bCard.getAttribute('data-home-bday-card');
+        const skind = bCard.getAttribute('data-home-bday-kind');
+        const bSum = global.SS_MOD_WISH.getBirthdaySummary(global.SS_STORE.getState());
+        const found = bSum.all.find(function (x) { return x.id === sid && x.kind === skind; });
+        if (found) global.SS_MOD_WISH.openStudioForPerson(found, 'birthday');
+        return;
+      }
+
+      const mq = e.target.closest('#home-pw-marquee');
+      if (mq && !e.target.closest('[data-nav]')) {
+        tickerPaused = !tickerPaused;
+        const trk = mq.querySelector('.pw-marquee-track');
+        if (trk) trk.classList.toggle('is-paused', tickerPaused);
+        return;
+      }
+
       const clr = e.target.closest('#home-gs-clear');
       if (clr) {
         gsQuery = '';
@@ -500,6 +864,7 @@
   function renderHome(container) {
     ensureUnifiedTileStyles();
     ensureGlobalSearchStyles();
+    ensureHomeActionStyles();
     const { t, esc, pickBi } = global.SS_I18N;
     const st = global.SS_STORE.getState();
     if (!st) return;
@@ -567,6 +932,15 @@
     const schoolDisplayName = pickBi(school.school_name_en, school.school_name_gu, t('appTitle'));
     const isGu = global.SS_I18N.getLang() === 'gu';
     const toursCnt = Array.isArray(st.school_tours) ? st.school_tours.length : 0;
+    const bSum = (global.SS_MOD_WISH && typeof global.SS_MOD_WISH.getBirthdaySummary === 'function')
+      ? global.SS_MOD_WISH.getBirthdaySummary(st)
+      : { today: [], upcoming7: [], counts: { today: 0, upcoming7: 0 } };
+    const wishTilePill = bSum.counts.today > 0
+      ? (isGu ? ('🎂 આજે ' + bSum.counts.today + ' જન્મદિવસ!') : ('🎂 ' + bSum.counts.today + ' Birthday Today!'))
+      : bSum.counts.upcoming7 > 0
+        ? (isGu ? ('📅 7 દિવસમાં: ' + bSum.counts.upcoming7) : ('📅 Next 7d: ' + bSum.counts.upcoming7))
+        : (isGu ? '🌟 માસનો સિતારો' : '🌟 Month Hero');
+    const wishTilePillCls = bSum.counts.today > 0 ? ' is-warn' : '';
 
     const modulesList = [
       { id: 'attendance', icon: '✅',  color: '#15803D', title: t('navAttendance'), pill: isGu ? 'દૈનિક હાજરી' : 'Daily Roll Call' },
@@ -579,6 +953,7 @@
       { id: 'committees', icon: '🤝',  color: '#C2410C', title: t('navCommittees'), pill: isGu ? 'SMC & બાળ સમિતિ' : 'SMC & Bal Samiti' },
       { id: 'tour',       icon: '🚌',  color: '#0D9488', title: isGu ? 'શાળા પ્રવાસ' : 'School Tours', pill: toursCnt + (isGu ? ' પ્રવાસ' : ' Tours') },
       { id: 'activities', icon: '🎉',  color: '#BE123C', title: t('navActivities'), pill: (st.act_events || []).length + (isGu ? ' પ્રવૃત્તિ' : ' Events') },
+      { id: 'wish',       icon: '✨',  color: '#E11D48', title: isGu ? 'શુભેચ્છા અને સન્માન' : 'Wish & Honour', pill: wishTilePill, pillCls: wishTilePillCls },
       { id: 'omr',        icon: '📷',  color: '#4F46E5', title: t('navOmr'),        pill: (st.omr_tests || []).length + (isGu ? ' ટેસ્ટ' : ' Tests') },
       { id: 'principal',  icon: '🎖️',  color: '#B45309', title: t('navPrincipal'),  pill: isGu ? 'નોટિસ & રજીસ્ટર' : 'Office Desk' },
       { id: 'reports',    icon: '📄',  color: '#7C3AED', title: t('navReports'),    pill: 'A4 PDF & Excel' },
@@ -611,6 +986,10 @@
             '</div>' +
           '</div>' +
         '</div>' +
+
+        // 1A. Actionable Pending-Work News Ticker + Conditional Birthday Strip
+        buildPendingTickerHtml(st, isGu) +
+        buildHomeBirthdayStripHtml(st, bSum, isGu) +
 
         // 1B. Instant Global Quick Search Bar (Students, Staff, SMC, Bills, Letters, Tours)
         '<div class="gs-card">' +
@@ -664,6 +1043,7 @@
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="finance"><span>💰</span><span>' + esc(t('qaFinance')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="committees"><span>🤝</span><span>' + esc(t('qaCommittees')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="activities"><span>🎉</span><span>' + esc(t('qaActivities')) + '</span></button>' +
+              '<button type="button" class="qa-btn qa-btn-soft" data-nav="wish"><span>✨</span><span>' + esc(isGu ? 'શુભેચ્છા & સન્માન' : 'Wish & Honour') + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="tour"><span>🚌</span><span>' + esc(isGu ? 'શાળા પ્રવાસ' : 'School Tours') + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="omr"><span>📷</span><span>' + esc(t('qaOmr')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="principal"><span>🎖️</span><span>' + esc(t('qaPrincipal')) + '</span></button>' +
@@ -743,7 +1123,7 @@
                 return '<button type="button" class="ss-hub-tile" data-nav="' + m.id + '">' +
                   '<div class="ss-hub-circle" style="background:' + m.color + ';">' + m.icon + '</div>' +
                   '<div class="ss-hub-name">' + esc(m.title) + '</div>' +
-                  '<div class="ss-hub-pill">' + esc(m.pill) + '</div>' +
+                  '<div class="ss-hub-pill' + (m.pillCls || '') + '">' + esc(m.pill) + '</div>' +
                 '</button>';
               }).join('') +
             '</div>' +
