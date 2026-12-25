@@ -104,14 +104,15 @@
         </button>
       </form>
 
-      <div class="auth-divider" data-i18n="authOrDivider">OR</div>
+      <div class="auth-divider" data-i18n="authGuideDivider">માર્ગદર્શિકા / GUIDE</div>
 
-      <button type="button" class="btn btn-outline btn-block" data-action="enter-offline" data-i18n="btnOfflineMode">
-        લોગિન વિના ઓફલાઇન લોકલ મોડમાં વાપરો
+      <button type="button" class="btn btn-outline btn-block" data-action="open-manual" id="btn-auth-manual">
+        <span>📖</span>
+        <span data-i18n="btnOpenManual">સિસ્ટમ ઉપયોગ માર્ગદર્શિકા (User Manual — GU / EN)</span>
       </button>
 
-      <p class="auth-offline-caption" data-i18n="offlineCaption">
-        લોકલ મોડમાં ડેટા માત્ર આ જ ફોન/કોમ્પ્યુટરમાં રહેશે. ગમે ત્યાંથી ડેટા મેળવવા શાળા લોગિન વાપરો.
+      <p class="auth-offline-caption" data-i18n="manualCaption">
+        લોગિન, પ્રથમ સેટઅપ અને તમામ વિભાગોની સ્ટેપ-બાય-સ્ટેપ ગુજરાતી અને અંગ્રેજી માર્ગદર્શિકા અહીં વાંચો.
       </p>
 
       <div class="auth-security-banner" data-i18n="authSecurityBanner">
@@ -216,6 +217,11 @@
         <button type="button" class="nav-item" data-nav="setting">
           <span class="nav-emoji">⚙️</span>
           <span class="nav-item-label" data-i18n="navSetting">સેટિંગ</span>
+        </button>
+
+        <button type="button" class="nav-item" data-nav="manual">
+          <span class="nav-emoji">📖</span>
+          <span class="nav-item-label" data-i18n="navManual">માર્ગદર્શિકા</span>
         </button>
       </nav>
 
@@ -369,6 +375,10 @@
             <span class="nav-emoji">⚙️</span>
             <span class="nav-item-label" data-i18n="navSetting">સેટિંગ</span>
           </button>
+          <button type="button" class="nav-item" data-nav="manual">
+            <span class="nav-emoji">📖</span>
+            <span class="nav-item-label" data-i18n="navManual">માર્ગદર્શિકા</span>
+          </button>
           <div style="height:1px;background:rgba(255,255,255,0.12);margin:6px 4px;"></div>
           <button type="button" class="nav-item" data-nav="home"><span class="nav-emoji">📊</span><span class="nav-item-label" data-i18n="navHome">ડેશબોર્ડ</span></button>
           <button type="button" class="nav-item" data-nav="gr"><span class="nav-emoji">🗂️</span><span class="nav-item-label" data-i18n="navGr">GR રજિસ્ટર</span></button>
@@ -499,6 +509,7 @@
   <script src="./js/modules/mod-principal.js"></script>
   <script src="./js/modules/mod-reports.js"></script>
   <script src="./js/modules/mod-setting.js"></script>
+  <script src="./js/modules/mod-manual.js"></script>
   <script src="./js/ui-shell.js"></script>
   <script>
     (function () {
