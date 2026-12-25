@@ -1437,6 +1437,7 @@
               ? ('<div class="btn-row">' +
                   '<button type="button" id="btn-tt-autogen" class="btn btn-primary btn-sm"' + (ttRec.is_locked ? ' disabled' : '') + '>⚡ ' + (isGu ? 'ઓટો-જનરેટ' : 'Auto-Generate') + '</button>' +
                   '<button type="button" id="btn-tt-toggle-timings" class="btn btn-outline btn-sm">⏰ ' + (isGu ? 'બેલ ટાઇમિંગ' : 'Bell Timings') + '</button>' +
+                  '<button type="button" id="btn-tt-workload-pdf" class="btn btn-soft btn-sm">📊 ' + (isGu ? 'શિક્ષક તાસ પત્રક PDF' : 'Workload PDF') + '</button>' +
                   '<select id="tt-class-view-sel" class="select-control" style="height:36px;width:auto;font-size:12.5px;">' + classFilterOpts + '</select>' +
                   '<select id="tt-hl-teacher-sel" class="select-control" style="height:36px;width:auto;font-size:12.5px;">' + teacherOpts + '</select>' +
                 '</div>')
@@ -2597,10 +2598,31 @@
         });
 
         document.getElementById('btn-save-tt-cell').addEventListener('click', function () {
+          const pickedSub = document.getElementById('tt-cell-sub').value || '';
+          const pickedTr = document.getElementById('tt-cell-tr').value || '';
+
+          // Hard Clash Rule: Block double-booking the same teacher in two classes at the exact same period
+          if (pickedTr) {
+            const clashClass = (st.classes || []).find(function (otherCls) {
+              if (otherCls.id === cid) return false;
+              const otherSlot = rec.grid_data && rec.grid_data[otherCls.id] && rec.grid_data[otherCls.id][dayKey] && rec.grid_data[otherCls.id][dayKey][pIdx];
+              return otherSlot && otherSlot.teacher_id === pickedTr;
+            });
+            if (clashClass) {
+              global.SS_UI.showToast(
+                isGu
+                  ? ('❌ શિક્ષક ક્લેશ! આ શિક્ષક આ જ તાસમાં ' + classLabel(clashClass, true) + ' માં પહેલેથી ફાળવેલ છે.')
+                  : ('❌ Teacher Clash! This teacher is already assigned to ' + classLabel(clashClass, false) + ' in this exact period.'),
+                'error'
+              );
+              return;
+            }
+          }
+
           if (!rec.grid_data[cid]) rec.grid_data[cid] = global.SS_TIMETABLE.createBlankGrid([{ id: cid }])[cid];
           rec.grid_data[cid][dayKey][pIdx] = {
-            subject_id: document.getElementById('tt-cell-sub').value || '',
-            teacher_id: document.getElementById('tt-cell-tr').value || ''
+            subject_id: pickedSub,
+            teacher_id: pickedTr
           };
           global.SS_STORE.upsertRow('timetables', rec);
           global.SS_UI.closeModal();
@@ -2608,6 +2630,84 @@
         });
       });
     });
+
+    // Printable Teacher-Wise Weekly Workload Statement PDF
+    const btnWorkloadPdf = document.getElementById('btn-tt-workload-pdf');
+    if (btnWorkloadPdf) {
+      btnWorkloadPdf.addEventListener('click', async function () {
+        if (!global.SS_PDF || !global.SS_PDF.renderPagesToPdf) {
+          global.SS_UI.showToast(isGu ? 'PDF એન્જિન લોડ થયું નથી.' : 'PDF engine unavailable.', 'error');
+          return;
+        }
+        const rec = getOrInitTimetableRecord(st);
+        const grid = rec.grid_data || {};
+        const school = st.school || {};
+        const ay = school.academic_year || '2026-27';
+        const staffList = (st.staff || []).filter(function (t) { return t.is_active !== false; });
+        const subMap = {}; (st.subjects || []).forEach(function (s) { subMap[s.id] = s; });
+        const clsMap = {}; (st.classes || []).forEach(function (c) { clsMap[c.id] = c; });
+        const mfDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+
+        const rowsHtml = staffList.map(function (tr, idx) {
+          let mfCnt = 0, satCnt = 0;
+          const subSet = new Set(), clsSet = new Set();
+          Object.keys(grid).forEach(function (cid) {
+            mfDays.forEach(function (dk) {
+              ((grid[cid] && grid[cid][dk]) || []).forEach(function (sl) {
+                if (sl && sl.teacher_id === tr.id) {
+                  mfCnt++;
+                  if (sl.subject_id && subMap[sl.subject_id]) subSet.add(pickBi(subMap[sl.subject_id].name_en, subMap[sl.subject_id].name_gu));
+                  if (clsMap[cid]) clsSet.add(classLabel(clsMap[cid], isGu));
+                }
+              });
+            });
+            ((grid[cid] && grid[cid].Saturday) || []).forEach(function (sl, pIdx) {
+              if (pIdx > 0 && sl && sl.teacher_id === tr.id) {
+                satCnt++;
+                if (sl.subject_id && subMap[sl.subject_id]) subSet.add(pickBi(subMap[sl.subject_id].name_en, subMap[sl.subject_id].name_gu));
+                if (clsMap[cid]) clsSet.add(classLabel(clsMap[cid], isGu));
+              }
+            });
+          });
+          const tot = mfCnt + satCnt;
+          const lim = Number(tr.weekly_period_limit || 36);
+          const ctOf = (st.classes || []).filter(function (c) { return c.class_teacher_id === tr.id; }).map(function (c) { return classLabel(c, isGu); }).join(', ') || '—';
+          return '<tr>' +
+            '<td><div class="pdf-cell">' + (idx + 1) + '</div></td>' +
+            '<td><div class="pdf-cell pdf-cell-left"><strong>' + esc(pickBi(tr.name_en, tr.name_gu)) + '</strong><div style="font-size:8.5px;color:#475569;">' + esc(pickBi(tr.designation_en, tr.designation_gu)) + '</div></div></td>' +
+            '<td><div class="pdf-cell">' + esc(ctOf) + '</div></td>' +
+            '<td><div class="pdf-cell pdf-cell-left" style="font-size:9px;">' + esc(Array.from(subSet).join(', ') || '—') + '</div></td>' +
+            '<td><div class="pdf-cell">' + mfCnt + '</div></td>' +
+            '<td><div class="pdf-cell">' + satCnt + '</div></td>' +
+            '<td><div class="pdf-cell" style="font-weight:700;color:' + (tot > lim ? '#B91C1C' : '#0F766E') + ';">' + tot + ' / ' + lim + '</div></td>' +
+          '</tr>';
+        }).join('');
+
+        const sName = pickBi(school.school_name_en, school.school_name_gu, isGu ? 'શાળાનું નામ' : 'School Name');
+        const title = isGu ? 'શિક્ષકવાર સાપ્તાહિક તાસ કાર્યભાર પત્રક (Teacher Workload Statement)' : 'TEACHER-WISE WEEKLY WORKLOAD STATEMENT';
+        const pageHtml = '<div class="pdf-page"><div class="pdf-sheet" style="padding:18px 20px;">' +
+          '<div style="text-align:center;border-bottom:2px solid #1E3A5F;padding-bottom:8px;margin-bottom:10px;">' +
+            '<div style="font-size:15px;font-weight:700;color:#1E3A5F;">' + esc(sName) + '</div>' +
+            '<div style="font-size:10px;color:#475569;">UDISE: ' + esc(school.udise_code || '—') + ' &bull; ' + (isGu ? 'શૈક્ષણિક વર્ષ: ' : 'AY: ') + esc(ay) + '</div>' +
+            '<div style="margin-top:5px;display:inline-flex;padding:3px 14px;border-radius:999px;background:#1E3A5F;color:#FFFFFF;font-size:10.5px;font-weight:700;">' + esc(title) + '</div>' +
+          '</div>' +
+          '<table class="pdf-table"><thead><tr style="background:#EEF4FA;">' +
+            '<th style="width:5%;"><div class="pdf-cell">#</div></th>' +
+            '<th style="width:26%;"><div class="pdf-cell pdf-cell-left">' + (isGu ? 'શિક્ષકનું નામ / હોદ્દો' : 'Teacher / Designation') + '</div></th>' +
+            '<th style="width:14%;"><div class="pdf-cell">' + (isGu ? 'વર્ગ શિક્ષક' : 'Class Teacher') + '</div></th>' +
+            '<th style="width:25%;"><div class="pdf-cell pdf-cell-left">' + (isGu ? 'ફાળવેલ વિષયો' : 'Subjects Taught') + '</div></th>' +
+            '<th style="width:9%;"><div class="pdf-cell">' + (isGu ? 'સોમ-શુક્ર' : 'Mon-Fri') + '</div></th>' +
+            '<th style="width:8%;"><div class="pdf-cell">' + (isGu ? 'શનિ' : 'Sat') + '</div></th>' +
+            '<th style="width:13%;"><div class="pdf-cell">' + (isGu ? 'કુલ / મર્યાદા' : 'Total / Limit') + '</div></th>' +
+          '</tr></thead><tbody>' + (rowsHtml || '<tr><td colspan="7"><div class="pdf-cell">—</div></td></tr>') + '</tbody></table>' +
+          '<div style="display:flex;justify-content:flex-end;margin-top:26px;">' +
+            '<div style="text-align:center;min-width:170px;border-top:1px solid #334155;padding-top:4px;font-size:10px;font-weight:700;color:#1E3A5F;">' + esc(isGu ? (school.principal_desig_gu || 'આચાર્યશ્રી સહી') : (school.principal_desig_en || 'Principal Signature')) + '</div>' +
+          '</div>' +
+        '</div></div>';
+
+        await global.SS_PDF.renderPagesToPdf([{ label: title, html: pageHtml }], global.SS_PDF.cleanFilename('Teacher_Workload_' + ay) + '.pdf', { orientation: 'portrait' });
+      });
+    }
 
     // Staff Service Directory PDF / Excel
     const btnStfPdf = document.getElementById('btn-stf-dir-pdf');

@@ -42,6 +42,26 @@
   function getCalc()   { return global.SS_RES_CALC; }
   function getExCalc() { return global.SS_EXAM_CALC; }
 
+  function getResultLockKey(st, examType) {
+    const ay = (st && st.school && st.school.academic_year) || '2026-27';
+    return ay + '|' + (examType || activeExamType);
+  }
+
+  function isResultLocked(st, examType) {
+    const locks = st && st.school && st.school.exam_titles && st.school.exam_titles._result_locks;
+    const key = getResultLockKey(st, examType);
+    return Boolean(locks && locks[key] && locks[key].locked);
+  }
+
+  function setResultLocked(st, examType, locked) {
+    const curTitles = Object.assign({}, (st && st.school && st.school.exam_titles) || {});
+    const locks = Object.assign({}, curTitles._result_locks || {});
+    const key = getResultLockKey(st, examType);
+    locks[key] = { locked: Boolean(locked), updated_at: new Date().toISOString() };
+    curTitles._result_locks = locks;
+    global.SS_STORE.updateSchool({ exam_titles: curTitles });
+  }
+
   function render(container) {
     ensureUnifiedTileStyles();
     const { esc, getLang } = global.SS_I18N;
@@ -142,6 +162,9 @@
           '<div class="ss-ws-controls full-mob" style="flex:1;">' +
             '<button type="button" id="btn-res-back-hub" class="btn btn-white-hero btn-sm" style="white-space:nowrap;flex-shrink:0;">← ' + (isGu ? 'પરિણામ મેનુ' : 'Result Menu') + '</button>' +
             clsSelHtml + examSelHtml +
+            '<button type="button" id="btn-res-lock-toggle" class="btn ' + (isResultLocked(st, activeExamType) ? 'btn-danger-soft' : 'btn-white-hero') + ' btn-sm" style="white-space:nowrap;flex-shrink:0;" title="' + (isGu ? 'પ્રકાશિત પરિણામ લોક/અનલોક કરો' : 'Lock/Unlock Published Result') + '">' +
+              (isResultLocked(st, activeExamType) ? ('🔒 ' + (isGu ? 'લોક છે' : 'Locked')) : ('🔓 ' + (isGu ? 'લોક કરો' : 'Lock'))) +
+            '</button>' +
           '</div>' +
         '</div>' +
         '<div class="ss-sec-bar">' +
@@ -204,7 +227,8 @@
     const rowsHtml = students.map(function (stu) {
       const mRow = calc.findMarkRow(st, ay, activeExamType, stu.id, activeSpec.subject.id);
       const ev = calc.evaluateSubjectMark(mRow, activeSpec, activeExamType, st.school);
-      const dis = ev.isAbsent ? ' disabled' : '';
+      const resLocked = isResultLocked(st, activeExamType);
+      const dis = (ev.isAbsent || resLocked) ? ' disabled' : '';
 
       const secInputsHtml = isSecMode
         ? activeSpec.enabledSections.map(function (sec) {
@@ -230,19 +254,26 @@
       return '<tr id="res-row-' + esc(stu.id) + '" class="' + (ev.isAbsent ? 'res-row-ab' : '') + '">' +
         '<td class="text-center" style="font-weight:700;color:var(--navy-800);white-space:nowrap;">' + esc(stu.roll_no || '—') + '<div style="font-size:10px;color:var(--text-muted);font-weight:500;">GR ' + esc(stu.gr_no) + '</div></td>' +
         '<td style="min-width:155px;"><strong style="color:var(--text-main);">' + esc(isGu ? (stu.full_name_gu || stu.full_name_en) : (stu.full_name_en || stu.full_name_gu)) + '</strong></td>' +
-        '<td class="text-center"><button type="button" class="res-ab-btn ' + (ev.isAbsent ? 'is-ab' : '') + '" data-res-ab="' + esc(stu.id) + '">AB</button></td>' +
+        '<td class="text-center"><button type="button" class="res-ab-btn ' + (ev.isAbsent ? 'is-ab' : '') + '" data-res-ab="' + esc(stu.id) + '"' + (resLocked ? ' disabled' : '') + '>AB</button></td>' +
         secInputsHtml +
         intInputHtml +
         '<td class="text-center" id="res-tot-' + esc(stu.id) + '" style="font-weight:700;color:' + (ev.passed === false ? 'var(--danger-700)' : 'var(--navy-800)') + ';">' + esc(totalDisplay) + '</td>' +
         '<td class="text-center" id="res-pct-' + esc(stu.id) + '" style="font-size:12.5px;font-weight:600;">' + esc(pctDisplay) + '</td>' +
         '<td class="text-center" id="res-grd-' + esc(stu.id) + '"><strong>' + esc(ev.grade) + '</strong></td>' +
         '<td class="text-center" id="res-tier-' + esc(stu.id) + '">' + tierBadge + '</td>' +
-        '<td style="min-width:170px;"><input type="text" class="res-rem-inp" data-stu="' + esc(stu.id) + '" value="' + esc(ev.remark || '') + '" placeholder="' + (isGu ? 'વિષય નોંધ...' : 'Subject remark...') + '" /></td>' +
+        '<td style="min-width:170px;"><input type="text" class="res-rem-inp" data-stu="' + esc(stu.id) + '" value="' + esc(ev.remark || '') + '"' + (resLocked ? ' disabled' : '') + ' placeholder="' + (isGu ? 'વિષય નોંધ...' : 'Subject remark...') + '" /></td>' +
       '</tr>';
     }).join('');
 
+    const examLockedNow = isResultLocked(st, activeExamType);
     return (
       '<div class="stack-lg">' +
+        (examLockedNow
+          ? '<div class="tt-banner tt-banner-err"><span>🔒 ' +
+              (isGu ? 'આ પરીક્ષાનું પરિણામ ફાઇનલ લોક કરેલ છે — ભૂલથી ગુણ બદલાય નહીં તે માટે એન્ટ્રી બંધ છે. ફેરફાર કરવા ઉપરનું "🔒 લોક છે" બટન દબાવી અનલોક કરો.'
+                    : 'This exam result is finalised & locked to prevent accidental mark edits. Click "Locked" above to unlock.') +
+            '</span></div>'
+          : '') +
         '<div class="card"><div class="card-pad stack-md">' +
           '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">' +
             '<div style="font-size:13px;font-weight:700;color:var(--navy-800);">📚 ' + (isGu ? 'વિષય પસંદ કરો:' : 'Select Subject:') + '</div>' +
@@ -663,6 +694,43 @@
 
     const exSel = document.getElementById('res-exam-sel');
     if (exSel) exSel.addEventListener('change', function () { activeExamType = exSel.value; render(container); });
+
+    const lockToggleBtn = document.getElementById('btn-res-lock-toggle');
+    if (lockToggleBtn) {
+      lockToggleBtn.addEventListener('click', function () {
+        const curSt = global.SS_STORE.getState();
+        const currentlyLocked = isResultLocked(curSt, activeExamType);
+        if (!currentlyLocked) {
+          global.SS_UI.openConfirm(
+            isGu ? '🔒 પરિણામ ફાઇનલ લોક કરવું છે?' : '🔒 Finalise & Lock Exam Result?',
+            isGu ? 'લોક કર્યા પછી આ પરીક્ષાના ગુણ, AB અને નોંધમાં ભૂલથી કોઈ ફેરફાર નહીં થઈ શકે. જરૂર પડ્યે તમે ફરી અનલોક કરી શકશો.'
+                 : 'Once locked, marks, AB toggles, and remarks for this exam cannot be edited accidentally. You can unlock anytime with confirmation.',
+            function () {
+              setResultLocked(curSt, activeExamType, true);
+              global.SS_UI.showToast(isGu ? '🔒 પરિણામ સફળતાપૂર્વક લોક થયું!' : '🔒 Exam result locked!', 'success');
+              render(container);
+            }
+          );
+        } else {
+          const doUnlock = function () {
+            setResultLocked(curSt, activeExamType, false);
+            global.SS_UI.showToast(isGu ? '🔓 પરિણામ અનલોક થયું — હવે સુધારો કરી શકાશે.' : '🔓 Exam result unlocked for editing.', 'info');
+            render(container);
+          };
+          global.SS_UI.openConfirm(
+            isGu ? '🔓 લોક કરેલ પરિણામ અનલોક કરવું છે?' : '🔓 Unlock Finalised Result?',
+            isGu ? 'અનલોક કરવાથી ફરીથી ગુણમાં ફેરફાર થઈ શકશે. શું તમે આગળ વધવા માંગો છો?' : 'Unlocking allows editing marks again. Proceed?',
+            function () {
+              if (curSt.school && curSt.school.pin_enabled && global.SS_UI.requestPinUnlock) {
+                global.SS_UI.requestPinUnlock(doUnlock);
+              } else {
+                doUnlock();
+              }
+            }
+          );
+        }
+      });
+    }
     const clsSel = document.getElementById('res-class-sel');
     if (clsSel) clsSel.addEventListener('change', function () { selectedClassId = clsSel.value; render(container); });
 
@@ -700,6 +768,10 @@
     if (activeSubTab === 'entry' && cls && activeSpec) {
       function upsertStudentMark(stuId, mutatorFn, refreshFull) {
         const curState = global.SS_STORE.getState();
+        if (isResultLocked(curState, activeExamType)) {
+          global.SS_UI.showToast(isGu ? '🔒 પરિણામ લોક છે. ફેરફાર કરવા પહેલા અનલોક કરો.' : '🔒 Result is locked. Unlock first to edit.', 'error');
+          return;
+        }
         const existing = calc.findMarkRow(curState, ay, activeExamType, stuId, activeSpec.subject.id);
         const row = Object.assign({
           id: existing ? existing.id : undefined,

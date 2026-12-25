@@ -104,6 +104,29 @@
     return selectedFY;
   }
 
+  function getFinLocks(st) {
+    const raw = st && st.school && st.school.exam_titles && st.school.exam_titles._fin_locks;
+    return (raw && typeof raw === 'object') ? raw : { months: [], fys: [] };
+  }
+
+  function saveFinLocks(st, nextLocks) {
+    const curTitles = Object.assign({}, (st && st.school && st.school.exam_titles) || {});
+    curTitles._fin_locks = nextLocks;
+    global.SS_STORE.updateSchool({ exam_titles: curTitles });
+  }
+
+  function isFinanceDateLocked(st, isoDate, fy) {
+    const locks = getFinLocks(st);
+    const ym = String(isoDate || '').slice(0, 7);
+    if (fy && Array.isArray(locks.fys) && locks.fys.includes(fy)) {
+      return { locked: true, reason: 'FY ' + fy };
+    }
+    if (ym && Array.isArray(locks.months) && locks.months.includes(ym)) {
+      return { locked: true, reason: ym };
+    }
+    return { locked: false, reason: '' };
+  }
+
   function refresh() {
     if (hostEl) render(hostEl);
   }
@@ -805,8 +828,78 @@
       '</div>'
     ) : '<div class="empty-inline-box"><div style="font-size:26px;">🧪</div><strong>' + (gu ? '8 સ્વચાલિત ગણતરી ટેસ્ટ ચલાવો' : 'Run 8 Automated Math & Overlap Tests') + '</strong><span class="field-hint">' + (gu ? 'આ ટેસ્ટ અલગ મેમરીમાં ચાલે છે — તમારા શાળાના અસલ ડેટામાં કોઈ ફેરફાર થતો નથી.' : 'Runs purely in isolated memory without touching your school data.') + '</span></div>';
 
+    const curSt = global.SS_STORE.getState();
+    const finLocks = getFinLocks(curSt);
+    const lockedFys = Array.isArray(finLocks.fys) ? finLocks.fys : [];
+    const lockedMonths = Array.isArray(finLocks.months) ? finLocks.months : [];
+    const isCurFyLocked = lockedFys.includes(snap.fy);
+    const fyStartYr = parseInt(String(snap.fy).slice(0, 4), 10) || new Date().getFullYear();
+    const fyMonthList = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3].map(function (m) {
+      const yr = m >= 4 ? fyStartYr : (fyStartYr + 1);
+      return yr + '-' + String(m).padStart(2, '0');
+    });
+
+    // Cashbook vs Bank Passbook Discrepancy Summary (Latest verification per account vs live closing)
+    const discRows = calc.ACCOUNTS.map(function (acc) {
+      const liveClosing = snap.accounts[acc.code].closing;
+      const latestRec = snap.reconciliations
+        .filter(function (r) { return r.account_code === acc.code; })
+        .sort(function (a, b) { return String(b.verified_date || '').localeCompare(String(a.verified_date || '')); })[0] || null;
+      const phys = latestRec ? Number(latestRec.physical_paise || 0) : null;
+      const diff = latestRec ? (phys - liveClosing) : null;
+      const statusBadge = !latestRec
+        ? '<span class="badge badge-muted">' + (gu ? 'મેળવણી બાકી' : 'Not Verified') + '</span>'
+        : diff === 0
+          ? '<span class="badge badge-success">✅ ' + (gu ? 'મેળ ખાય છે' : 'Matched') + '</span>'
+          : '<span class="badge badge-danger">⚠️ ' + (gu ? 'તફાવત' : 'Discrepancy') + '</span>';
+      return '<tr>' +
+        '<td><strong>' + acc.icon + ' ' + esc(gu ? acc.shortGu : acc.shortEn) + '</strong></td>' +
+        '<td>' + (latestRec ? esc(calc.fmtDate(latestRec.verified_date)) : '—') + '</td>' +
+        '<td class="text-right fin-num"><strong>' + esc(calc.fmtRs(liveClosing)) + '</strong></td>' +
+        '<td class="text-right fin-num">' + (phys !== null ? esc(calc.fmtRs(phys)) : '—') + '</td>' +
+        '<td class="text-right fin-num" style="font-weight:700;color:' + (diff === null ? 'var(--text-muted)' : diff === 0 ? 'var(--success-700)' : 'var(--danger-700)') + ';">' + (diff !== null ? esc(calc.fmtRs(diff)) : '—') + '</td>' +
+        '<td class="text-center">' + statusBadge + '</td>' +
+      '</tr>';
+    }).join('');
+
     return (
       '<div class="stack-lg">' +
+        // Card A: Cashbook vs Bank Passbook Discrepancy Summary
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>🏦</span><span>' + (gu ? 'રોજમેળ vs પાસબુક તફાવત સારાંશ (Discrepancy Report)' : 'Cashbook vs. Bank Passbook Discrepancy Summary') + '</span></h3>' +
+            '<p class="card-subtitle">' + (gu ? 'હાલની ચોપડા સિલક અને છેલ્લી નોંધાયેલ પાસબુક/રોકડ સિલક વચ્ચેનો તફાવત.' : 'Compares live cashbook closing balance against latest verified passbook/cash balance.') + '</p></div>' +
+            '<button type="button" class="btn btn-teal btn-sm" data-fin-act="open-recon">✔️ ' + (gu ? 'પાસબુક મેળવો' : 'Verify Now') + '</button>' +
+          '</div>' +
+          '<div class="card-pad"><div class="table-wrap"><table class="data-table"><thead><tr>' +
+            '<th>' + (gu ? 'ખાતું' : 'Account') + '</th>' +
+            '<th>' + (gu ? 'છેલ્લી તારીખ' : 'Last Verified') + '</th>' +
+            '<th class="text-right">' + (gu ? 'હાલનો રોજમેળ' : 'Live Cashbook') + '</th>' +
+            '<th class="text-right">' + (gu ? 'પાસબુક / રોકડ' : 'Last Passbook') + '</th>' +
+            '<th class="text-right">' + (gu ? 'તફાવત' : 'Discrepancy') + '</th>' +
+            '<th class="text-center">' + (gu ? 'સ્થિતિ' : 'Status') + '</th>' +
+          '</tr></thead><tbody>' + discRows + '</tbody></table></div></div>' +
+        '</div>' +
+
+        // Card B: Financial Period Lock (Month / FY Lock to prevent backdated edits)
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>🔒</span><span>' + (gu ? 'હિસાબ મહિનો / નાણાકીય વર્ષ લોક (Period Lock)' : 'Financial Month & FY Lock (Prevent Backdated Edits)') + '</span></h3>' +
+            '<p class="card-subtitle">' + (gu ? 'ઓડિટ અથવા પાસબુક મેળવણી પૂર્ણ થયેલ મહિનો લોક કરો જેથી તેમાં ભૂલથી જૂની તારીખની એન્ટ્રી ન થાય.' : 'Lock reconciled months or the full FY so no accidental backdated vouchers can be posted.') + '</p></div>' +
+            '<button type="button" class="btn ' + (isCurFyLocked ? 'btn-danger-soft' : 'btn-outline') + ' btn-sm" data-fin-act="toggle-fy-lock">' +
+              (isCurFyLocked ? ('🔒 ' + (gu ? 'FY ' + snap.fy + ' લોક છે (Unlock)' : 'FY ' + snap.fy + ' Locked (Unlock)')) : ('🔓 ' + (gu ? 'આખું FY ' + snap.fy + ' લોક કરો' : 'Lock Entire FY ' + snap.fy))) +
+            '</button>' +
+          '</div>' +
+          '<div class="card-pad"><div class="btn-row">' +
+            fyMonthList.map(function (ym) {
+              const isLk = isCurFyLocked || lockedMonths.includes(ym);
+              return '<button type="button" class="filter-chip' + (isLk ? ' active' : '') + '" style="' + (isLk ? 'background:#B91C1C;border-color:#B91C1C;color:#FFFFFF;' : '') + '" data-fin-act="toggle-month-lock" data-val="' + ym + '"' + (isCurFyLocked ? ' disabled' : '') + '>' +
+                (isLk ? '🔒 ' : '🔓 ') + ym +
+              '</button>';
+            }).join('') +
+          '</div></div>' +
+        '</div>' +
+
         '<div class="card">' +
           '<div class="card-head">' +
             '<div><h3 class="card-title"><span>🧪</span><span>' + (gu ? 'સ્વચાલિત ગણતરી અને ઓવરલેપ-પ્રૂફ ટેસ્ટ (Diagnostics)' : 'Automated Accounting & Anti-Overlap Diagnostics') + '</span></h3></div>' +
@@ -950,6 +1043,12 @@
       const billId = billEl ? (billEl.value || null) : null;
       const txDate = document.getElementById('ftx-date').value || calc.todayIso();
 
+      const lk = isFinanceDateLocked(st, txDate, fy);
+      if (lk.locked) {
+        errBox.textContent = gu ? ('🔒 ' + lk.reason + ' લોક કરેલ છે — લોક કરેલ મહિના/વર્ષમાં નવી એન્ટ્રી અટકાવેલ છે. પહેલા ઓડિટ ટૅબમાં અનલોક કરો.') : ('🔒 Period ' + lk.reason + ' is locked. Unlock it in Audit tab first.');
+        errBox.classList.remove('hidden');
+        return;
+      }
       if (amtP <= 0) {
         errBox.textContent = gu ? 'કૃપા કરીને 0 થી વધુ રકમ દાખલ કરો.' : 'Enter an amount greater than 0.';
         errBox.classList.remove('hidden');
@@ -1048,6 +1147,13 @@
       const amtP = calc.toPaise(document.getElementById('fc-amt').value);
       if (fromA === toA) {
         errBox.textContent = gu ? 'બંને ખાતા અલગ હોવા જોઈએ.' : 'Source and destination accounts must differ.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+      const cDate = document.getElementById('fc-date').value || calc.todayIso();
+      const cLk = isFinanceDateLocked(st, cDate, fy);
+      if (cLk.locked) {
+        errBox.textContent = gu ? ('🔒 ' + cLk.reason + ' લોક કરેલ છે — આ તારીખમાં કોન્ટ્રા એન્ટ્રી અટકાવેલ છે.') : ('🔒 Period ' + cLk.reason + ' is locked.');
         errBox.classList.remove('hidden');
         return;
       }
@@ -1339,6 +1445,12 @@
       }
 
       const payDate = document.getElementById('fsp-date').value || calc.todayIso();
+      const pLk = isFinanceDateLocked(st, payDate, fy);
+      if (pLk.locked) {
+        errBox.textContent = gu ? ('🔒 ' + pLk.reason + ' લોક કરેલ છે — ચૂકવણી તારીખ બદલો અથવા ઓડિટમાં અનલોક કરો.') : ('🔒 Period ' + pLk.reason + ' is locked.');
+        errBox.classList.remove('hidden');
+        return;
+      }
       const mode = document.getElementById('fsp-mode').value;
       parts.forEach(function (p) {
         const vNo = calc.nextVoucherNo(st.fin_transactions, fy, p.acc);
@@ -2231,6 +2343,24 @@
       else if (act === 'writeoff-asset') { openWriteOffModal(id); }
       else if (act === 'open-cons') { openConsumableModal(); }
       else if (act === 'open-recon') { openReconModal(); }
+      else if (act === 'toggle-fy-lock') {
+        const curL = getFinLocks(st);
+        const fys = Array.isArray(curL.fys) ? curL.fys.slice() : [];
+        const idx = fys.indexOf(fy);
+        if (idx >= 0) fys.splice(idx, 1); else fys.push(fy);
+        saveFinLocks(st, { months: Array.isArray(curL.months) ? curL.months : [], fys: fys });
+        global.SS_UI.showToast(idx >= 0 ? (gu ? '🔓 FY ' + fy + ' અનલોક થયું.' : '🔓 FY ' + fy + ' unlocked.') : (gu ? '🔒 FY ' + fy + ' લોક થયું!' : '🔒 FY ' + fy + ' locked!'), 'info');
+        refresh();
+      }
+      else if (act === 'toggle-month-lock') {
+        const curL = getFinLocks(st);
+        const ms = Array.isArray(curL.months) ? curL.months.slice() : [];
+        const idx = ms.indexOf(val);
+        if (idx >= 0) ms.splice(idx, 1); else ms.push(val);
+        saveFinLocks(st, { months: ms, fys: Array.isArray(curL.fys) ? curL.fys : [] });
+        global.SS_UI.showToast(idx >= 0 ? ('🔓 ' + val + (gu ? ' અનલોક થયું.' : ' unlocked.')) : ('🔒 ' + val + (gu ? ' લોક થયું!' : ' locked!')), 'info');
+        refresh();
+      }
       else if (act === 'run-diag') {
         lastDiagResult = calc.runSelfDiagnostics();
         viewMode = 'section';

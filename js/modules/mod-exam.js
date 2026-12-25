@@ -361,6 +361,17 @@
                 '</div></div>' +
             '</div>' +
             roomsListHtml +
+            (rooms.length > 0
+              ? (totalSelectedStu > totalCapacity
+                  ? '<div class="tt-banner tt-banner-err" style="font-size:12.5px;">⚠️ ' +
+                      (isGu ? ('બેઠક ક્ષમતા ઓછી છે! પસંદ કરેલ ' + totalSelectedStu + ' વિદ્યાર્થીઓ માટે કુલ રૂમ ક્ષમતા માત્ર ' + totalCapacity + ' છે — વધુ ' + (totalSelectedStu - totalCapacity) + ' બેઠક માટે નવો રૂમ ઉમેરો.')
+                            : ('Insufficient Room Capacity! ' + totalSelectedStu + ' selected students need ' + (totalSelectedStu - totalCapacity) + ' more seat(s) beyond total room capacity (' + totalCapacity + ').')) +
+                    '</div>'
+                  : '<div class="tt-banner tt-banner-ok" style="font-size:12.5px;">✅ ' +
+                      (isGu ? ('બેઠક ક્ષમતા પૂરતી છે (' + totalSelectedStu + ' વિદ્યાર્થીઓ / ' + totalCapacity + ' કુલ બેઠક • ' + (totalCapacity - totalSelectedStu) + ' ખાલી બેઠક).')
+                            : ('Room Capacity Validated (' + totalSelectedStu + ' students / ' + totalCapacity + ' seats • ' + (totalCapacity - totalSelectedStu) + ' spare).')) +
+                    '</div>')
+              : '') +
           '</form>' +
         '</div>' +
 
@@ -599,7 +610,10 @@
         '<div class="card">' +
           '<div class="card-head">' +
             '<h3 class="card-title"><span>📋</span><span>' + (isGu ? 'રૂમવાર હાજરી નોંધ (1-ક્લિક P / AB)' : 'Room-Wise Attendance Toggle (1-Click P / AB)') + '</span></h3>' +
-            '<button type="button" id="btn-ex-mark-all-p" class="btn btn-soft btn-sm">✅ ' + (isGu ? 'બધાને હાજર (P) કરો' : 'Mark All Present') + '</button>' +
+            '<div class="btn-row">' +
+              '<button type="button" id="btn-ex-control-pdf" class="btn btn-teal btn-sm">📄 ' + (isGu ? 'પરીક્ષા-દિવસ કંટ્રોલ શીટ PDF' : 'Exam-Day Control Sheet PDF') + '</button>' +
+              '<button type="button" id="btn-ex-mark-all-p" class="btn btn-soft btn-sm">✅ ' + (isGu ? 'બધાને હાજર (P) કરો' : 'Mark All Present') + '</button>' +
+            '</div>' +
           '</div>' +
           '<div class="card-pad"><div class="table-wrap"><table class="data-table"><thead><tr>' +
             '<th class="text-center">' + (isGu ? 'બેઠક નં.' : 'Seat No') + '</th>' +
@@ -1001,6 +1015,90 @@
         savePlan(plan);
         global.SS_UI.showToast(isGu ? 'આ રૂમના બધા વિદ્યાર્થીઓ હાજર (P) નોંધાયા.' : 'Marked all students Present.', 'info');
         render(container);
+      });
+    }
+
+    const ctrlPdfBtn = document.getElementById('btn-ex-control-pdf');
+    if (ctrlPdfBtn) {
+      ctrlPdfBtn.addEventListener('click', async function () {
+        if (!global.SS_PDF || !global.SS_PDF.renderPagesToPdf) {
+          global.SS_UI.showToast(isGu ? 'PDF એન્જિન લોડ થયું નથી.' : 'PDF engine unavailable.', 'error');
+          return;
+        }
+        const { esc, pickBi } = global.SS_I18N;
+        const grCalc = getGrCalc();
+        const slots = calc.getUniqueExamSlots(plan.timetable_rows);
+        const curSlot = slots.find(function (s) { return s.key === attSlotKey; }) || slots[0];
+        if (!curSlot) return;
+
+        const staffMap = {}; (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
+        const subMap = {}; (st.subjects || []).forEach(function (s) { subMap[s.id] = s; });
+        const clsMap = {}; (st.classes || []).forEach(function (c) { clsMap[c.id] = c; });
+
+        let grandTot = 0, grandPres = 0, grandAbs = 0;
+        const roomRows = (plan.rooms_config || []).map(function (rm, idx) {
+          const sum = calc.getRoomAttendanceSummary(st, plan, curSlot.date, curSlot.shift, rm.id);
+          grandTot += sum.total; grandPres += sum.present; grandAbs += sum.absent;
+          const duty = (plan.invigilation_duties || []).find(function (d) {
+            return d.date === curSlot.date && (d.shift || 'morning') === curSlot.shift && d.room_id === rm.id;
+          });
+          const invig = duty && staffMap[duty.teacher_id] ? pickBi(staffMap[duty.teacher_id].name_en, staffMap[duty.teacher_id].name_gu) : '—';
+          const seatedClassIds = Array.from(new Set(sum.rows.map(function (r) { return r.seat.class_id; })));
+          const papers = (plan.timetable_rows || []).filter(function (tr) {
+            return tr.date === curSlot.date && (tr.shift || 'morning') === curSlot.shift && seatedClassIds.includes(tr.class_id);
+          }).map(function (tr) {
+            const c = clsMap[tr.class_id], s = subMap[tr.subject_id];
+            return calc.classShort(c) + ': ' + (s ? pickBi(s.name_en, s.name_gu) : '');
+          }).join(', ') || '—';
+
+          return '<tr>' +
+            '<td><div class="pdf-cell">' + (idx + 1) + '</div></td>' +
+            '<td><div class="pdf-cell"><strong>' + esc((isGu ? 'રૂમ ' : 'Room ') + rm.room_no) + '</strong></div></td>' +
+            '<td><div class="pdf-cell pdf-cell-left" style="font-size:8.8px;">' + esc(papers) + '</div></td>' +
+            '<td><div class="pdf-cell pdf-cell-left" style="font-size:9px;">' + esc(invig) + '</div></td>' +
+            '<td><div class="pdf-cell"><strong>' + sum.total + '</strong></div></td>' +
+            '<td><div class="pdf-cell" style="color:#15803D;font-weight:700;">' + sum.present + '</div></td>' +
+            '<td><div class="pdf-cell" style="color:#B91C1C;font-weight:700;">' + sum.absent + '</div></td>' +
+            '<td><div class="pdf-cell pdf-cell-left" style="font-size:8.5px;">' + esc(sum.absentSeatNos.join(', ') || '—') + '</div></td>' +
+            '<td><div class="pdf-cell"></div></td>' +
+          '</tr>';
+        }).join('');
+
+        const school = st.school || {};
+        const sName = pickBi(school.school_name_en, school.school_name_gu, isGu ? 'શાળાનું નામ' : 'School Name');
+        const title = isGu ? 'દૈનિક પરીક્ષા કંટ્રોલ શીટ અને બંડલ રજીસ્ટર (Exam-Day Control Sheet)' : 'DAILY EXAM-DAY CONTROL SHEET & BUNDLE SUMMARY';
+        const pageHtml = '<div class="pdf-page landscape"><div class="pdf-sheet" style="padding:16px 18px;">' +
+          '<div style="text-align:center;border-bottom:2px solid #1E3A5F;padding-bottom:6px;margin-bottom:10px;">' +
+            '<div style="font-size:15px;font-weight:700;color:#1E3A5F;">' + esc(sName) + '</div>' +
+            '<div style="font-size:9.5px;color:#334155;">' + (isGu ? 'તારીખ: ' : 'Date: ') + esc(grCalc.formatDisplayDate(curSlot.date)) + ' (' + esc(calc.getDayName(curSlot.date, isGu)) + ') &bull; ' + (isGu ? 'સમય: ' : 'Time: ') + esc(curSlot.start_time + ' - ' + curSlot.end_time) + '</div>' +
+            '<div style="margin-top:4px;display:inline-flex;padding:3px 14px;border-radius:999px;background:#1E3A5F;color:#FFFFFF;font-size:10px;font-weight:700;">' + esc(title) + '</div>' +
+          '</div>' +
+          '<table class="pdf-table"><thead><tr style="background:#EEF4FA;">' +
+            '<th style="width:4%;"><div class="pdf-cell">#</div></th>' +
+            '<th style="width:10%;"><div class="pdf-cell">' + (isGu ? 'રૂમ' : 'Room') + '</div></th>' +
+            '<th style="width:22%;"><div class="pdf-cell pdf-cell-left">' + (isGu ? 'ધોરણ / વિષય' : 'Class / Subject') + '</div></th>' +
+            '<th style="width:17%;"><div class="pdf-cell pdf-cell-left">' + (isGu ? 'નિરીક્ષક શિક્ષક' : 'Invigilator') + '</div></th>' +
+            '<th style="width:7%;"><div class="pdf-cell">' + (isGu ? 'કુલ' : 'Total') + '</div></th>' +
+            '<th style="width:8%;"><div class="pdf-cell">' + (isGu ? 'હાજર' : 'Present') + '</div></th>' +
+            '<th style="width:7%;"><div class="pdf-cell">' + (isGu ? 'ગેર.' : 'AB') + '</div></th>' +
+            '<th style="width:15%;"><div class="pdf-cell pdf-cell-left">' + (isGu ? 'ગેરહાજર બેઠક નં.' : 'Absent Seat Nos') + '</div></th>' +
+            '<th style="width:10%;"><div class="pdf-cell">' + (isGu ? 'બંડલ સહી' : 'Bundle Sign') + '</div></th>' +
+          '</tr></thead><tbody>' + roomRows +
+            '<tr style="background:#EEF4FA;font-weight:700;">' +
+              '<td colspan="4"><div class="pdf-cell pdf-cell-left">' + (isGu ? 'કુલ સરવાળો (GRAND TOTAL)' : 'GRAND TOTAL') + '</div></td>' +
+              '<td><div class="pdf-cell">' + grandTot + '</div></td>' +
+              '<td><div class="pdf-cell" style="color:#15803D;">' + grandPres + '</div></td>' +
+              '<td><div class="pdf-cell" style="color:#B91C1C;">' + grandAbs + '</div></td>' +
+              '<td colspan="2"><div class="pdf-cell"></div></td>' +
+            '</tr>' +
+          '</tbody></table>' +
+          '<div style="display:flex;justify-content:space-between;margin-top:26px;">' +
+            '<div style="text-align:center;min-width:170px;border-top:1px solid #334155;padding-top:4px;font-size:10px;font-weight:700;color:#1E3A5F;">' + (isGu ? 'પરીક્ષા નિયામક સહી' : 'Exam Coordinator') + '</div>' +
+            '<div style="text-align:center;min-width:170px;border-top:1px solid #334155;padding-top:4px;font-size:10px;font-weight:700;color:#1E3A5F;">' + esc(isGu ? (school.principal_desig_gu || 'આચાર્યશ્રી સહી') : (school.principal_desig_en || 'Principal Signature')) + '</div>' +
+          '</div>' +
+        '</div></div>';
+
+        await global.SS_PDF.renderPagesToPdf([{ label: title, html: pageHtml }], global.SS_PDF.cleanFilename('Exam_Control_Sheet_' + curSlot.date) + '.pdf', { orientation: 'landscape' });
       });
     }
   }
