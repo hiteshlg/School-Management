@@ -54,7 +54,8 @@
     'gr_divyang', 'staff_leaves', 'staff_trainings', 'tt_proxies',
     'staff_comp_offs', 'smc_members', 'smc_meetings', 'smc_resolutions',
     'smc_work_plan', 'bal_samitis', 'pta_meetings',
-    'act_events', 'act_awards', 'omr_tests', 'omr_results'
+    'act_events', 'act_awards', 'omr_tests', 'omr_results',
+    'school_tours'
   ];
 
   const FIN_TABLES = [
@@ -82,6 +83,10 @@
 
   const V23_TABLES = [
     'act_events', 'act_awards', 'omr_tests', 'omr_results'
+  ];
+
+  const V26_TABLES = [
+    'school_tours'
   ];
 
   function genUuid() {
@@ -190,6 +195,7 @@
       act_awards: [],
       omr_tests: [],
       omr_results: [],
+      school_tours: [],
       lastSyncedAt: null
     };
   }
@@ -675,6 +681,23 @@
         console.warn('v2.3 hydrate warning (run sql/phase11_v23_activities_omr.sql in Supabase):', v23Err);
       }
 
+      // v2.6 Shala Pravas (school_tours) — hydrated safely
+      try {
+        const v26Queries = await Promise.all(V26_TABLES.map(function (tbl) {
+          return supabaseClient.from(tbl).select('*').eq('school_id', schoolId);
+        }));
+        v26Queries.forEach(function (q, idx) {
+          const tbl = V26_TABLES[idx];
+          if (!q.error && Array.isArray(q.data)) {
+            state[tbl] = q.data;
+          } else if (q.error) {
+            console.warn('v2.6 table hydrate skipped (' + tbl + '):', q.error.message || q.error);
+          }
+        });
+      } catch (v26Err) {
+        console.warn('v2.6 hydrate warning (run sql/phase13_1_school_tours.sql in Supabase):', v26Err);
+      }
+
       // CRITICAL: Never wipe unsynced local mutations (e.g. attendance marked offline or failed flush)
       if (pendingOps.length > 0) {
         applyPendingOverlayToState();
@@ -746,7 +769,8 @@
       act_events: state.act_events,
       act_awards: state.act_awards,
       omr_tests: state.omr_tests,
-      omr_results: state.omr_results
+      omr_results: state.omr_results,
+      school_tours: state.school_tours
     };
   }
 

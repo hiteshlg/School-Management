@@ -22,6 +22,7 @@
     finance:    { icon: '💰',  key: 'navFinance' },
     committees: { icon: '🤝',  key: 'navCommittees' },
     activities: { icon: '🎉',  key: 'navActivities' },
+    tour:       { icon: '🚌',  key: 'navTour' },
     omr:        { icon: '📷',  key: 'navOmr' },
     principal:  { icon: '🎖️',  key: 'navPrincipal' },
     reports:    { icon: '📄',  key: 'navReports' },
@@ -119,7 +120,13 @@
     });
 
     document.querySelectorAll('[data-i18n]').forEach(function (el) {
-      el.textContent = t(el.getAttribute('data-i18n'));
+      const k = el.getAttribute('data-i18n');
+      const v = t(k);
+      if (k === 'navTour' && (!v || v === 'navTour')) {
+        el.textContent = lang === 'gu' ? 'શાળા પ્રવાસ' : 'School Tours';
+      } else {
+        el.textContent = v;
+      }
     });
 
     document.querySelectorAll('[data-i18n-placeholder]').forEach(function (el) {
@@ -144,7 +151,12 @@
     const pageIcon = document.getElementById('topbar-page-icon');
     const pageTitle = document.getElementById('topbar-page-title-text');
     if (pageIcon) pageIcon.textContent = meta.icon;
-    if (pageTitle) pageTitle.textContent = t(meta.key);
+    if (pageTitle) {
+      const tv = t(meta.key);
+      pageTitle.textContent = (meta.key === 'navTour' && (!tv || tv === 'navTour'))
+        ? (global.SS_I18N.getLang() === 'gu' ? 'શાળા પ્રવાસ' : 'School Tours')
+        : tv;
+    }
 
     const schoolObj = (st && st.school) || {};
     const schoolDispName = pickBi(schoolObj.school_name_en, schoolObj.school_name_gu, t('appTitle'));
@@ -269,6 +281,7 @@
       finance:    global.SS_MOD_FINANCE,
       committees: global.SS_MOD_COMMITTEES,
       activities: global.SS_MOD_ACTIVITIES,
+      tour:       global.SS_MOD_TOUR,
       omr:        global.SS_MOD_OMR,
       principal:  global.SS_MOD_PRINCIPAL,
       reports:    global.SS_MOD_REPORTS,
