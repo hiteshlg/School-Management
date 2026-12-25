@@ -202,6 +202,74 @@
     if (hostEl) render(hostEl);
   }
 
+  const SMC_RES_STAGES = [
+    { key: 'PROPOSED',    dbStatus: 'APPROVED',    gu: '૧. પ્રસ્તાવિત',   en: '1. Proposed',    cls: 'badge-muted' },
+    { key: 'APPROVED',    dbStatus: 'APPROVED',    gu: '૨. મંજૂર',       en: '2. Approved',    cls: 'badge-navy' },
+    { key: 'ASSIGNED',    dbStatus: 'IN_PROGRESS', gu: '૩. સોંપેલ',      en: '3. Assigned',    cls: 'badge-warn' },
+    { key: 'IMPLEMENTED', dbStatus: 'IMPLEMENTED', gu: '૪. અમલીકૃત',    en: '4. Implemented', cls: 'badge-teal' },
+    { key: 'VERIFIED',    dbStatus: 'IMPLEMENTED', gu: '૫. ચકાસાયેલ ✓', en: '5. Verified ✓',  cls: 'badge-success' }
+  ];
+
+  function parseSmcResMeta(r) {
+    const raw = String((r && r.remarks) || '');
+    const m = raw.match(/\[LC:([A-Z_]+)\|RESP:([^|\]]*)\|DUE:([^\]]*)\]/);
+    let stage = 'APPROVED';
+    let resp = '';
+    let due = '';
+    if (m) {
+      stage = m[1]; resp = m[2].trim(); due = m[3].trim();
+    } else if (r && r.status === 'IMPLEMENTED') {
+      stage = 'IMPLEMENTED';
+    } else if (r && r.status === 'IN_PROGRESS') {
+      stage = 'ASSIGNED';
+    }
+    const meta = SMC_RES_STAGES.find(function (s) { return s.key === stage; }) || SMC_RES_STAGES[1];
+    const cleanRem = raw.replace(/\s*\[LC:[^\]]*\]\s*/g, '').trim();
+    return { stage: meta.key, meta: meta, resp: resp, due: due, cleanRem: cleanRem };
+  }
+
+  function encodeSmcResRemarks(stageKey, resp, due, cleanRem) {
+    const tag = '[LC:' + stageKey + '|RESP:' + String(resp || '').replace(/[|\]]/g, '') + '|DUE:' + String(due || '').replace(/[|\]]/g, '') + ']';
+    return (cleanRem ? (cleanRem + ' ') : '') + tag;
+  }
+
+  function openSmcResProgressModal(resObj) {
+    const gu = isGu();
+    const info = parseSmcResMeta(resObj);
+    const body = '<form class="stack-md">' +
+      '<div class="sub-box" style="font-size:12.5px;"><strong>' + (gu ? 'ઠરાવ નં. ' : 'Res. ') + esc(resObj.resolution_no || '—') + '</strong> — ' + esc(resObj.agenda_title) + '</div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'ઠરાવ અમલીકરણ તબક્કો (Lifecycle Stage)' : 'Resolution Lifecycle Stage') + '</label>' +
+        '<select id="fsrp-stage" class="select-control">' +
+          SMC_RES_STAGES.map(function (stObj) {
+            return '<option value="' + stObj.key + '"' + (info.stage === stObj.key ? ' selected' : '') + '>' + esc(gu ? stObj.gu : stObj.en) + '</option>';
+          }).join('') +
+        '</select></div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'જવાબદાર વ્યક્તિ (Assigned To)' : 'Responsible Person') + '</label><input type="text" id="fsrp-resp" class="input-control" value="' + esc(info.resp) + '" placeholder="' + (gu ? 'દા.ત. આચાર્યશ્રી / SMC અધ્યક્ષ' : 'e.g., Principal / SMC Chair') + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'અંતિમ તારીખ (Deadline)' : 'Target Deadline') + '</label><input type="date" id="fsrp-due" class="input-control" value="' + esc(info.due) + '" /></div>' +
+      '</div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'અમલીકરણ / ચકાસણી નોંધ' : 'Implementation / Verification Note') + '</label><textarea id="fsrp-imp" rows="3" class="textarea-control">' + esc(resObj.implementation_note || '') + '</textarea></div>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="fsrp-save" class="btn btn-teal btn-sm">💾 ' + (gu ? 'પ્રગતિ અપડેટ કરો' : 'Update Progress') + '</button>';
+    global.SS_UI.openModal(gu ? '📌 SMC ઠરાવ અમલીકરણ પ્રગતિ' : '📌 Update SMC Resolution Lifecycle', body, foot);
+    document.getElementById('fsrp-save').addEventListener('click', function () {
+      const stKey = document.getElementById('fsrp-stage').value;
+      const stMeta = SMC_RES_STAGES.find(function (s) { return s.key === stKey; }) || SMC_RES_STAGES[1];
+      const resp = (document.getElementById('fsrp-resp').value || '').trim();
+      const due = document.getElementById('fsrp-due').value || '';
+      const imp = (document.getElementById('fsrp-imp').value || '').trim();
+      global.SS_STORE.upsertRow('smc_resolutions', Object.assign({}, resObj, {
+        status: stMeta.dbStatus,
+        implementation_note: imp,
+        remarks: encodeSmcResRemarks(stKey, resp, due, info.cleanRem)
+      }));
+      global.SS_UI.closeModal();
+      global.SS_UI.showToast(gu ? 'ઠરાવ પ્રગતિ અપડેટ થઈ!' : 'Resolution lifecycle updated!', 'success');
+      refresh();
+    });
+  }
+
   const SMC_TEMPLATES = [
     {
       id: 'reconst',
@@ -701,21 +769,38 @@
 
     const resCards = resolutions.length ? resolutions.map(function (r) {
       const pCnt = Array.isArray(r.present_member_ids) ? r.present_member_ids.length : 0;
-      const stCls = r.status === 'IMPLEMENTED' ? 'badge-success' : r.status === 'IN_PROGRESS' ? 'badge-warn' : 'badge-teal';
+      const lc = parseSmcResMeta(r);
+      const curIdx = SMC_RES_STAGES.findIndex(function (s) { return s.key === lc.stage; });
+      const stepStrip = '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;">' +
+        SMC_RES_STAGES.map(function (stObj, sIdx) {
+          const reached = sIdx <= curIdx;
+          const isCur = sIdx === curIdx;
+          return '<span style="font-size:10.5px;padding:2px 7px;border-radius:999px;font-weight:' + (isCur ? '700' : '600') + ';background:' + (isCur ? '#1E3A5F' : reached ? '#DCFCE7' : '#F1F5F9') + ';color:' + (isCur ? '#FFFFFF' : reached ? '#166534' : '#94A3B8') + ';">' + esc(gu ? stObj.gu : stObj.en) + '</span>';
+        }).join('') +
+      '</div>';
+
       return '<div class="ops-alert-card">' +
         '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">' +
           '<div style="flex:1;min-width:220px;">' +
             '<div class="btn-row">' +
               '<span class="badge badge-navy">' + (gu ? 'ઠરાવ નં. ' : 'Res. ') + esc(r.resolution_no || '—') + '</span>' +
-              '<span class="badge ' + stCls + '">' + esc(r.status || 'APPROVED') + '</span>' +
+              '<span class="badge ' + lc.meta.cls + '">' + esc(gu ? lc.meta.gu : lc.meta.en) + '</span>' +
               '<span class="field-hint">📅 ' + esc(fmtDate(r.resolution_date)) + ' • ' + (r.decision_mode === 'MAJORITY' ? (gu ? 'બહુમતીથી' : 'Majority') : (gu ? 'સર્વાનુમતે' : 'Unanimous')) + ' • 👥 ' + pCnt + '</span>' +
             '</div>' +
             '<div style="font-size:14px;font-weight:700;color:var(--navy-800);margin-top:4px;">' + esc(r.agenda_title) + '</div>' +
             '<div style="font-size:13px;color:var(--text-body);margin-top:3px;white-space:pre-wrap;">' + esc(r.resolution_text) + '</div>' +
+            stepStrip +
+            ((lc.resp || lc.due || r.implementation_note)
+              ? ('<div class="field-hint" style="margin-top:5px;">' +
+                  (lc.resp ? ('👤 ' + esc(lc.resp) + ' ') : '') +
+                  (lc.due ? ('⏰ ' + esc(fmtDate(lc.due)) + ' ') : '') +
+                  (r.implementation_note ? ('• 📝 ' + esc(r.implementation_note)) : '') +
+                '</div>')
+              : '') +
           '</div>' +
           '<div class="btn-row">' +
             '<button type="button" class="btn btn-teal btn-sm" data-cm2-act="pdf-smc-res-one" data-id="' + esc(r.id) + '">📄 ' + (gu ? 'ઠરાવ PDF' : 'Print') + '</button>' +
-            '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="cycle-smc-res" data-id="' + esc(r.id) + '">✓</button>' +
+            '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="edit-smc-res-lc" data-id="' + esc(r.id) + '">📌 ' + (gu ? 'પ્રગતિ' : 'Track') + '</button>' +
             '<button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="del-smc-res" data-id="' + esc(r.id) + '">🗑️</button>' +
           '</div>' +
         '</div>' +
@@ -2074,13 +2159,9 @@
         });
       }
       else if (act === 'open-smc-res') { openSmcResolutionModal(); }
-      else if (act === 'cycle-smc-res') {
+      else if (act === 'edit-smc-res-lc' || act === 'cycle-smc-res') {
         const r = (st.smc_resolutions || []).find(function (x) { return x.id === id; });
-        if (r) {
-          const nxt = r.status === 'APPROVED' ? 'IN_PROGRESS' : r.status === 'IN_PROGRESS' ? 'IMPLEMENTED' : 'APPROVED';
-          global.SS_STORE.upsertRow('smc_resolutions', Object.assign({}, r, { status: nxt }));
-          refresh();
-        }
+        if (r) openSmcResProgressModal(r);
       }
       else if (act === 'del-smc-res') {
         global.SS_UI.openConfirm(gu ? 'ઠરાવ દૂર કરવો છે?' : 'Delete Resolution?', gu ? 'આ ઠરાવ ઠરાવ બુકમાંથી દૂર થશે.' : 'Remove this resolution?', function () {

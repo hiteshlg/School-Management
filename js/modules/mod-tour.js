@@ -128,6 +128,9 @@
       seatingLocked: false,
       hideParentOnId: false,
       headcountCheckpoints: DEFAULT_CHECKPOINTS.map(function (c) { return { id: c.id, label: c.label, present: {} }; }),
+      boardingSignOff: {},
+      dropoffSignOff: {},
+      incidents: [],
       ledger: [],
       photos: [],
       completionReturned: '',
@@ -160,6 +163,9 @@
     if (!Array.isArray(td.headcountCheckpoints) || !td.headcountCheckpoints.length) {
       td.headcountCheckpoints = DEFAULT_CHECKPOINTS.map(function (c) { return { id: c.id, label: c.label, present: {} }; });
     }
+    if (!td.boardingSignOff || typeof td.boardingSignOff !== 'object') td.boardingSignOff = {};
+    if (!td.dropoffSignOff || typeof td.dropoffSignOff !== 'object') td.dropoffSignOff = {};
+    if (!Array.isArray(td.incidents)) td.incidents = [];
     if (!Array.isArray(td.ledger)) td.ledger = [];
     if (!Array.isArray(td.photos)) td.photos = [];
     if (!Array.isArray(td.itemsToCarry)) td.itemsToCarry = defaultTourData().itemsToCarry;
@@ -212,7 +218,10 @@
         photoPath: s.photo_path || '',
         consent: Boolean(meta.consent),
         feePaid: Boolean(meta.feePaid),
-        medicalNote: meta.medicalNote || ''
+        medicalNote: meta.medicalNote || '',
+        altEmergencyPhone: meta.altEmergencyPhone || '',
+        altEmergencyRel: meta.altEmergencyRel || '',
+        emergencyVerified: Boolean(meta.emergencyVerified)
       });
     });
 
@@ -235,7 +244,10 @@
         photoPath: '',
         consent: Boolean(meta.consent),
         feePaid: Boolean(meta.feePaid),
-        medicalNote: meta.medicalNote || m.medicalNote || ''
+        medicalNote: meta.medicalNote || m.medicalNote || '',
+        altEmergencyPhone: meta.altEmergencyPhone || '',
+        altEmergencyRel: meta.altEmergencyRel || '',
+        emergencyVerified: Boolean(meta.emergencyVerified)
       });
     });
 
@@ -410,6 +422,168 @@
     const h = Math.floor(m / 60);
     const rem = m % 60;
     return (h ? (h + ' ક.') : '') + (rem ? (' ' + rem + ' મિ.') : '');
+  }
+
+  /* ---------- v2.8.6 SAFETY HELPERS (EXPIRY ALERTS, CAPACITY, EMERGENCY SHEET PDF) ---------- */
+  function getBusExpiryAlerts(bus, tourEndIso, gu) {
+    const refIso = String(tourEndIso || todayIso()).slice(0, 10);
+    const docs = [
+      { key: 'rcExpiry',      gu: 'RC',      en: 'RC' },
+      { key: 'insExpiry',     gu: 'વીમો',    en: 'Insurance' },
+      { key: 'fitnessExpiry', gu: 'ફિટનેસ',  en: 'Fitness' },
+      { key: 'permitExpiry',  gu: 'પરમીટ',   en: 'Permit' },
+      { key: 'pucExpiry',     gu: 'PUC',     en: 'PUC' },
+      { key: 'licenceExpiry', gu: 'લાયસન્સ', en: 'Driver Licence' }
+    ];
+    const alerts = [];
+    docs.forEach(function (d) {
+      const val = bus && bus[d.key] ? String(bus[d.key]).slice(0, 10) : '';
+      if (val && /^\d{4}-\d{2}-\d{2}$/.test(val) && val <= refIso) {
+        alerts.push({ key: d.key, label: gu ? d.gu : d.en, expiry: val });
+      }
+    });
+    return alerts;
+  }
+
+  function getTourSafetyStats(tour, res, gu) {
+    const td = tour.tour_data || {};
+    const buses = td.buses || [];
+    const totalSeats = buses.reduce(function (s, b) { return s + (Number(b.capacity) || 0); }, 0);
+    const totalPeople = res.students.length + res.staff.length;
+    const tourEnd = tour.to_date || tour.from_date || todayIso();
+    const expiredDocs = [];
+    buses.forEach(function (b) {
+      getBusExpiryAlerts(b, tourEnd, gu).forEach(function (item) {
+        expiredDocs.push({ busLabel: b.regNo || b.label || 'Bus', label: item.label, expiry: item.expiry });
+      });
+    });
+    const consentDone = res.students.filter(function (s) { return s.consent; }).length;
+    const verifiedDone = res.students.filter(function (s) { return s.emergencyVerified; }).length;
+    const medicalCnt = res.students.filter(function (s) { return Boolean(s.medicalNote); }).length;
+    const capacityShort = buses.length > 0 && totalPeople > totalSeats;
+    return {
+      totalSeats: totalSeats,
+      totalPeople: totalPeople,
+      capacityShort: capacityShort,
+      expiredDocs: expiredDocs,
+      consentDone: consentDone,
+      verifiedDone: verifiedDone,
+      medicalCnt: medicalCnt
+    };
+  }
+
+  function currentTimeShort() {
+    const d = new Date();
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  async function exportEmergencyContactSheetPdf(tour, res, st) {
+    const gu = isGu();
+    if (!global.SS_PDF || !global.SS_PDF.renderPagesToPdf) {
+      global.SS_UI.showToast(gu ? 'PDF એન્જિન લોડ થયું નથી.' : 'PDF engine unavailable.', 'error');
+      return;
+    }
+    const td = tour.tour_data || {};
+    const sc = (st && st.school) || {};
+    const sName = pickBi(sc.school_name_en, sc.school_name_gu, gu ? 'શાળાનું નામ' : 'School Name');
+    const pName = pickBi(sc.principal_name_en, sc.principal_name_gu, '—');
+    const pMob = sc.phone || sc.principal_mobile || '—';
+    const dtTxt = global.SS_TOUR_PDF ? (global.SS_TOUR_PDF.fmtDateIN(tour.from_date) + (tour.to_date && tour.to_date !== tour.from_date ? (' - ' + global.SS_TOUR_PDF.fmtDateIN(tour.to_date)) : '')) : (tour.from_date || '—');
+    const busMap = {};
+    (td.buses || []).forEach(function (b) { busMap[b.id] = b.regNo || b.label || 'બસ'; });
+    const slMap = computeSeatLookup(tour);
+
+    const staffRows = (res.staff || []).map(function (t, i) {
+      return '<tr><td><div class="pdf-cell">' + (i + 1) + '</div></td>' +
+        '<td><div class="pdf-cell pdf-cell-left"><strong>' + esc(t.name) + '</strong> (' + esc(t.designation) + ')</div></td>' +
+        '<td><div class="pdf-cell">' + esc(t.role) + '</div></td>' +
+        '<td><div class="pdf-cell">' + esc(t.busId && busMap[t.busId] ? busMap[t.busId] : '—') + '</div></td>' +
+        '<td><div class="pdf-cell"><strong>' + esc(t.mobile || '—') + '</strong></div></td></tr>';
+    }).join('') || '<tr><td colspan="5"><div class="pdf-cell">—</div></td></tr>';
+
+    const busRows = (td.buses || []).map(function (b, i) {
+      return '<tr><td><div class="pdf-cell">' + (i + 1) + '</div></td>' +
+        '<td><div class="pdf-cell"><strong>' + esc(b.regNo || b.label) + '</strong></div></td>' +
+        '<td><div class="pdf-cell pdf-cell-left">' + esc(b.operator || '—') + '</div></td>' +
+        '<td><div class="pdf-cell pdf-cell-left">' + esc(b.driverName || '—') + (b.licenceNo ? ('<br/><span style="font-size:8px;color:#475569;">Lic: ' + esc(b.licenceNo) + '</span>') : '') + '</div></td>' +
+        '<td><div class="pdf-cell"><strong>' + esc(b.driverMobile || '—') + '</strong></div></td></tr>';
+    }).join('') || '<tr><td colspan="5"><div class="pdf-cell">—</div></td></tr>';
+
+    const medList = (res.students || []).filter(function (s) { return Boolean(s.medicalNote); });
+    const medHtml = medList.length
+      ? '<div style="margin:8px 0;padding:7px 10px;border:1.5px solid #DC2626;border-radius:8px;background:#FEF2F2;font-size:9px;color:#991B1B;">' +
+          '<strong>🩺 ' + (gu ? 'વિશેષ આરોગ્ય / એલર્જી ધ્યાન યાદી (' + medList.length + '): ' : 'Medical / Allergy Watchlist (' + medList.length + '): ') + '</strong>' +
+          medList.map(function (s) { return esc(s.name + ' (' + s.std + ') — ' + s.medicalNote); }).join(' &bull; ') +
+        '</div>'
+      : '';
+
+    const perPage = 24;
+    const stuChunks = [];
+    for (let i = 0; i < Math.max(1, res.students.length); i += perPage) {
+      stuChunks.push(res.students.slice(i, i + perPage));
+    }
+
+    const title = gu ? 'શાળા પ્રવાસ — કેન્દ્રીય કટોકટી સંપર્ક શીટ (Central Emergency Contact Sheet)' : 'SCHOOL TOUR — CENTRAL EMERGENCY CONTACT SHEET';
+    const pages = [];
+
+    pages.push({
+      label: title + ' (1/' + (1 + stuChunks.length) + ')',
+      html: '<div class="pdf-page"><div class="pdf-sheet" style="padding:16px 18px;">' +
+        '<div style="text-align:center;border-bottom:2px solid #B91C1C;padding-bottom:6px;margin-bottom:8px;">' +
+          '<div style="font-size:14.5px;font-weight:700;color:#1E3A5F;">' + esc(sName) + '</div>' +
+          '<div style="font-size:9.5px;color:#334155;">' + esc(tour.tour_title || '') + ' &bull; ' + esc(dtTxt) + ' &bull; ' + esc((td.venues || []).join(', ')) + '</div>' +
+          '<div style="margin-top:4px;display:inline-flex;padding:3px 14px;border-radius:999px;background:#B91C1C;color:#FFFFFF;font-size:10px;font-weight:700;">🆘 ' + esc(title) + '</div>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:10px;">' +
+          '<div style="border:1.5px solid #B91C1C;border-radius:8px;padding:6px;text-align:center;background:#FEF2F2;"><div style="font-size:8.5px;color:#991B1B;font-weight:700;">' + (gu ? 'પોલીસ / કટોકટી' : 'Police / SOS') + '</div><div style="font-size:14px;font-weight:800;color:#B91C1C;">112 / 100</div></div>' +
+          '<div style="border:1.5px solid #0F766E;border-radius:8px;padding:6px;text-align:center;background:#F0FDFA;"><div style="font-size:8.5px;color:#0F766E;font-weight:700;">' + (gu ? 'એમ્બ્યુલન્સ' : 'Ambulance') + '</div><div style="font-size:14px;font-weight:800;color:#0F766E;">108</div></div>' +
+          '<div style="border:1.5px solid #1E3A5F;border-radius:8px;padding:6px;text-align:center;background:#EEF4FA;"><div style="font-size:8.5px;color:#1E3A5F;font-weight:700;">' + (gu ? 'ચાઇલ્ડ હેલ્પલાઇન' : 'Childline') + '</div><div style="font-size:14px;font-weight:800;color:#1E3A5F;">1098</div></div>' +
+          '<div style="border:1.5px solid #D97706;border-radius:8px;padding:6px;text-align:center;background:#FFFBEB;"><div style="font-size:8.5px;color:#92400E;font-weight:700;">' + (gu ? 'આચાર્યશ્રી સંપર્ક' : 'Principal Phone') + '</div><div style="font-size:10px;font-weight:700;color:#78350F;">' + esc(pName) + '<br/>' + esc(pMob) + '</div></div>' +
+        '</div>' +
+        medHtml +
+        '<div style="font-size:10.5px;font-weight:700;color:#1E3A5F;margin:8px 0 4px;">👨‍🏫 ' + (gu ? '૧. પ્રવાસ એસ્કોર્ટ સ્ટાફ સંપર્ક યાદી' : '1. Escort Staff Contacts') + '</div>' +
+        '<table class="pdf-table"><thead><tr style="background:#EEF4FA;"><th style="width:6%;"><div class="pdf-cell">#</div></th><th style="width:34%;"><div class="pdf-cell pdf-cell-left">' + (gu ? 'શિક્ષક / હોદ્દો' : 'Staff / Designation') + '</div></th><th style="width:24%;"><div class="pdf-cell">' + (gu ? 'ફરજ' : 'Duty') + '</div></th><th style="width:16%;"><div class="pdf-cell">' + (gu ? 'બસ' : 'Bus') + '</div></th><th style="width:20%;"><div class="pdf-cell">' + (gu ? 'મોબાઈલ' : 'Mobile') + '</div></th></tr></thead><tbody>' + staffRows + '</tbody></table>' +
+        '<div style="font-size:10.5px;font-weight:700;color:#1E3A5F;margin:10px 0 4px;">🚌 ' + (gu ? '૨. બસ, ટ્રાવેલ્સ અને ડ્રાઇવર સંપર્ક યાદી' : '2. Bus & Driver Contacts') + '</div>' +
+        '<table class="pdf-table"><thead><tr style="background:#EEF4FA;"><th style="width:6%;"><div class="pdf-cell">#</div></th><th style="width:20%;"><div class="pdf-cell">' + (gu ? 'વાહન નં.' : 'Reg No') + '</div></th><th style="width:24%;"><div class="pdf-cell pdf-cell-left">' + (gu ? 'ટ્રાવેલ્સ / ડેપો' : 'Operator') + '</div></th><th style="width:30%;"><div class="pdf-cell pdf-cell-left">' + (gu ? 'ડ્રાઇવર / લાયસન્સ' : 'Driver / Licence') + '</div></th><th style="width:20%;"><div class="pdf-cell">' + (gu ? 'મોબાઈલ' : 'Mobile') + '</div></th></tr></thead><tbody>' + busRows + '</tbody></table>' +
+      '</div></div>'
+    });
+
+    stuChunks.forEach(function (chunk, cIdx) {
+      const sRows = chunk.length ? chunk.map(function (s, idx) {
+        const sl = slMap[s.id] || {};
+        const alt = [s.altEmergencyPhone, s.altEmergencyRel ? ('(' + s.altEmergencyRel + ')') : ''].filter(Boolean).join(' ');
+        return '<tr>' +
+          '<td><div class="pdf-cell">' + (cIdx * perPage + idx + 1) + '</div></td>' +
+          '<td><div class="pdf-cell pdf-cell-left"><strong>' + esc(s.name) + '</strong></div></td>' +
+          '<td><div class="pdf-cell">' + esc(s.std + (s.div ? ('-' + s.div) : '')) + (sl.seatNo ? (' / #' + sl.seatNo) : '') + '</div></td>' +
+          '<td><div class="pdf-cell">' + esc(s.bloodGroup || '—') + '</div></td>' +
+          '<td><div class="pdf-cell"><strong>' + esc(s.parentMobile || '—') + '</strong>' + (s.emergencyVerified ? ' ✓' : '') + '</div></td>' +
+          '<td><div class="pdf-cell">' + esc(alt || '—') + '</div></td>' +
+          '<td><div class="pdf-cell pdf-cell-left" style="font-size:8.2px;color:' + (s.medicalNote ? '#B91C1C' : '#64748B') + ';">' + esc(s.medicalNote || '—') + '</div></td>' +
+        '</tr>';
+      }).join('') : '<tr><td colspan="7"><div class="pdf-cell">—</div></td></tr>';
+
+      pages.push({
+        label: title + ' (' + (cIdx + 2) + '/' + (1 + stuChunks.length) + ')',
+        html: '<div class="pdf-page"><div class="pdf-sheet" style="padding:16px 18px;">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid #1E3A5F;padding-bottom:5px;margin-bottom:8px;">' +
+            '<strong style="font-size:11.5px;color:#1E3A5F;">👨‍🎓 ' + (gu ? '૩. વિદ્યાર્થી વાલી અને કટોકટી સંપર્ક યાદી' : '3. Student Parent & Emergency Contacts') + ' — ' + esc(tour.tour_title || '') + '</strong>' +
+            '<span style="font-size:9px;color:#475569;">' + (cIdx + 2) + '/' + (1 + stuChunks.length) + '</span>' +
+          '</div>' +
+          '<table class="pdf-table"><thead><tr style="background:#EEF4FA;">' +
+            '<th style="width:5%;"><div class="pdf-cell">#</div></th>' +
+            '<th style="width:24%;"><div class="pdf-cell pdf-cell-left">' + (gu ? 'વિદ્યાર્થીનું નામ' : 'Student Name') + '</div></th>' +
+            '<th style="width:12%;"><div class="pdf-cell">' + (gu ? 'ધો. / સીટ' : 'Std / Seat') + '</div></th>' +
+            '<th style="width:7%;"><div class="pdf-cell">' + (gu ? 'બ્લડ' : 'BG') + '</div></th>' +
+            '<th style="width:17%;"><div class="pdf-cell">' + (gu ? 'મુખ્ય વાલી મો.' : 'Parent Mobile') + '</div></th>' +
+            '<th style="width:17%;"><div class="pdf-cell">' + (gu ? 'વૈકલ્પિક સંપર્ક' : 'Alt Contact') + '</div></th>' +
+            '<th style="width:18%;"><div class="pdf-cell pdf-cell-left">' + (gu ? 'આરોગ્ય / એલર્જી' : 'Medical Note') + '</div></th>' +
+          '</tr></thead><tbody>' + sRows + '</tbody></table>' +
+        '</div></div>'
+      });
+    });
+
+    await global.SS_PDF.renderPagesToPdf(pages, global.SS_PDF.cleanFilename('Tour_Emergency_Sheet_' + (tour.tour_title || 'Tour')) + '.pdf', { orientation: 'portrait' });
   }
 
   function stopQrCamera() {
@@ -690,13 +864,24 @@
         pill: (rosterWarn ? '⚠️ ' : '') + res.students.length + (gu ? ' વિદ્યાર્થી • ' : ' Stu • ') + res.staff.length + (gu ? ' સ્ટાફ' : ' Staff'),
         warn: rosterWarn
       },
-      {
-        id: 'seating', icon: '🚌', color: '#2563EB',
-        title: gu ? 'બસ અને બેઠક' : 'Buses & Seating',
-        label: gu ? '૩. બસ અને બેઠક (' + buses.length + ')' : '3. Buses & Seating (' + buses.length + ')',
-        pill: buses.length ? (buses.length + (gu ? ' બસ • ' : ' Bus • ') + totalCap + (gu ? ' સીટ' : ' seats')) : (gu ? 'બસ ઉમેરો' : 'Add Bus'),
-        warn: false
-      },
+      (function () {
+        const sStats = getTourSafetyStats(tour, res, gu);
+        const busWarn = sStats.capacityShort || sStats.expiredDocs.length > 0;
+        const pTxt = !buses.length
+          ? (gu ? 'બસ ઉમેરો' : 'Add Bus')
+          : sStats.expiredDocs.length > 0
+            ? ('⚠️ ' + sStats.expiredDocs.length + (gu ? ' કાગળ મુદત પૂર્ણ!' : ' Doc Expired!'))
+            : sStats.capacityShort
+              ? ('⚠️ ' + sStats.totalPeople + '/' + sStats.totalSeats + (gu ? ' સીટ ઓછી!' : ' Over Cap!'))
+              : (buses.length + (gu ? ' બસ • ' : ' Bus • ') + totalCap + (gu ? ' સીટ' : ' seats'));
+        return {
+          id: 'seating', icon: '🚌', color: '#2563EB',
+          title: gu ? 'બસ અને બેઠક' : 'Buses & Seating',
+          label: gu ? '૩. બસ અને બેઠક (' + buses.length + ')' : '3. Buses & Seating (' + buses.length + ')',
+          pill: pTxt,
+          warn: busWarn
+        };
+      })(),
       {
         id: 'approval', icon: '📄', color: '#7C3AED',
         title: gu ? '૧૯-મુદ્દા મંજૂરી PDF' : '19-Pt Approval PDF',
@@ -907,12 +1092,20 @@
     const busMap = {};
     (tour.tour_data.buses || []).forEach(function (b) { busMap[b.id] = b.regNo || b.label || 'બસ'; });
 
+    const sStats = getTourSafetyStats(tour, res, gu);
+    const allConsentOk = res.students.length > 0 && sStats.consentDone === res.students.length;
     const complianceBar =
       '<div class="card" style="border-left:4px solid ' + (res.ratioOk && res.ladyEscortOk ? 'var(--success-600)' : 'var(--warn-600)') + ';">' +
-        '<div class="card-pad btn-row">' +
-          '<span class="badge badge-navy">👨‍🎓 ' + (gu ? 'વિદ્યાર્થી: ' : 'Students: ') + res.students.length + ' (' + (gu ? 'કુ.' : 'B:') + res.boysCount + ' • ' + (gu ? 'ક.' : 'G:') + res.girlsCount + ')</span>' +
-          '<span class="badge ' + (res.ratioOk ? 'badge-success' : 'badge-danger') + '">' + (res.ratioOk ? '✓ ' : '⚠️ ') + (gu ? 'સ્ટાફ (15:1): ' : 'Staff (15:1): ') + res.staff.length + ' / ' + res.minTeachers + '</span>' +
-          '<span class="badge ' + (res.ladyEscortOk ? 'badge-success' : 'badge-danger') + '">' + (res.ladyEscortOk ? '✓ ' : '⚠️ ') + (gu ? 'મહિલા એસ્કોર્ટ: ' : 'Lady Escort: ') + res.femaleStaffCount + (res.girlsCount > 0 && res.femaleStaffCount === 0 ? (gu ? ' (ફરજિયાત!)' : ' (Required!)') : '') + '</span>' +
+        '<div class="card-pad" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">' +
+          '<div class="btn-row">' +
+            '<span class="badge badge-navy">👨‍🎓 ' + (gu ? 'વિદ્યાર્થી: ' : 'Students: ') + res.students.length + ' (' + (gu ? 'કુ.' : 'B:') + res.boysCount + ' • ' + (gu ? 'ક.' : 'G:') + res.girlsCount + ')</span>' +
+            '<span class="badge ' + (res.ratioOk ? 'badge-success' : 'badge-danger') + '">' + (res.ratioOk ? '✓ ' : '⚠️ ') + (gu ? 'સ્ટાફ (15:1): ' : 'Staff (15:1): ') + res.staff.length + ' / ' + res.minTeachers + '</span>' +
+            '<span class="badge ' + (res.ladyEscortOk ? 'badge-success' : 'badge-danger') + '">' + (res.ladyEscortOk ? '✓ ' : '⚠️ ') + (gu ? 'મહિલા એસ્કોર્ટ: ' : 'Lady Escort: ') + res.femaleStaffCount + (res.girlsCount > 0 && res.femaleStaffCount === 0 ? (gu ? ' (ફરજિયાત!)' : ' (Required!)') : '') + '</span>' +
+            '<span class="badge ' + (allConsentOk ? 'badge-success' : 'badge-warn') + '">📝 ' + (gu ? 'સંમતિ: ' : 'Consent: ') + sStats.consentDone + '/' + res.students.length + '</span>' +
+            '<span class="badge ' + (sStats.verifiedDone === res.students.length && res.students.length > 0 ? 'badge-success' : 'badge-muted') + '">📞 ' + (gu ? 'ચકાસાયેલ સંપર્ક: ' : 'Verified Contacts: ') + sStats.verifiedDone + '/' + res.students.length + '</span>' +
+            (sStats.medicalCnt > 0 ? ('<span class="badge badge-danger">🩺 ' + (gu ? 'આરોગ્ય નોંધ: ' : 'Medical Notes: ') + sStats.medicalCnt + '</span>') : '') +
+          '</div>' +
+          '<button type="button" class="btn btn-danger-soft btn-sm" data-tr-act="pdf-emergency-sheet">🆘 ' + (gu ? 'કટોકટી સંપર્ક શીટ PDF' : 'Emergency Contact Sheet PDF') + '</button>' +
         '</div>' +
       '</div>';
 
@@ -923,7 +1116,9 @@
           (s.source === 'gr' ? ('GR ' + esc(s.grNo || '—')) : (gu ? 'મેન્યુઅલ' : 'Manual')) +
           ' • ' + (gu ? 'ધો. ' : 'Std ') + esc(s.std + (s.div ? ('-' + s.div) : '')) +
           ' • ' + (s.gender === 'Girl' ? (gu ? 'કન્યા' : 'Girl') : (gu ? 'કુમાર' : 'Boy')) +
-          (s.parentMobile ? (' • 📞 ' + esc(s.parentMobile)) : '') +
+          (s.parentMobile ? (' • 📞 ' + esc(s.parentMobile) + (s.emergencyVerified ? ' ✓' : '')) : '') +
+          (s.altEmergencyPhone ? (' • Alt: ' + esc(s.altEmergencyPhone)) : '') +
+          (s.medicalNote ? ('<div style="color:#B91C1C;font-weight:700;margin-top:2px;">🩺 ' + esc(s.medicalNote) + '</div>') : '') +
         '</div></td>' +
         '<td class="text-center">' + (s.age != null ? ('<span class="badge badge-teal">' + s.age + ' ' + (gu ? 'વ.' : 'y') + '</span>') : '—') + '</td>' +
         '<td class="text-center"><button type="button" class="badge ' + (s.consent ? 'badge-success' : 'badge-muted') + '" style="cursor:pointer;border:none;" data-tr-act="toggle-consent" data-id="' + esc(s.id) + '">' + (s.consent ? (gu ? '✓ સંમતિ' : '✓ Yes') : (gu ? '○ બાકી' : '○ Pending')) + '</button></td>' +
@@ -995,7 +1190,12 @@
             '<strong>🚌 ' + esc(b.regNo || b.label || 'Bus') + '</strong> ' +
             '<span class="badge badge-navy">' + esc(b.capacity || 52) + ' ' + (gu ? 'સીટ' : 'Seats') + '</span> ' +
             (b.hasFireSafety !== false ? '<span class="badge badge-success">🧯 Fire</span> ' : '<span class="badge badge-danger">No Fire</span> ') +
-            (b.hasGps !== false ? '<span class="badge badge-teal">📡 GPS</span>' : '') +
+            (b.hasGps !== false ? '<span class="badge badge-teal">📡 GPS</span> ' : '') +
+            (function () {
+              const exps = getBusExpiryAlerts(b, tour.to_date || tour.from_date || todayIso(), gu);
+              if (!exps.length) return '';
+              return '<span class="badge badge-danger">⚠️ ' + esc(exps.map(function (x) { return x.label + ' (' + x.expiry + ')'; }).join(', ')) + (gu ? ' મુદત પૂર્ણ!' : ' Expired!') + '</span>';
+            })() +
             '<div class="field-hint">' + esc([b.operator, b.driverName ? ('ડ્રાઇવર: ' + b.driverName) : '', b.driverMobile ? ('📞 ' + b.driverMobile) : ''].filter(Boolean).join(' • ')) + '</div>' +
           '</div>' +
           '<div class="btn-row">' +
@@ -1083,8 +1283,29 @@
         '</div>';
     }
 
+    const seatSafety = getTourSafetyStats(tour, res, gu);
+    const safetyBannersHtml =
+      (buses.length > 0
+        ? (seatSafety.capacityShort
+            ? '<div class="tt-banner tt-banner-err" style="font-size:12.5px;">❌ ' +
+                (gu ? ('બસ સીટ ક્ષમતા ઓછી છે! કુલ મુસાફરો (' + res.students.length + ' વિદ્યાર્થી + ' + res.staff.length + ' સ્ટાફ = ' + seatSafety.totalPeople + ') માટે બધી બસની કુલ સીટ માત્ર ' + seatSafety.totalSeats + ' છે — વધુ ' + (seatSafety.totalPeople - seatSafety.totalSeats) + ' સીટ ઉમેરો.')
+                    : ('Bus Capacity Exceeded! Total passengers (' + res.students.length + ' students + ' + res.staff.length + ' staff = ' + seatSafety.totalPeople + ') exceed total seats (' + seatSafety.totalSeats + ') by ' + (seatSafety.totalPeople - seatSafety.totalSeats) + '.')) +
+              '</div>'
+            : '<div class="tt-banner tt-banner-ok" style="font-size:12.5px;">✅ ' +
+                (gu ? ('બસ સીટ ક્ષમતા ચકાસાયેલ (' + seatSafety.totalPeople + ' મુસાફરો / ' + seatSafety.totalSeats + ' કુલ સીટ • ' + (seatSafety.totalSeats - seatSafety.totalPeople) + ' ખાલી સીટ).')
+                    : ('Bus Capacity Validated (' + seatSafety.totalPeople + ' passengers / ' + seatSafety.totalSeats + ' total seats • ' + (seatSafety.totalSeats - seatSafety.totalPeople) + ' spare).')) +
+              '</div>')
+        : '') +
+      (seatSafety.expiredDocs.length > 0
+        ? '<div class="tt-banner tt-banner-err" style="font-size:12.5px;">⚠️ ' +
+            (gu ? ('વાહન / ડ્રાઇવર કાગળ મુદત ચેતવણી (પ્રવાસ તારીખ પહેલાં મુદત પૂર્ણ): ' + seatSafety.expiredDocs.map(function (d) { return d.busLabel + ' — ' + d.label + ' (' + d.expiry + ')'; }).join(' • '))
+                : ('Vehicle / Driver Document Expiry Alert (Expires on/before tour): ' + seatSafety.expiredDocs.map(function (d) { return d.busLabel + ' — ' + d.label + ' (' + d.expiry + ')'; }).join(' • '))) +
+          '</div>'
+        : '');
+
     return (
       '<div class="stack-lg">' +
+        safetyBannersHtml +
         '<div class="card">' +
           '<div class="card-head">' +
             '<div><h3 class="card-title"><span>🚌</span><span>' + (gu ? 'પ્રવાસ બસ અને ડ્રાઇવર વિગત (' + buses.length + ')' : 'Tour Buses & Drivers (' + buses.length + ')') + '</span></h3></div>' +
@@ -1235,6 +1456,8 @@
             '<div class="btn-row">' +
               '<button type="button" class="btn btn-teal btn-sm" data-tr-act="pdf-stu-ids">🪪 ' + (gu ? 'વિદ્યાર્થી ID કાર્ડ PDF (' + res.students.length + ')' : 'Student ID Cards PDF (' + res.students.length + ')') + '</button>' +
               '<button type="button" class="btn btn-primary btn-sm" data-tr-act="pdf-staff-ids">👨‍🏫 ' + (gu ? 'સ્ટાફ & ડ્રાઇવર ID કાર્ડ PDF' : 'Staff & Driver ID Cards PDF') + '</button>' +
+              '<button type="button" class="btn btn-danger-soft btn-sm" data-tr-act="pdf-emergency-sheet">🆘 ' + (gu ? 'કટોકટી સંપર્ક શીટ PDF' : 'Emergency Sheet PDF') + '</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" data-tr-act="add-incident">🚑 ' + (gu ? 'બનાવ / ફર્સ્ટ-એઇડ નોંધ' : 'Log Incident') + '</button>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -1249,6 +1472,10 @@
             '</div>' +
           '</div>' +
           '<div class="card-pad stack-md">' +
+            '<div class="sub-box" style="background:#FFFBEB;border:1px solid #F59E0B;color:#92400E;font-size:12px;font-weight:600;">🛡️ ' +
+              (gu ? 'સુરક્ષા નિયમ: QR સ્કેન અને એપ હેડકાઉન્ટ માત્ર ઝડપી સહાયક સાધન છે — દરેક સ્ટોપ પર એસ્કોર્ટ શિક્ષક દ્વારા પ્રત્યક્ષ (Eye-to-Eye) ભૌતિક ગણતરી અંતિમ અને ફરજિયાત છે.'
+                  : 'Safety Notice: QR headcount is an operational aid only — physical eye-to-eye verification by escort teachers at every stop remains mandatory.') +
+            '</div>' +
             '<div class="btn-row">' + cpTabs + '</div>' +
             '<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">' +
               '<div class="btn-row">' +
@@ -1271,6 +1498,40 @@
               : '<div class="empty-inline-box"><div style="font-size:24px;">✅</div><strong>' + (gu ? 'પહેલા વિભાગ 2 માં વિદ્યાર્થીઓ ઉમેરો' : 'Add students in Section 2 first') + '</strong></div>') +
           '</div>' +
         '</div>' +
+
+        (function () {
+          const bMap = td.boardingSignOff || {};
+          const dMap = td.dropoffSignOff || {};
+          const bCnt = res.students.filter(function (s) { return Boolean(bMap[s.id]); }).length;
+          const dCnt = res.students.filter(function (s) { return Boolean(dMap[s.id]); }).length;
+          const signRows = res.students.map(function (s, idx) {
+            const bInfo = bMap[s.id];
+            const dInfo = dMap[s.id];
+            return '<tr>' +
+              '<td class="text-center"><strong>' + (idx + 1) + '</strong></td>' +
+              '<td><strong>' + esc(s.name) + '</strong><div class="field-hint">' + (gu ? 'ધો.' : 'Std ') + esc(s.std + (s.div ? ('-' + s.div) : '')) +
+                (!s.consent ? (' • <span style="color:#B91C1C;font-weight:700;">' + (gu ? '⚠️ સંમતિ બાકી!' : '⚠️ Consent Pending!') + '</span>') : '') +
+              '</div></td>' +
+              '<td class="text-center"><button type="button" class="btn btn-sm ' + (bInfo ? 'btn-teal' : 'btn-outline') + '" data-tr-act="toggle-boarding" data-id="' + esc(s.id) + '">' +
+                (bInfo ? ('🚌 ✓ ' + esc(bInfo.time || '')) : (gu ? '○ બોર્ડિંગ' : '○ Board')) +
+              '</button></td>' +
+              '<td class="text-center"><button type="button" class="btn btn-sm ' + (dInfo ? 'btn-primary' : 'btn-outline') + '" data-tr-act="toggle-dropoff" data-id="' + esc(s.id) + '">' +
+                (dInfo ? ('🏠 ✓ ' + esc(dInfo.time || '')) : (gu ? '○ વાલીને સુપરત' : '○ Drop-Off')) +
+              '</button></td>' +
+            '</tr>';
+          }).join('');
+          return '<div class="card">' +
+            '<div class="card-head">' +
+              '<div><h3 class="card-title"><span>🚌</span><span>' + (gu ? 'બસ બોર્ડિંગ અને વાલીને સુપરત (Boarding & Parent Drop-Off Sign-Off)' : 'School Boarding & Parent Return Drop-Off Sign-Off') + '</span></h3>' +
+              '<p class="card-subtitle">' + (gu ? ('શાળાએથી ચઢેલ: ' + bCnt + '/' + res.students.length + ' • પરત વાલીને સુપરત: ' + dCnt + '/' + res.students.length) : ('Boarded: ' + bCnt + '/' + res.students.length + ' • Handed to Parent: ' + dCnt + '/' + res.students.length)) + '</p></div>' +
+            '</div>' +
+            '<div class="card-pad">' +
+              (res.students.length
+                ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th class="text-center">#</th><th>' + (gu ? 'વિદ્યાર્થી' : 'Student') + '</th><th class="text-center">' + (gu ? 'શાળા બોર્ડિંગ' : 'School Boarding') + '</th><th class="text-center">' + (gu ? 'વાલીને સુપરત (પરત)' : 'Parent Drop-Off') + '</th></tr></thead><tbody>' + signRows + '</tbody></table></div>')
+                : '<div class="field-hint">' + (gu ? 'વિદ્યાર્થી ઉમેર્યા પછી અહીં બોર્ડિંગ અને પરત સુપરત નોંધી શકાશે.' : 'Add students to track boarding & return handover.') + '</div>') +
+            '</div>' +
+          '</div>';
+        })() +
       '</div>'
     );
   }
@@ -1413,6 +1674,35 @@
           '</div>' +
         '</div>' +
 
+        // Emergency & First-Aid Incident Log Card
+        (function () {
+          const incs = (td.incidents || []).slice().sort(function (a, b) {
+            return String(b.dateTime || '').localeCompare(String(a.dateTime || ''));
+          });
+          const incRows = incs.map(function (inc) {
+            const sevCls = inc.severity === 'MEDICAL' ? 'badge-danger' : inc.severity === 'BUS_DELAY' ? 'badge-warn' : 'badge-navy';
+            return '<tr>' +
+              '<td style="white-space:nowrap;"><strong>' + esc(inc.dateTime || '—') + '</strong></td>' +
+              '<td><span class="badge ' + sevCls + '">' + esc(inc.severityLabel || inc.severity) + '</span></td>' +
+              '<td><strong>' + esc(inc.summary) + '</strong>' + (inc.who ? ('<div class="field-hint">' + esc(inc.who) + '</div>') : '') + '</td>' +
+              '<td>' + esc(inc.actionTaken || '—') + (inc.parentInformed ? (' <span class="badge badge-success">' + (gu ? 'વાલીને જાણ ✓' : 'Parent Informed ✓') + '</span>') : '') + '</td>' +
+              '<td class="text-right"><button type="button" class="btn btn-danger-soft btn-sm" data-tr-act="del-incident" data-id="' + esc(inc.id) + '">🗑️</button></td>' +
+            '</tr>';
+          }).join('');
+          return '<div class="card">' +
+            '<div class="card-head">' +
+              '<div><h3 class="card-title"><span>🚑</span><span>' + (gu ? 'કટોકટી / ફર્સ્ટ-એઇડ / બનાવ નોંધવહી (' + incs.length + ')' : 'Emergency & First-Aid Incident Log (' + incs.length + ')') + '</span></h3>' +
+              '<p class="card-subtitle">' + (gu ? 'પ્રવાસ દરમિયાન પ્રાથમિક સારવાર, ઉલટી/તાવ, બસ વિલંબ કે અન્ય બનાવ અને લીધેલ પગલાંનો સત્તાવાર રેકોર્ડ.' : 'Official log of first-aid, mild illness, bus breakdown/delay, action taken & parent notification.') + '</p></div>' +
+              '<button type="button" class="btn btn-danger-soft btn-sm" data-tr-act="add-incident">➕ ' + (gu ? 'બનાવ નોંધો' : 'Log Incident') + '</button>' +
+            '</div>' +
+            '<div class="card-pad">' +
+              (incs.length
+                ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'તારીખ / સમય' : 'Date / Time') + '</th><th>' + (gu ? 'પ્રકાર' : 'Type') + '</th><th>' + (gu ? 'વિગત / વ્યક્તિ' : 'Description / Who') + '</th><th>' + (gu ? 'લીધેલ પગલાં' : 'Action Taken') + '</th><th class="text-right">' + (gu ? 'દૂર' : 'Del') + '</th></tr></thead><tbody>' + incRows + '</tbody></table></div>')
+                : '<div class="field-hint">✅ ' + (gu ? 'કોઈ બનાવ નોંધાયેલ નથી — સમગ્ર પ્રવાસ શાંતિપૂર્ણ.' : 'No incidents logged — smooth and safe tour.') + '</div>') +
+            '</div>' +
+          '</div>';
+        })() +
+
         // Compressed Tour Photos & Completion Pack PDF Card
         '<div class="card">' +
           '<div class="card-head">' +
@@ -1478,6 +1768,80 @@
       });
       saveTour(tour);
       global.SS_UI.closeModal();
+      refresh();
+    });
+  }
+
+  function openStudentSafetyModal(tour, stuId) {
+    const gu = isGu();
+    const cur = (tour.tour_data.studentMeta && tour.tour_data.studentMeta[stuId]) || {};
+    const body = '<form class="stack-md">' +
+      '<div class="field-group"><label class="field-label">🩺 ' + (gu ? 'આરોગ્ય / એલર્જી / બસ મુસાફરી નોંધ (દવા, અસ્થમા, ચક્કર વગેરે)' : 'Medical / Allergy / Motion Sickness Note') + '</label>' +
+        '<input type="text" id="tsm-med" class="input-control" value="' + esc(cur.medicalNote || '') + '" placeholder="' + (gu ? 'દા.ત. બસમાં ઉલટીની તકલીફ / કોઈ એલર્જી નથી' : 'e.g., Motion sickness / Asthma inhaler') + '" /></div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">📞 ' + (gu ? 'વૈકલ્પિક કટોકટી મોબાઈલ નં.' : 'Alternate Emergency Mobile') + '</label>' +
+          '<input type="tel" id="tsm-alt-mob" maxlength="10" class="input-control fin-num" value="' + esc(cur.altEmergencyPhone || '') + '" placeholder="10-digit mobile" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'સંબંધ (માતા / કાકા / મોટાભાઈ)' : 'Relation (Mother / Uncle)') + '</label>' +
+          '<input type="text" id="tsm-alt-rel" class="input-control" value="' + esc(cur.altEmergencyRel || '') + '" placeholder="' + (gu ? 'દા.ત. માતા / કાકા' : 'e.g., Mother / Uncle') + '" /></div>' +
+      '</div>' +
+      '<label class="check-pill" style="width:fit-content;"><input type="checkbox" id="tsm-ver"' + (cur.emergencyVerified ? ' checked' : '') + ' /> ✅ ' + (gu ? 'વાલી અને કટોકટી સંપર્ક નંબર ચકાસાયેલ (Verified)' : 'Parent & Emergency Contact Verified') + '</label>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="tsm-save" class="btn btn-teal btn-sm">💾 ' + (gu ? 'સુરક્ષા વિગત સેવ કરો' : 'Save Safety Info') + '</button>';
+    global.SS_UI.openModal(gu ? '🩺 વિદ્યાર્થી આરોગ્ય અને કટોકટી સંપર્ક' : '🩺 Student Medical & Emergency Contact', body, foot);
+    document.getElementById('tsm-save').addEventListener('click', function () {
+      tour.tour_data.studentMeta[stuId] = Object.assign({}, cur, {
+        medicalNote: (document.getElementById('tsm-med').value || '').trim(),
+        altEmergencyPhone: (document.getElementById('tsm-alt-mob').value || '').replace(/\D/g, '').slice(0, 10),
+        altEmergencyRel: (document.getElementById('tsm-alt-rel').value || '').trim(),
+        emergencyVerified: Boolean(document.getElementById('tsm-ver').checked)
+      });
+      saveTour(tour);
+      global.SS_UI.closeModal();
+      global.SS_UI.showToast(gu ? 'સુરક્ષા અને આરોગ્ય વિગત સેવ થઈ!' : 'Medical & emergency contact saved!', 'success');
+      refresh();
+    });
+  }
+
+  function openIncidentModal(tour) {
+    const gu = isGu();
+    const nowStr = todayIso() + ' ' + currentTimeShort();
+    const body = '<form class="stack-md">' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ અને સમય*' : 'Date & Time*') + '</label><input type="text" id="tinc-dt" class="input-control" value="' + esc(nowStr) + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'બનાવનો પ્રકાર' : 'Incident Type') + '</label><select id="tinc-sev" class="select-control">' +
+          '<option value="FIRST_AID">' + (gu ? '🩹 પ્રાથમિક સારવાર / ઉલટી-ચક્કર' : '🩹 First-Aid / Mild Illness') + '</option>' +
+          '<option value="BUS_DELAY">' + (gu ? '🚌 બસ ખામી / રૂટ વિલંબ' : '🚌 Bus Breakdown / Delay') + '</option>' +
+          '<option value="MEDICAL">' + (gu ? '🚑 તબીબી કટોકટી / દવાખાનું' : '🚑 Medical Emergency') + '</option>' +
+          '<option value="OTHER">' + (gu ? '📌 અન્ય વહીવટી નોંધ' : '📌 Other Note') + '</option>' +
+        '</select></div>' +
+      '</div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'સંબંધિત વિદ્યાર્થી / બસ (વૈકલ્પિક)' : 'Student / Bus Involved (Optional)') + '</label><input type="text" id="tinc-who" class="input-control" placeholder="' + (gu ? 'દા.ત. વિદ્યાર્થીનું નામ અથવા બસ નં.' : 'Student name or Bus No.') + '" /></div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'બનાવની વિગત*' : 'Incident Description*') + '</label><input type="text" id="tinc-sum" class="input-control" placeholder="' + (gu ? 'દા.ત. મુસાફરીમાં ચક્કર આવતા ORS આપેલ' : 'e.g., Motion sickness during travel') + '" /></div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'લીધેલ પગલાં / સારવાર*' : 'Action Taken / First-Aid*') + '</label><input type="text" id="tinc-act" class="input-control" placeholder="' + (gu ? 'દા.ત. ફર્સ્ટ-એઇડ આપી, આરામ કરાવ્યો, હાલ તબિયત સારી છે' : 'e.g., Gave ORS & rest, student feeling well') + '" /></div>' +
+      '<label class="check-pill" style="width:fit-content;"><input type="checkbox" id="tinc-pinf" checked /> 📞 ' + (gu ? 'વાલી / આચાર્યશ્રીને ફોન દ્વારા જાણ કરેલ છે' : 'Parent / Principal Informed') + '</label>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="tinc-save" class="btn btn-danger-soft btn-sm">💾 ' + (gu ? 'બનાવ નોંધો' : 'Save Incident') + '</button>';
+    global.SS_UI.openModal(gu ? '🚑 કટોકટી / ફર્સ્ટ-એઇડ બનાવ નોંધ' : '🚑 Log Emergency / First-Aid Incident', body, foot);
+    document.getElementById('tinc-save').addEventListener('click', function () {
+      const sum = (document.getElementById('tinc-sum').value || '').trim();
+      if (!sum) { global.SS_UI.showToast(gu ? 'બનાવની વિગત દાખલ કરો.' : 'Enter incident description.', 'error'); return; }
+      const sevSel = document.getElementById('tinc-sev');
+      tour.tour_data.incidents = Array.isArray(tour.tour_data.incidents) ? tour.tour_data.incidents : [];
+      tour.tour_data.incidents.push({
+        id: uid('inc'),
+        dateTime: (document.getElementById('tinc-dt').value || nowStr).trim(),
+        severity: sevSel.value,
+        severityLabel: sevSel.options[sevSel.selectedIndex] ? sevSel.options[sevSel.selectedIndex].textContent : sevSel.value,
+        who: (document.getElementById('tinc-who').value || '').trim(),
+        summary: sum,
+        actionTaken: (document.getElementById('tinc-act').value || '').trim(),
+        parentInformed: Boolean(document.getElementById('tinc-pinf').checked)
+      });
+      saveTour(tour);
+      global.SS_UI.closeModal();
+      global.SS_UI.showToast(gu ? 'બનાવ નોંધવહીમાં સેવ થયો.' : 'Incident recorded.', 'success');
       refresh();
     });
   }
@@ -2020,6 +2384,7 @@
           '<div class="field-group"><label class="field-label">' + (gu ? 'ફિટનેસ' : 'Fitness') + '</label><input type="date" id="bm-fit" class="input-control" value="' + esc(ex ? ex.fitnessExpiry : '') + '" /></div>' +
           '<div class="field-group"><label class="field-label">' + (gu ? 'પરમીટ' : 'Permit') + '</label><input type="date" id="bm-per" class="input-control" value="' + esc(ex ? ex.permitExpiry : '') + '" /></div>' +
           '<div class="field-group"><label class="field-label">PUC</label><input type="date" id="bm-puc" class="input-control" value="' + esc(ex ? ex.pucExpiry : '') + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'ડ્રાઇવર લાયસન્સ મુદત' : 'Licence Expiry') + '</label><input type="date" id="bm-licexp" class="input-control" value="' + esc(ex ? (ex.licenceExpiry || '') : '') + '" /></div>' +
         '</div>' +
       '</div>' +
     '</form>';
@@ -2054,7 +2419,8 @@
         insExpiry: document.getElementById('bm-ins').value || '',
         fitnessExpiry: document.getElementById('bm-fit').value || '',
         permitExpiry: document.getElementById('bm-per').value || '',
-        pucExpiry: document.getElementById('bm-puc').value || ''
+        pucExpiry: document.getElementById('bm-puc').value || '',
+        licenceExpiry: (document.getElementById('bm-licexp') && document.getElementById('bm-licexp').value) || ''
       };
       const next = buses.slice();
       const idx = next.findIndex(function (x) { return x.id === rec.id; });
@@ -2285,14 +2651,27 @@
         tour.tour_data.studentMeta[id] = Object.assign({}, cur, { feePaid: !cur.feePaid });
         saveTour(tour); refresh();
       }
-      else if (act === 'edit-med') {
-        const cur = tour.tour_data.studentMeta[id] || {};
-        const note = window.prompt(gu ? 'વિદ્યાર્થીની આરોગ્ય / એલર્જી / બસ મુસાફરી નોંધ (ખાલી રાખવા Cancel/ખાલી કરો):' : 'Student Medical / Allergy / Motion-sickness note:', cur.medicalNote || '');
-        if (note !== null) {
-          tour.tour_data.studentMeta[id] = Object.assign({}, cur, { medicalNote: note.trim() });
-          saveTour(tour);
-          refresh();
-        }
+      else if (act === 'edit-med') { openStudentSafetyModal(tour, id); }
+      else if (act === 'pdf-emergency-sheet') {
+        const res = resolveTourRoster(tour, st);
+        await exportEmergencyContactSheetPdf(tour, res, st);
+      }
+      else if (act === 'toggle-boarding') {
+        tour.tour_data.boardingSignOff = tour.tour_data.boardingSignOff || {};
+        if (tour.tour_data.boardingSignOff[id]) delete tour.tour_data.boardingSignOff[id];
+        else tour.tour_data.boardingSignOff[id] = { time: currentTimeShort(), ts: new Date().toISOString() };
+        saveTour(tour); refresh();
+      }
+      else if (act === 'toggle-dropoff') {
+        tour.tour_data.dropoffSignOff = tour.tour_data.dropoffSignOff || {};
+        if (tour.tour_data.dropoffSignOff[id]) delete tour.tour_data.dropoffSignOff[id];
+        else tour.tour_data.dropoffSignOff[id] = { time: currentTimeShort(), ts: new Date().toISOString() };
+        saveTour(tour); refresh();
+      }
+      else if (act === 'add-incident') { openIncidentModal(tour); }
+      else if (act === 'del-incident') {
+        tour.tour_data.incidents = (tour.tour_data.incidents || []).filter(function (x) { return x.id !== id; });
+        saveTour(tour); refresh();
       }
       else if (act === 'remove-stu') {
         if (val === 'gr') tour.tour_data.grStudentIds = (tour.tour_data.grStudentIds || []).filter(function (x) { return x !== id; });

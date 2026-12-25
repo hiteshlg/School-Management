@@ -42,6 +42,14 @@
   }
   let noticeTypeFilter = 'ALL'; // ALL | TEACHER | SCHOOL | CLASS | PARENT
   let dirFilter = 'ALL'; // ALL | INWARD | OUTWARD
+  let officeFilter = 'ALL'; // ALL | DEO | BRC | CRC | SVS | GSEB
+  const OFFICE_PRESETS = [
+    { key: 'DEO',  gu: 'DEO કચેરી',         en: 'DEO Office' },
+    { key: 'BRC',  gu: 'BRC ભવન',           en: 'BRC Bhavan' },
+    { key: 'CRC',  gu: 'CRC કો-ઓર્ડિનેટર',   en: 'CRC Coordinator' },
+    { key: 'SVS',  gu: 'SVS કન્વીનર',       en: 'SVS Convener' },
+    { key: 'GSEB', gu: 'GSEB ગાંધીનગર',      en: 'GSEB Board' }
+  ];
   let regSubTab = 'visitors'; // visitors | movements
   let logFilter = 'ALL'; // ALL | DAILY | INSPECTION | OBSERVATION | TASK
   let lastOpsDiag = null;
@@ -50,6 +58,128 @@
   function isGu() { return global.SS_I18N.getLang() === 'gu'; }
   function esc(v) { return global.SS_I18N.esc(v); }
   function pickBi(en, gu, fb) { return global.SS_I18N.pickBi(en, gu, fb); }
+
+  function nextCircularRefNo(circulars, direction, ay) {
+    const pref = (direction === 'OUTWARD' ? 'OUT' : 'IN') + '/' + (ay || '2026-27') + '/';
+    let maxN = 0;
+    (circulars || []).forEach(function (c) {
+      if (c.direction !== direction) return;
+      const m = String(c.ref_no || '').match(/(\d+)\s*$/);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (Number.isFinite(n) && n > maxN) maxN = n;
+      }
+    });
+    return pref + String(maxN + 1).padStart(3, '0');
+  }
+
+  function calcMoveDuration(outTime, inTime, isGuFlag) {
+    if (!outTime) return '—';
+    const parseMins = function (t) {
+      const m = String(t || '').match(/^(\d{1,2}):(\d{2})/);
+      return m ? (parseInt(m[1], 10) * 60 + parseInt(m[2], 10)) : null;
+    };
+    const a = parseMins(outTime);
+    if (a === null) return '—';
+    let b = parseMins(inTime);
+    let ongoing = false;
+    if (b === null) {
+      const now = new Date();
+      b = now.getHours() * 60 + now.getMinutes();
+      ongoing = true;
+    }
+    const diff = b - a;
+    if (diff < 0) return '—';
+    const h = Math.floor(diff / 60);
+    const m = diff % 60;
+    const txt = (h > 0 ? (h + (isGuFlag ? ' ક. ' : 'h ')) : '') + m + (isGuFlag ? ' મિ.' : 'm');
+    return ongoing ? (txt + (isGuFlag ? ' (ચાલુ)' : ' (live)')) : txt;
+  }
+
+  function openAtrModal(item, kind, st) {
+    const gu = isGu();
+    const calc = global.SS_OPS_CALC;
+    const isCirc = kind === 'circular';
+    const refNo = isCirc ? (item.ref_no || '—') : (item.log_type || 'INSPECTION');
+    const refDate = isCirc ? calc.fmtDate(item.letter_date) : calc.fmtDate(item.log_date);
+    const office = isCirc ? (item.party_office || 'DEO કચેરી') : (item.officer_or_staff || 'નિરીક્ષણ અધિકારી');
+    const subj = isCirc ? (item.subject || '') : (item.title || '');
+    const initAction = isCirc ? (item.action_summary || '') : (item.details || '');
+
+    const body = '<form class="stack-md">' +
+      '<div class="sub-box" style="font-size:12.5px;"><strong>' + esc(refNo) + '</strong> • ' + esc(refDate) + ' • ' + esc(office) + '<div style="margin-top:3px;color:var(--navy-800);font-weight:700;">' + esc(subj) + '</div></div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'અહેવાલ તારીખ' : 'ATR Date') + '</label><input type="date" id="atr-date" class="input-control" value="' + calc.todayIso() + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'જાવક નં. (વૈકલ્પિક)' : 'Outward No. (Optional)') + '</label><input type="text" id="atr-outno" class="input-control" value="' + esc(nextCircularRefNo(st.prn_circulars, 'OUTWARD', (st.school && st.school.academic_year) || '2026-27')) + '" /></div>' +
+      '</div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'કરેલ કાર્યવાહીની સંપૂર્ણ વિગત (Action Taken Report)*' : 'Action Taken / Compliance Summary*') + '</label>' +
+        '<textarea id="atr-body" rows="4" class="textarea-control" placeholder="' + (gu ? 'ઉપરોક્ત પત્ર / નિરીક્ષણ સંદર્ભે શાળા કક્ષાએ કરવામાં આવેલ કાર્યવાહીની મુદ્દાસર વિગત લખો...' : 'Enter point-wise compliance / action taken details...') + '">' + esc(initAction) + '</textarea></div>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="atr-go" class="btn btn-teal btn-sm">📄 ' + (gu ? 'ATR PDF ડાઉનલોડ કરો' : 'Download ATR PDF') + '</button>';
+    global.SS_UI.openModal(gu ? '📄 કાર્યવાહી અહેવાલ (Action Taken Report — ATR)' : '📄 Action Taken Report (ATR) PDF', body, foot);
+
+    document.getElementById('atr-go').addEventListener('click', async function () {
+      const actionTxt = (document.getElementById('atr-body').value || '').trim();
+      if (!actionTxt) { global.SS_UI.showToast(gu ? 'કરેલ કાર્યવાહીની વિગત લખો.' : 'Enter action taken summary.', 'error'); return; }
+      const atrDate = document.getElementById('atr-date').value || calc.todayIso();
+      const outNo = (document.getElementById('atr-outno').value || '').trim();
+
+      if (isCirc) {
+        global.SS_STORE.upsertRow('prn_circulars', Object.assign({}, item, { action_summary: actionTxt, status: 'REPLIED' }));
+      }
+      global.SS_UI.closeModal();
+
+      if (!global.SS_PDF || !global.SS_PDF.renderPagesToPdf) {
+        global.SS_UI.showToast(gu ? 'PDF એન્જિન ઉપલબ્ધ નથી.' : 'PDF engine unavailable.', 'error');
+        return;
+      }
+      const sc = st.school || {};
+      const logoUrl = (sc.logo_path && global.SS_PHOTOS) ? await global.SS_PHOTOS.getAssetDataUrl(sc.logo_path) : '';
+      const signUrl = (sc.principal_sign_path && global.SS_PHOTOS) ? await global.SS_PHOTOS.getAssetDataUrl(sc.principal_sign_path) : '';
+      const sName = pickBi(sc.school_name_en, sc.school_name_gu, gu ? 'શાળાનું નામ' : 'School Name');
+      const addr = pickBi(sc.address_en, sc.address_gu, pickBi(sc.subtitle_en, sc.subtitle_gu, ''));
+      const pDesig = gu ? (sc.principal_desig_gu || 'આચાર્યશ્રી') : (sc.principal_desig_en || 'Principal');
+      const title = gu ? 'કાર્યવાહી અહેવાલ (ACTION TAKEN REPORT — ATR)' : 'ACTION TAKEN REPORT (ATR)';
+
+      const pageHtml = '<div class="pdf-page"><div class="pdf-sheet" style="padding:22px 26px;display:flex;flex-direction:column;justify-content:space-between;">' +
+        '<div>' +
+          '<div style="display:flex;align-items:center;gap:14px;border-bottom:2px solid #1E3A5F;padding-bottom:10px;margin-bottom:14px;">' +
+            (logoUrl ? '<img src="' + logoUrl + '" style="width:50px;height:50px;object-fit:contain;" />' : '') +
+            '<div style="flex:1;text-align:center;">' +
+              '<div style="font-size:16px;font-weight:700;color:#1E3A5F;">' + esc(sName) + '</div>' +
+              (addr ? '<div style="font-size:10px;color:#475569;">' + esc(addr) + '</div>' : '') +
+              '<div style="font-size:10px;color:#334155;">UDISE: ' + esc(sc.udise_code || '—') + ' &bull; ' + (gu ? 'શૈક્ષણિક વર્ષ: ' : 'AY: ') + esc(sc.academic_year || '2026-27') + '</div>' +
+              '<div style="margin-top:6px;display:inline-flex;padding:4px 16px;border-radius:999px;background:#1E3A5F;color:#FFFFFF;font-size:11px;font-weight:700;">' + esc(title) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#334155;margin-bottom:14px;">' +
+            '<span>' + (gu ? 'જાવક નં.: ' : 'Outward Ref: ') + esc(outNo || '—') + '</span>' +
+            '<span>' + (gu ? 'તારીખ: ' : 'Date: ') + esc(calc.fmtDate(atrDate)) + '</span>' +
+          '</div>' +
+          '<div style="margin-bottom:14px;font-size:11.5px;line-height:1.6;">' +
+            '<strong>' + (gu ? 'પ્રતિ,' : 'To,') + '</strong><br/>' + esc(office) +
+          '</div>' +
+          '<table class="pdf-table" style="margin-bottom:16px;"><tbody>' +
+            '<tr><td style="width:28%;background:#F8FAFC;font-weight:700;"><div class="pdf-cell pdf-cell-left">' + (gu ? 'સંદર્ભ પત્ર / નોંધ નં.' : 'Reference Letter / Log') + '</div></td><td><div class="pdf-cell pdf-cell-left">' + esc(refNo) + ' (' + esc(refDate) + ')</div></td></tr>' +
+            '<tr><td style="background:#F8FAFC;font-weight:700;"><div class="pdf-cell pdf-cell-left">' + (gu ? 'વિષય' : 'Subject') + '</div></td><td><div class="pdf-cell pdf-cell-left"><strong>' + esc(subj) + '</strong></div></td></tr>' +
+          '</tbody></table>' +
+          '<div style="font-size:11.5px;font-weight:700;color:#1E3A5F;margin-bottom:6px;">' + (gu ? 'કરેલ કાર્યવાહી અને પાલન અહેવાલ (Action Taken Summary):' : 'Action Taken & Compliance Details:') + '</div>' +
+          '<div style="border:1px solid #CBD5E1;border-radius:8px;padding:14px;min-height:210px;font-size:11.5px;line-height:1.75;white-space:pre-wrap;color:#0F172A;background:#FFFFFF;">' + esc(actionTxt) + '</div>' +
+        '</div>' +
+        '<div style="display:flex;justify-content:flex-end;margin-top:34px;">' +
+          '<div style="text-align:center;min-width:190px;">' +
+            '<div style="height:36px;display:flex;align-items:center;justify-content:center;">' + (signUrl ? '<img src="' + signUrl + '" style="max-height:34px;max-width:120px;object-fit:contain;" />' : '') + '</div>' +
+            '<div style="border-top:1px solid #334155;padding-top:4px;font-size:10.5px;font-weight:700;color:#1E3A5F;">' + esc(pDesig) + '</div>' +
+            '<div style="font-size:9.5px;color:#475569;">' + esc(sName) + '</div>' +
+          '</div>' +
+        '</div>' +
+      '</div></div>';
+
+      await global.SS_PDF.renderPagesToPdf([{ label: title, html: pageHtml }], global.SS_PDF.cleanFilename('ATR_' + refNo + '_' + atrDate) + '.pdf', { orientation: 'portrait' });
+      refresh();
+    });
+  }
 
   function refresh() {
     if (hostEl) render(hostEl);
@@ -272,7 +402,12 @@
   function buildCircularsHtml(st, gu) {
     const calc = global.SS_OPS_CALC;
     const list = (st.prn_circulars || []).filter(function (c) {
-      return dirFilter === 'ALL' || c.direction === dirFilter;
+      if (dirFilter !== 'ALL' && c.direction !== dirFilter) return false;
+      if (officeFilter !== 'ALL') {
+        const hay = String(c.party_office || '').toUpperCase();
+        if (hay.indexOf(officeFilter) === -1) return false;
+      }
+      return true;
     }).sort(function (a, b) { return String(b.letter_date || '').localeCompare(String(a.letter_date || '')); });
 
     const rows = list.map(function (c) {
@@ -284,6 +419,7 @@
         '<td><span class="badge ' + stCls + '">' + esc(c.status) + '</span></td>' +
         '<td><div class="btn-row">' +
           (c.drive_url ? '<a href="' + esc(c.drive_url) + '" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">🔗</a>' : '') +
+          '<button type="button" class="btn btn-teal btn-sm" data-prn-act="atr-circ" data-id="' + esc(c.id) + '" title="' + (gu ? 'કાર્યવાહી અહેવાલ PDF' : 'Action Taken Report PDF') + '">📄 ATR</button>' +
           '<button type="button" class="btn btn-soft btn-sm" data-prn-act="cycle-circ" data-id="' + esc(c.id) + '">' + (gu ? 'સ્થિતિ' : 'Status') + '</button>' +
           '<button type="button" class="btn btn-danger-soft btn-sm" data-prn-act="del-circ" data-id="' + esc(c.id) + '">🗑️</button>' +
         '</div></td>' +
@@ -304,6 +440,11 @@
             ['ALL', 'INWARD', 'OUTWARD'].map(function (d) {
               const lbl = d === 'ALL' ? (gu ? 'બધા' : 'All') : d === 'INWARD' ? (gu ? 'આવક' : 'Inward') : (gu ? 'જાવક' : 'Outward');
               return '<button type="button" class="filter-chip' + (dirFilter === d ? ' active' : '') + '" data-prn-act="filter-dir" data-val="' + d + '">' + lbl + '</button>';
+            }).join('') +
+            '<span style="width:1px;height:20px;background:#CBD5E1;margin:0 2px;"></span>' +
+            '<button type="button" class="filter-chip' + (officeFilter === 'ALL' ? ' active' : '') + '" data-prn-act="filter-office" data-val="ALL">' + (gu ? 'બધી કચેરી' : 'All Offices') + '</button>' +
+            OFFICE_PRESETS.map(function (o) {
+              return '<button type="button" class="filter-chip' + (officeFilter === o.key ? ' active' : '') + '" data-prn-act="filter-office" data-val="' + o.key + '">' + o.key + '</button>';
             }).join('') +
           '</div>' +
           (list.length
@@ -331,6 +472,7 @@
           '<td>' + esc(m.reason || '—') + (m.remarks ? ('<div class="field-hint">' + esc(m.remarks) + '</div>') : '') + '</td>' +
           '<td class="text-center fin-num" style="font-weight:700;color:var(--danger-700);">' + esc(m.out_time || '—') + '</td>' +
           '<td class="text-center fin-num" style="font-weight:700;color:var(--success-700);">' + esc(m.in_time || '—') + '</td>' +
+          '<td class="text-center fin-num" style="font-size:12px;font-weight:700;color:' + (isOut ? 'var(--warn-800)' : 'var(--navy-800)') + ';">' + esc(calcMoveDuration(m.out_time, m.in_time, gu)) + '</td>' +
           '<td class="text-center"><span class="badge ' + (isOut ? 'badge-warn' : 'badge-success') + '">' + (isOut ? (gu ? 'બહાર છે' : 'OUT') : (gu ? 'પરત' : 'RETURNED')) + '</span></td>' +
           '<td><div class="btn-row">' +
             (isOut ? '<button type="button" class="btn btn-teal btn-sm" data-prn-act="mark-move-in" data-id="' + esc(m.id) + '">↩ ' + (gu ? 'પરત સમય' : 'Returned') + '</button>' : '') +
@@ -350,7 +492,7 @@
         '</div>' +
         '<div class="card-pad">' + toggleRow +
           (snap.movements.length
-            ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'તારીખ' : 'Date') + '</th><th>' + (gu ? 'શિક્ષક / કર્મચારી' : 'Staff') + '</th><th>' + (gu ? 'કારણ / સ્થળ' : 'Reason') + '</th><th class="text-center">' + (gu ? 'જવા સમય' : 'Out') + '</th><th class="text-center">' + (gu ? 'પરત સમય' : 'In') + '</th><th class="text-center">' + (gu ? 'સ્થિતિ' : 'Status') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + mRows + '</tbody></table></div>')
+            ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th>' + (gu ? 'તારીખ' : 'Date') + '</th><th>' + (gu ? 'શિક્ષક / કર્મચારી' : 'Staff') + '</th><th>' + (gu ? 'કારણ / સ્થળ' : 'Reason') + '</th><th class="text-center">' + (gu ? 'જવા સમય' : 'Out') + '</th><th class="text-center">' + (gu ? 'પરત સમય' : 'In') + '</th><th class="text-center">' + (gu ? 'સમયગાળો' : 'Duration') + '</th><th class="text-center">' + (gu ? 'સ્થિતિ' : 'Status') + '</th><th>' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + mRows + '</tbody></table></div>')
             : '<div class="empty-inline-box"><div style="font-size:28px;">🚶</div><strong>' + (gu ? 'હજુ કોઈ મૂવમેન્ટ નોંધાયેલ નથી' : 'No staff movements logged yet') + '</strong></div>') +
         '</div>' +
       '</div>';
@@ -438,6 +580,7 @@
           '<div class="field-hint">📅 ' + esc(calc.fmtDate(l.log_date)) + (l.officer_or_staff ? (' • 👤 ' + esc(l.officer_or_staff)) : '') + (l.followup_date ? (' • 🔔 ' + esc(calc.fmtDate(l.followup_date))) : '') + '</div>' +
           (l.details ? ('<div style="font-size:13px;color:var(--text-body);margin-top:4px;white-space:pre-wrap;">' + esc(l.details) + '</div>') : '') + '</div>' +
           '<div class="btn-row">' +
+            '<button type="button" class="btn btn-soft btn-sm" data-prn-act="atr-log" data-id="' + esc(l.id) + '" title="' + (gu ? 'કાર્યવાહી અહેવાલ PDF' : 'Action Taken Report PDF') + '">📄 ATR</button>' +
             '<button type="button" class="btn ' + (done ? 'btn-outline' : 'btn-teal') + ' btn-sm" data-prn-act="toggle-log" data-id="' + esc(l.id) + '">' + (done ? '↩' : '✓') + '</button>' +
             '<button type="button" class="btn btn-danger-soft btn-sm" data-prn-act="del-log" data-id="' + esc(l.id) + '">🗑️</button>' +
           '</div>' +
@@ -661,14 +804,21 @@
     const st = global.SS_STORE.getState();
     const calc = global.SS_OPS_CALC;
     const gu = isGu();
+    const ay = (st.school && st.school.academic_year) || '2026-27';
+    const autoInRef = nextCircularRefNo(st.prn_circulars, 'INWARD', ay);
     const body = '<form class="stack-md">' +
       '<div class="form-grid-3">' +
         '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રકાર' : 'Direction') + '</label><select id="fpc-dir" class="select-control"><option value="INWARD">' + (gu ? 'આવક (Inward)' : 'Inward') + '</option><option value="OUTWARD">' + (gu ? 'જાવક (Outward)' : 'Outward') + '</option></select></div>' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'પત્ર નં.' : 'Ref No.') + '</label><input type="text" id="fpc-ref" class="input-control" placeholder="IN/2026/01" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'પત્ર નં. (ઓટો)' : 'Ref No. (Auto)') + '</label><input type="text" id="fpc-ref" class="input-control fin-num" value="' + esc(autoInRef) + '" /></div>' +
         '<div class="field-group"><label class="field-label">' + (gu ? 'તારીખ' : 'Letter Date') + '</label><input type="date" id="fpc-date" class="input-control" value="' + calc.todayIso() + '" /></div>' +
       '</div>' +
       '<div class="form-grid-2">' +
-        '<div class="field-group"><label class="field-label">' + (gu ? 'કચેરી / મોકલનાર*' : 'Office / Party*') + '</label><input type="text" id="fpc-office" class="input-control" placeholder="દા.ત., DEO કચેરી" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'કચેરી / મોકલનાર*' : 'Office / Party*') + '</label><input type="text" id="fpc-office" class="input-control" placeholder="દા.ત., DEO કચેરી" />' +
+          '<div class="btn-row" style="margin-top:5px;">' +
+            OFFICE_PRESETS.map(function (o) {
+              return '<button type="button" class="chip-preset fpc-off-chip" data-off="' + esc(gu ? o.gu : o.en) + '">' + o.key + '</button>';
+            }).join('') +
+          '</div></div>' +
         '<div class="field-group"><label class="field-label">' + (gu ? 'જવાબની અંતિમ તારીખ' : 'Due Date (Optional)') + '</label><input type="date" id="fpc-due" class="input-control" /></div>' +
       '</div>' +
       '<div class="field-group"><label class="field-label">' + (gu ? 'વિષય*' : 'Subject*') + '</label><input type="text" id="fpc-subj" class="input-control" /></div>' +
@@ -680,6 +830,15 @@
     const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
       '<button type="button" id="fpc-save" class="btn btn-primary btn-sm">💾 ' + (gu ? 'પત્ર સેવ કરો' : 'Save Letter') + '</button>';
     global.SS_UI.openModal(gu ? '📨 નવો આવક / જાવક પત્ર' : '📨 Add Inward / Outward Letter', body, foot);
+
+    document.getElementById('fpc-dir').addEventListener('change', function () {
+      document.getElementById('fpc-ref').value = nextCircularRefNo(st.prn_circulars, this.value, ay);
+    });
+    document.querySelectorAll('.fpc-off-chip').forEach(function (ch) {
+      ch.addEventListener('click', function () {
+        document.getElementById('fpc-office').value = ch.getAttribute('data-off');
+      });
+    });
 
     document.getElementById('fpc-save').addEventListener('click', function () {
       const subj = (document.getElementById('fpc-subj').value || '').trim();
@@ -821,6 +980,15 @@
       }
       else if (act === 'filter-notice') { noticeTypeFilter = val; refresh(); }
       else if (act === 'filter-dir') { dirFilter = val; refresh(); }
+      else if (act === 'filter-office') { officeFilter = val; refresh(); }
+      else if (act === 'atr-circ') {
+        const c = (st.prn_circulars || []).find(function (x) { return x.id === id; });
+        if (c) openAtrModal(c, 'circular', st);
+      }
+      else if (act === 'atr-log') {
+        const l = (st.prn_logs || []).find(function (x) { return x.id === id; });
+        if (l) openAtrModal(l, 'log', st);
+      }
       else if (act === 'reg-sub') { regSubTab = val; refresh(); }
       else if (act === 'filter-log') { logFilter = val; refresh(); }
       else if (act === 'open-notice') { openNoticeModal(); }
