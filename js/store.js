@@ -842,21 +842,106 @@
     persistLocal();
     emitChange();
     const synced = await flushPendingOps();
+    let actualTotalRows = 0;
+    ARRAY_TABLES.forEach(function (tbl) {
+      if (state && Array.isArray(state[tbl])) actualTotalRows += state[tbl].length;
+    });
+    const pendingRemaining = pendingOps.length;
+    const integrityOk = actualTotalRows === restoredRows;
     return {
       ok: true,
-      synced: synced,
+      synced: Boolean(synced && pendingRemaining === 0),
+      integrityOk: integrityOk,
       restoredRows: restoredRows,
-      deletedGhostRows: deleteOps.length
+      actualTotalRows: actualTotalRows,
+      deletedGhostRows: deleteOps.length,
+      pendingRemaining: pendingRemaining
     };
   }
 
-  function clearMemoryOnLogout() {
+  function wipePhotoIndexedDb(udise) {
+    return new Promise(function (resolve) {
+      if (!udise || typeof indexedDB === 'undefined') { resolve(false); return; }
+      const dbName = (CFG.PHOTO_DB_PREFIX || 'ss_suite_photos_') + udise;
+      let settled = false;
+      const done = function (ok) {
+        if (settled) return;
+        settled = true;
+        resolve(ok);
+      };
+      try {
+        const req = indexedDB.open(dbName);
+        req.onsuccess = function () {
+          const db = req.result;
+          try {
+            const stores = Array.from(db.objectStoreNames || []);
+            if (stores.length > 0) {
+              const tx = db.transaction(stores, 'readwrite');
+              stores.forEach(function (sn) {
+                try { tx.objectStore(sn).clear(); } catch (e) { /* ignore */ }
+              });
+              tx.oncomplete = function () {
+                try { db.close(); } catch (e) { /* ignore */ }
+                try { indexedDB.deleteDatabase(dbName); } catch (e) { /* ignore */ }
+                done(true);
+              };
+              tx.onerror = function () {
+                try { db.close(); } catch (e) { /* ignore */ }
+                done(false);
+              };
+            } else {
+              try { db.close(); } catch (e) { /* ignore */ }
+              try { indexedDB.deleteDatabase(dbName); } catch (e) { /* ignore */ }
+              done(true);
+            }
+          } catch (innerErr) {
+            try { db.close(); } catch (e) { /* ignore */ }
+            done(false);
+          }
+        };
+        req.onerror = function () { done(false); };
+        setTimeout(function () { done(false); }, 1500);
+      } catch (err) {
+        done(false);
+      }
+    });
+  }
+
+  async function wipeLocalDeviceCache(udiseOverride, opts) {
+    const u = String(udiseOverride || activeUdise || '').trim();
+    const options = opts || {};
+    if (u) {
+      try { localStorage.removeItem(storageKey(u)); } catch (e) { /* ignore */ }
+      try { localStorage.removeItem(queueKey(u)); } catch (e) { /* ignore */ }
+    }
+    if (options.clearLastUdise && CFG.ACTIVE_UDISE_KEY) {
+      try { localStorage.removeItem(CFG.ACTIVE_UDISE_KEY); } catch (e) { /* ignore */ }
+    }
+    if (u) {
+      await wipePhotoIndexedDb(u);
+    }
+    return true;
+  }
+
+  function clearMemoryOnLogout(opts) {
     clearTimeout(flushTimer);
+    const options = opts || {};
+    const prevUdise = activeUdise;
+    const prevSchoolId = activeSchoolId;
+    const hadPending = pendingOps.length;
+    const isOfflineMode = !prevSchoolId || prevSchoolId === 'offline-local' ||
+      (global.SS_AUTH && typeof global.SS_AUTH.isOfflineLocal === 'function' && global.SS_AUTH.isOfflineLocal());
+
     state = null;
     activeUdise = '';
     activeSchoolId = '';
     pendingOps = [];
     syncStatus = 'local';
+
+    // Shared-PC privacy: automatically wipe cached school data & photos when synced (or forced)
+    if (prevUdise && !isOfflineMode && (hadPending === 0 || options.forceWipe)) {
+      wipeLocalDeviceCache(prevUdise, { clearLastUdise: Boolean(options.clearLastUdise) });
+    }
     emitChange();
   }
 
@@ -911,6 +996,7 @@
     buildBackupPayload,
     validateBackupPayload,
     restoreFromBackupPayload,
+    wipeLocalDeviceCache,
     clearMemoryOnLogout,
     getState,
     getSyncStatus,
