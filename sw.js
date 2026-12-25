@@ -9,7 +9,7 @@
    ========================================================================== */
 'use strict';
 
-const APP_CACHE    = 'ss-suite-app-v2.8.0';
+const APP_CACHE    = 'ss-suite-app-v2.8.1';
 const FONT_CACHE   = 'ss-suite-fonts-v1';
 const VENDOR_CACHE = 'ss-suite-vendor-v1';
 
