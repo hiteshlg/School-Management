@@ -15,6 +15,8 @@
   let stdFilter = 'all';
   let divFilter = 'all';
   let streamFilter = 'all';
+  let genderFilter = 'all';
+  let categoryFilter = 'all';
   let schFilter = 'all';
 
   // Form state (full-page 8-section admission form)
@@ -167,6 +169,61 @@
   /* ========================================================================
      SUB-TAB 1: MASTER STUDENT REGISTER + FILTERS + UTILITIES
      ======================================================================== */
+  function matchesExtendedSchemeFilter(s, filterKey, calc) {
+    if (!filterKey || filterKey === 'all') return true;
+    if (filterKey === 'bpl_aay') return s.bpl_status === 'BPL' || s.bpl_status === 'AAY';
+    if (filterKey === 'ncc_nss_scouts') return s.ncc_nss === 'NCC' || s.ncc_nss === 'NSS' || s.ncc_nss === 'Scouts';
+    if (filterKey === 'free_bicycle') return s.free_bicycle === 'Yes';
+    if (filterKey === 'id_mismatch') return getIdMismatchInfo(s).hasAny;
+    if (filterKey === 'missing_apaar') return !String(s.apaar_id || '').trim();
+    if (filterKey === 'missing_pen') return !String(s.pen_id || '').trim();
+    return calc.matchesScholarshipFilter(s, filterKey);
+  }
+
+  function getFilteredRegisterStudents(st, ay) {
+    const calc = getCalc();
+    const students = (st && st.students) || [];
+    const q = searchQuery.trim().toLowerCase();
+    return students.filter(function (s) {
+      if (statusFilter === 'active' && s.status !== 'active') return false;
+      if (statusFilter === 'new' && !(s.status !== 'draft' && calc.isNewAdmissionInYear(s, ay))) return false;
+      if (statusFilter === 'draft' && s.status !== 'draft') return false;
+      if (statusFilter === 'lc_issued' && s.status !== 'lc_issued') return false;
+      if (statusFilter === 'passed_out' && s.status !== 'passed_out') return false;
+      if (statusFilter === 'id_mismatch' && !(s.status !== 'lc_issued' && s.status !== 'passed_out' && getIdMismatchInfo(s).hasAny)) return false;
+      if (stdFilter !== 'all' && String(s.standard) !== stdFilter) return false;
+      if (divFilter !== 'all' && String(s.division || '').toUpperCase() !== divFilter) return false;
+      if (streamFilter !== 'all' && String(s.stream || '') !== streamFilter) return false;
+      if (genderFilter !== 'all' && String(s.gender || '') !== genderFilter) return false;
+      if (categoryFilter !== 'all' && String(s.category || '') !== categoryFilter) return false;
+      if (!matchesExtendedSchemeFilter(s, schFilter, calc)) return false;
+      if (q) {
+        const hay = [s.full_name_gu, s.full_name_en, s.id_card_name, s.gr_no, s.contact_no, s.mother_mobile, s.pen_id, s.apaar_id, s.child_uid, s.father_name].join(' ').toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    }).sort(function (a, b) {
+      return (parseInt(b.gr_no, 10) || 0) - (parseInt(a.gr_no, 10) || 0);
+    });
+  }
+
+  function buildFilterExportMeta(isGu) {
+    const tags = [];
+    const labels = [];
+    if (statusFilter !== 'all') { tags.push(statusFilter); labels.push('Status: ' + statusFilter); }
+    if (stdFilter !== 'all') { tags.push('Std' + stdFilter); labels.push((isGu ? 'ધો.' : 'Std ') + stdFilter); }
+    if (divFilter !== 'all') { tags.push('Div' + divFilter); labels.push((isGu ? 'વર્ગ ' : 'Div ') + divFilter); }
+    if (streamFilter !== 'all') { tags.push(streamFilter); labels.push(streamFilter); }
+    if (genderFilter !== 'all') { tags.push(genderFilter); labels.push(genderFilter); }
+    if (categoryFilter !== 'all') { tags.push(categoryFilter); labels.push(categoryFilter); }
+    if (schFilter !== 'all') { tags.push(schFilter); labels.push('Scheme: ' + schFilter); }
+    if (searchQuery.trim()) { labels.push('Search: ' + searchQuery.trim()); }
+    return {
+      fileTag: tags.slice(0, 4).join('_') || 'All',
+      summaryLabel: labels.length ? labels.join(' | ') : 'All Students'
+    };
+  }
+
   function renderRegisterView(st, ay, isGu, esc) {
     const calc = getCalc();
     const students = st.students || [];
@@ -188,26 +245,7 @@
     students.forEach(function (s) { if (s.division) divSet.add(String(s.division).toUpperCase()); });
     const divisions = Array.from(divSet).sort();
 
-    const q = searchQuery.trim().toLowerCase();
-    const filtered = students.filter(function (s) {
-      if (statusFilter === 'active' && s.status !== 'active') return false;
-      if (statusFilter === 'new' && !(s.status !== 'draft' && calc.isNewAdmissionInYear(s, ay))) return false;
-      if (statusFilter === 'draft' && s.status !== 'draft') return false;
-      if (statusFilter === 'lc_issued' && s.status !== 'lc_issued') return false;
-      if (statusFilter === 'passed_out' && s.status !== 'passed_out') return false;
-      if (statusFilter === 'id_mismatch' && !(s.status !== 'lc_issued' && s.status !== 'passed_out' && getIdMismatchInfo(s).hasAny)) return false;
-      if (stdFilter !== 'all' && String(s.standard) !== stdFilter) return false;
-      if (divFilter !== 'all' && String(s.division || '').toUpperCase() !== divFilter) return false;
-      if (streamFilter !== 'all' && String(s.stream || '') !== streamFilter) return false;
-      if (!calc.matchesScholarshipFilter(s, schFilter)) return false;
-      if (q) {
-        const hay = [s.full_name_gu, s.full_name_en, s.id_card_name, s.gr_no, s.contact_no, s.mother_mobile, s.pen_id, s.child_uid, s.father_name].join(' ').toLowerCase();
-        if (hay.indexOf(q) === -1) return false;
-      }
-      return true;
-    }).sort(function (a, b) {
-      return (parseInt(b.gr_no, 10) || 0) - (parseInt(a.gr_no, 10) || 0);
-    });
+    const filtered = getFilteredRegisterStudents(st, ay);
 
     const statusTabs = [
       { id: 'active',     label: isGu ? 'ચાલુ' : 'Active',           cnt: counts.active },
@@ -313,6 +351,7 @@
                 '<button type="button" id="btn-gr-restore" class="btn btn-outline btn-sm">📤 ' + (isGu ? 'GR રિસ્ટોર / Offline GR' : 'GR Restore / Import') + '</button>' +
                 '<button type="button" id="btn-gr-roll-util" class="chip-preset">🔢 ' + (isGu ? 'રોલ નંબર ગોઠવણી' : 'Roll Assigner') + '</button>' +
                 '<button type="button" id="btn-gr-promo-util" class="chip-preset">🎓 ' + (isGu ? 'વર્ગ બઢતી' : 'Year Promotion') + '</button>' +
+                '<button type="button" id="btn-gr-export-filtered-xl" class="btn btn-teal btn-sm">📊 ' + (isGu ? ('આ યાદી Excel (' + filtered.length + ')') : ('Export List Excel (' + filtered.length + ')')) + '</button>' +
                 '<button type="button" id="btn-gr-apaar-pdf" class="chip-preset">🪪 ' + (isGu ? 'APAAR સંમતિ PDF' : 'APAAR Consent PDF') + '</button>' +
               '</div>' +
             '</div>' +
@@ -327,12 +366,27 @@
               }).join('') +
             '</div>' +
 
-            '<div class="form-grid-4">' +
+            '<div class="form-grid-3">' +
               '<select id="gr-flt-std" class="select-control" style="height:38px;font-size:13px;"><option value="all">' + (isGu ? 'બધા ધોરણ' : 'All Standards') + '</option>' + calc.STANDARDS.map(function (sd) { return '<option value="' + sd + '"' + (stdFilter === sd ? ' selected' : '') + '>' + (isGu ? 'ધોરણ ' : 'Std ') + sd + '</option>'; }).join('') + '</select>' +
               '<select id="gr-flt-div" class="select-control" style="height:38px;font-size:13px;"><option value="all">' + (isGu ? 'બધા વર્ગ' : 'All Divisions') + '</option>' + divisions.map(function (d) { return '<option value="' + d + '"' + (divFilter === d ? ' selected' : '') + '>' + (isGu ? 'વર્ગ ' : 'Div ') + d + '</option>'; }).join('') + '</select>' +
               '<select id="gr-flt-stream" class="select-control" style="height:38px;font-size:13px;"><option value="all">' + (isGu ? 'બધા પ્રવાહ' : 'All Streams') + '</option>' + calc.STREAMS.map(function (sr) { return '<option value="' + sr + '"' + (streamFilter === sr ? ' selected' : '') + '>' + sr + '</option>'; }).join('') + '</select>' +
+              '<select id="gr-flt-gen" class="select-control" style="height:38px;font-size:13px;">' +
+                '<option value="all"' + (genderFilter === 'all' ? ' selected' : '') + '>' + (isGu ? 'જાતિ: બધા (કુમાર/કન્યા)' : 'Gender: All') + '</option>' +
+                '<option value="Boy"' + (genderFilter === 'Boy' ? ' selected' : '') + '>' + (isGu ? 'કુમાર (Boys)' : 'Boys') + '</option>' +
+                '<option value="Girl"' + (genderFilter === 'Girl' ? ' selected' : '') + '>' + (isGu ? 'કન્યા (Girls)' : 'Girls') + '</option>' +
+              '</select>' +
+              '<select id="gr-flt-cat" class="select-control" style="height:38px;font-size:13px;">' +
+                '<option value="all"' + (categoryFilter === 'all' ? ' selected' : '') + '>' + (isGu ? 'કેટેગરી: બધી' : 'Category: All') + '</option>' +
+                ['GEN', 'SC', 'ST', 'OBC'].map(function (ct) { return '<option value="' + ct + '"' + (categoryFilter === ct ? ' selected' : '') + '>' + ct + '</option>'; }).join('') +
+              '</select>' +
               '<select id="gr-flt-sch" class="select-control" style="height:38px;font-size:13px;">' +
-                '<option value="all"' + (schFilter === 'all' ? ' selected' : '') + '>' + (isGu ? 'શિષ્યવૃત્તિ: બધા વિદ્યાર્થીઓ' : 'Scholarship: All Students') + '</option>' +
+                '<option value="all"' + (schFilter === 'all' ? ' selected' : '') + '>' + (isGu ? 'યોજના / ઓડિટ: બધા' : 'Scheme / Audit: All') + '</option>' +
+                '<option value="bpl_aay"' + (schFilter === 'bpl_aay' ? ' selected' : '') + '>' + (isGu ? '🏷️ BPL / અંત્યોદય (AAY)' : '🏷️ BPL / AAY') + '</option>' +
+                '<option value="ncc_nss_scouts"' + (schFilter === 'ncc_nss_scouts' ? ' selected' : '') + '>' + (isGu ? '🎖️ NCC / NSS / સ્કાઉટ-ગાઈડ' : '🎖️ NCC / NSS / Scouts') + '</option>' +
+                '<option value="free_bicycle"' + (schFilter === 'free_bicycle' ? ' selected' : '') + '>' + (isGu ? '🚲 મફત સાયકલ (સરસ્વતી સાધના)' : '🚲 Free Bicycle') + '</option>' +
+                '<option value="id_mismatch"' + (schFilter === 'id_mismatch' ? ' selected' : '') + '>' + (isGu ? '⚠️ ID નામ / જન્મ તા. તફાવત' : '⚠️ ID Name / DOB Mismatch') + '</option>' +
+                '<option value="missing_apaar"' + (schFilter === 'missing_apaar' ? ' selected' : '') + '>' + (isGu ? '🪪 APAAR ID બાકી' : '🪪 Missing APAAR ID') + '</option>' +
+                '<option value="missing_pen"' + (schFilter === 'missing_pen' ? ' selected' : '') + '>' + (isGu ? '🆔 PEN ID બાકી' : '🆔 Missing PEN ID') + '</option>' +
                 '<option value="digital_gujarat"' + (schFilter === 'digital_gujarat' ? ' selected' : '') + '>' + (isGu ? 'ડિજિટલ ગુજરાત (અધૂરી વિગત)' : 'Digital Gujarat (Missing)') + '</option>' +
                 '<option value="namo_lakshmi"' + (schFilter === 'namo_lakshmi' ? ' selected' : '') + '>' + (isGu ? 'નમો લક્ષ્મી (ધો. 9–12 કન્યા)' : 'Namo Lakshmi (9–12 Girls)') + '</option>' +
                 '<option value="namo_saraswati"' + (schFilter === 'namo_saraswati' ? ' selected' : '') + '>' + (isGu ? 'નમો સરસ્વતી (11–12 વિજ્ઞાન કન્યા)' : 'Namo Saraswati (Sci Girls)') + '</option>' +
@@ -2314,11 +2368,28 @@
     const fltStd = document.getElementById('gr-flt-std');
     const fltDiv = document.getElementById('gr-flt-div');
     const fltStr = document.getElementById('gr-flt-stream');
+    const fltGen = document.getElementById('gr-flt-gen');
+    const fltCat = document.getElementById('gr-flt-cat');
     const fltSch = document.getElementById('gr-flt-sch');
     if (fltStd) fltStd.addEventListener('change', function () { stdFilter = fltStd.value; render(container); });
     if (fltDiv) fltDiv.addEventListener('change', function () { divFilter = fltDiv.value; render(container); });
     if (fltStr) fltStr.addEventListener('change', function () { streamFilter = fltStr.value; render(container); });
+    if (fltGen) fltGen.addEventListener('change', function () { genderFilter = fltGen.value; render(container); });
+    if (fltCat) fltCat.addEventListener('change', function () { categoryFilter = fltCat.value; render(container); });
     if (fltSch) fltSch.addEventListener('change', function () { schFilter = fltSch.value; render(container); });
+
+    const expFltXlBtn = document.getElementById('btn-gr-export-filtered-xl');
+    if (expFltXlBtn) {
+      expFltXlBtn.addEventListener('click', function () {
+        const ay = (st.school && st.school.academic_year) || '2026-27';
+        const list = getFilteredRegisterStudents(st, ay);
+        if (global.SS_EXCEL && typeof global.SS_EXCEL.exportFilteredGrList === 'function') {
+          global.SS_EXCEL.exportFilteredGrList(st, list, buildFilterExportMeta(isGu));
+        } else {
+          global.SS_UI.showToast(isGu ? 'Excel એન્જિન લોડ થયું નથી.' : 'Excel engine not loaded.', 'error');
+        }
+      });
+    }
 
 
     // APAAR Consent / Opt-Out Form PDF Modal
