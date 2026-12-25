@@ -7,7 +7,33 @@
 (function (global) {
   'use strict';
 
+  let viewMode = 'hub'; // 'hub' | 'section'
   let activeTab = 'overview'; // overview | ledger | grants | bills | donors | deadstock | audit
+
+  function ensureUnifiedTileStyles() {
+    if (document.getElementById('ss-unified-tiles-css')) return;
+    const style = document.createElement('style');
+    style.id = 'ss-unified-tiles-css';
+    style.textContent =
+      '.ss-ws-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 15px;border-radius:16px;background:linear-gradient(135deg,#1E3A5F 0%,#0F766E 100%);color:#FFFFFF;box-shadow:0 4px 14px rgba(30,58,95,0.14);}' +
+      '.ss-ws-title{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:#FFFFFF;margin:0;line-height:1.25;min-width:0;}' +
+      '.ss-ws-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;}' +
+      '.ss-ws-select{height:36px;border-radius:10px;border:none;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;min-width:140px;max-width:250px;cursor:pointer;}' +
+      '.ss-sec-bar{display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:14px;background:#FFFFFF;border:1.5px solid #CBD5E1;box-shadow:0 2px 8px rgba(15,23,42,0.05);}' +
+      '.ss-sec-select{height:38px;border-radius:10px;border:1.5px solid #0F766E;font-size:13.5px;font-weight:700;padding:0 12px;background:#F0FDFA;color:#1E3A5F;flex:1;min-width:0;cursor:pointer;}' +
+      '.ss-hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px;}' +
+      '.ss-hub-tile{appearance:none;background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:18px;padding:22px 14px 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:11px;cursor:pointer;transition:transform 0.16s ease,box-shadow 0.16s ease,border-color 0.16s ease;font-family:inherit;min-height:178px;width:100%;}' +
+      '.ss-hub-tile:hover{transform:translateY(-3px);border-color:#1E3A5F;box-shadow:0 10px 24px rgba(30,58,95,0.10);}' +
+      '.ss-hub-tile:active{transform:translateY(0);}' +
+      '.ss-hub-circle{width:62px;height:62px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:27px;line-height:1;box-shadow:0 6px 14px rgba(15,23,42,0.12);flex-shrink:0;}' +
+      '.ss-hub-name{font-size:14.2px;font-weight:700;color:#1E3A5F;line-height:1.32;}' +
+      '.ss-hub-pill{font-size:11.8px;font-weight:600;color:#0F766E;background:#F0FDFA;border:1px solid #CCFBF1;padding:3px 11px;border-radius:999px;font-variant-numeric:tabular-nums;}' +
+      '.ss-hub-pill.is-warn{color:#92400E;background:#FFFBEB;border-color:#FDE68A;}' +
+      '.ss-hub-pill.is-danger{color:#B91C1C;background:#FEF2F2;border-color:#FECACA;}' +
+      '@media (max-width:640px){.ss-ws-bar{padding:10px 12px;gap:8px;}.ss-ws-title.hide-mob{display:none;}.ss-ws-controls.full-mob{width:100%;}.ss-ws-controls.full-mob .ss-ws-select{flex:1;min-width:0;max-width:none;}.ss-sec-bar{padding:8px 10px;gap:8px;}}' +
+      '@media (max-width:540px){.ss-hub-grid{grid-template-columns:repeat(2,1fr);gap:12px;}.ss-hub-tile{padding:16px 10px 14px;min-height:158px;gap:8px;}.ss-hub-circle{width:54px;height:54px;font-size:23px;}.ss-hub-name{font-size:13px;}.ss-hub-pill{font-size:11px;padding:2.5px 9px;}}';
+    document.head.appendChild(style);
+  }
   let selectedFY = '';
   let ledgerAccFilter = 'ALL'; // ALL | CASH | PRINCIPAL | SMC
   let ledgerTypeFilter = 'ALL';
@@ -85,6 +111,7 @@
   /* ---------- MAIN RENDER ---------- */
   function render(container) {
     hostEl = container;
+    ensureUnifiedTileStyles();
     const st = global.SS_STORE.getState();
     if (!st) return;
 
@@ -94,24 +121,85 @@
     const snap = calc.computeFinanceSnapshot(st, fy);
     const gu = isGu();
 
-    const tabs = [
-      { id: 'overview',  icon: '📊', label: gu ? 'સારાંશ' : 'Overview' },
-      { id: 'ledger',    icon: '📒', label: gu ? 'રોજમેળ' : 'Cashbook', count: snap.txs.length },
-      { id: 'grants',    icon: '🏛️', label: gu ? 'ગ્રાન્ટ' : 'Grants', count: snap.grants.length },
-      { id: 'bills',     icon: '🧾', label: gu ? 'બિલ વોલ્ટ' : 'Bill Vault', count: snap.bills.length },
-      { id: 'donors',    icon: '🤝', label: gu ? 'દાતા રજીસ્ટર' : 'Donors', count: snap.donors.length },
-      { id: 'deadstock', icon: '🪑', label: gu ? 'ડેડસ્ટોક' : 'Dead Stock', count: snap.assets.length },
-      { id: 'audit',     icon: '🛡️', label: gu ? 'ઓડિટ & ટેસ્ટ' : 'Audit & Test' }
-    ];
-
+    const pendingBills = snap.bills.filter(function (b) { return b.status !== 'PAID'; }).length;
     const healthOk = snap.health.allPassed;
     const mathOk = snap.health.mathPassed;
-    const healthChip = healthOk
-      ? (gu ? '✅ હિસાબ 100% સંતુલિત' : '✅ Ledger 100% Balanced')
-      : (mathOk
-          ? (gu ? ('⚠️ ' + snap.health.unbilledPayments.length + ' ખર્ચમાં બિલ બાકી') : ('⚠️ ' + snap.health.unbilledPayments.length + ' Unbilled Payment(s)'))
-          : (gu ? '❌ હિસાબ તફાવત તપાસો' : '❌ Audit Check Needed'));
 
+    const tabs = [
+      { id: 'overview',  icon: '📊', color: '#1E3A5F', label: gu ? 'સારાંશ & PDF' : 'Overview & PDF', pill: calc.fmtRs(snap.totals.closing) },
+      { id: 'ledger',    icon: '📒', color: '#0F766E', label: gu ? 'રોજમેળ (Cashbook)' : 'Cashbook', pill: snap.txs.length + (gu ? ' વાઉચર' : ' Vouchers') },
+      { id: 'grants',    icon: '🏛️', color: '#2563EB', label: gu ? 'ગ્રાન્ટ & ફંડ' : 'Grants & Funds', pill: snap.grants.length + (gu ? ' ગ્રાન્ટ' : ' Grants') },
+      { id: 'bills',     icon: '🧾', color: '#D97706', label: gu ? 'બિલ વોલ્ટ' : 'Bill Vault', pill: pendingBills > 0 ? ('⏳ ' + pendingBills + (gu ? ' બાકી' : ' Pending')) : (snap.bills.length + (gu ? ' બિલ' : ' Bills')), warn: pendingBills > 0 },
+      { id: 'donors',    icon: '🤝', color: '#7C3AED', label: gu ? 'દાતા રજીસ્ટર' : 'Donor Register', pill: snap.donors.length + (gu ? ' દાતા' : ' Donors') },
+      { id: 'deadstock', icon: '🪑', color: '#15803D', label: gu ? 'ડેડસ્ટોક & સ્ટોક' : 'Dead Stock', pill: snap.assets.length + (gu ? ' વસ્તુ' : ' Items') },
+      { id: 'audit',     icon: '🛡️', color: '#BE123C', label: gu ? 'ઓડિટ & ટેસ્ટ' : 'Audit & Tests', pill: healthOk ? (gu ? '✅ 100% બરાબર' : '✅ Balanced') : (mathOk ? (gu ? '⚠️ બિલ તપાસો' : '⚠️ Check Bills') : (gu ? '❌ તફાવત' : '❌ Check')), warn: !healthOk }
+    ];
+
+    const fySelectHtml =
+      '<select id="fin-fy-select" class="ss-ws-select" style="min-width:112px;max-width:130px;">' +
+        fyOpts.map(function (y) { return '<option value="' + esc(y) + '"' + (y === fy ? ' selected' : '') + '>FY ' + esc(y) + '</option>'; }).join('') +
+      '</select>';
+
+    if (viewMode === 'hub') {
+      const tilesHtml = tabs.map(function (tb) {
+        return '<button type="button" class="ss-hub-tile" data-fin-act="open-sec" data-val="' + tb.id + '">' +
+          '<div class="ss-hub-circle" style="background:' + tb.color + ';">' + tb.icon + '</div>' +
+          '<div class="ss-hub-name">' + esc(tb.label) + '</div>' +
+          '<div class="ss-hub-pill' + (tb.warn ? ' is-warn' : '') + '">' + esc(tb.pill) + '</div>' +
+        '</button>';
+      }).join('');
+
+      container.innerHTML =
+        '<div class="stack-md">' +
+          '<div class="ss-ws-bar">' +
+            '<h2 class="ss-ws-title"><span>💰</span><span>' + (gu ? 'હિસાબ અને બિલ' : 'Accounts & Bills') + '</span></h2>' +
+            '<div class="ss-ws-controls">' + fySelectHtml + '</div>' +
+          '</div>' +
+
+          // 4 Live Account Balance Cards (tap any account to jump directly to its ledger)
+          '<div class="grid-kpi">' +
+            '<button type="button" class="kpi-card accent-navy" data-fin-act="jump-acc" data-val="CASH">' +
+              '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'રોકડ (Cash)' : 'Cash in Hand') + '</span><span class="kpi-emoji-badge kpi-bg-navy">💵</span></div>' +
+              '<div class="kpi-value fin-num">' + esc(calc.fmtRs(snap.accounts.CASH.closing)) + '</div>' +
+              '<div class="kpi-sub">' + (gu ? 'ઉઘડતી: ' : 'Open: ') + esc(calc.fmtRs(snap.accounts.CASH.opening)) + '</div>' +
+            '</button>' +
+            '<button type="button" class="kpi-card accent-blue" data-fin-act="jump-acc" data-val="PRINCIPAL">' +
+              '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'આચાર્ય ખાતું' : 'Principal Account') + '</span><span class="kpi-emoji-badge kpi-bg-blue">🏛️</span></div>' +
+              '<div class="kpi-value fin-num">' + esc(calc.fmtRs(snap.accounts.PRINCIPAL.closing)) + '</div>' +
+              '<div class="kpi-sub">' + (gu ? 'ઉઘડતી: ' : 'Open: ') + esc(calc.fmtRs(snap.accounts.PRINCIPAL.opening)) + '</div>' +
+            '</button>' +
+            '<button type="button" class="kpi-card accent-teal" data-fin-act="jump-acc" data-val="SMC">' +
+              '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'SMC ખાતું' : 'SMC Account') + '</span><span class="kpi-emoji-badge kpi-bg-teal">🤝</span></div>' +
+              '<div class="kpi-value fin-num">' + esc(calc.fmtRs(snap.accounts.SMC.closing)) + '</div>' +
+              '<div class="kpi-sub">' + (gu ? 'ઉઘડતી: ' : 'Open: ') + esc(calc.fmtRs(snap.accounts.SMC.opening)) + '</div>' +
+            '</button>' +
+            '<button type="button" class="kpi-card accent-amber" data-fin-act="open-sec" data-val="overview">' +
+              '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'કુલ શાળા બેલેન્સ' : 'Combined Balance') + '</span><span class="kpi-emoji-badge kpi-bg-amber">💰</span></div>' +
+              '<div class="kpi-value fin-num">' + esc(calc.fmtRs(snap.totals.closing)) + '</div>' +
+              '<div class="kpi-sub">' + (gu ? 'આવક: ' : 'In: ') + esc(calc.fmtRs(snap.totals.receipts)) + ' • ' + (gu ? 'ખર્ચ: ' : 'Out: ') + esc(calc.fmtRs(snap.totals.payments)) + '</div>' +
+            '</button>' +
+          '</div>' +
+
+          // Spacious 7-Tile Finance Hub with Quick Entry Actions in Header
+          '<div class="card">' +
+            '<div class="card-head">' +
+              '<div><h3 class="card-title"><span>📚</span><span>' + (gu ? 'હિસાબ વિભાગો (' + tabs.length + ')' : 'Finance Sections (' + tabs.length + ')') + '</span></h3></div>' +
+              '<div class="btn-row">' +
+                '<button type="button" class="btn btn-teal btn-sm" data-fin-act="open-tx" data-val="RECEIPT">➕ ' + (gu ? 'આવક' : 'Receipt') + '</button>' +
+                '<button type="button" class="btn btn-primary btn-sm" data-fin-act="open-tx" data-val="PAYMENT">➖ ' + (gu ? 'ખર્ચ' : 'Payment') + '</button>' +
+                '<button type="button" class="btn btn-outline btn-sm" data-fin-act="open-contra">⇄ ' + (gu ? 'કોન્ટ્રા' : 'Contra') + '</button>' +
+                '<button type="button" class="btn btn-soft btn-sm" data-fin-act="open-bill">🧾 ' + (gu ? 'બિલ' : 'Bill') + '</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="card-pad"><div class="ss-hub-grid">' + tilesHtml + '</div></div>' +
+          '</div>' +
+        '</div>';
+
+      bindContainerEvents(container);
+      return;
+    }
+
+    const activeSec = tabs.find(function (tb) { return tb.id === activeTab; }) || tabs[0];
     let tabBody = '';
     if (activeTab === 'overview') tabBody = buildOverviewHtml(snap, st, gu);
     else if (activeTab === 'ledger') tabBody = buildLedgerHtml(snap, gu);
@@ -122,69 +210,16 @@
     else tabBody = buildAuditHtml(snap, gu);
 
     container.innerHTML =
-      '<div class="stack-lg">' +
-        // 1. Compact Shala Pravas Style Hero Header with FY Selector & Quick Actions
-        '<div class="hero-banner">' +
-          '<div class="hero-inner">' +
-            '<div class="hero-top-row">' +
-              '<div style="min-width:0;flex:1;">' +
-                '<h2 class="hero-banner-title"><span>💰</span><span>' + (gu ? 'હિસાબ સંચાલન અને બિલ મેનેજમેન્ટ' : 'School Accounts, Grants & Bill Vault') + '</span></h2>' +
-                '<p class="hero-banner-sub">' + (gu ? 'રોકડ, આચાર્ય ખાતું અને SMC ખાતું — એક જ સચોટ લેજર (કોઈ ડબલ એન્ટ્રી કે ઓવરલેપ વિના).' : 'Cash, Principal Account & SMC Account — single immutable ledger with zero overlap.') + '</p>' +
-              '</div>' +
-              '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-                '<select id="fin-fy-select" class="select-control" style="height:36px;width:auto;min-width:118px;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;">' +
-                  fyOpts.map(function (y) { return '<option value="' + esc(y) + '"' + (y === fy ? ' selected' : '') + '>FY ' + esc(y) + '</option>'; }).join('') +
-                '</select>' +
-              '</div>' +
-            '</div>' +
-            '<div class="hero-pills-row">' +
-              '<button type="button" class="hero-chip" data-fin-act="tab" data-val="audit" style="cursor:pointer;">' + esc(healthChip) + '</button>' +
-              '<button type="button" class="hero-chip" data-fin-act="open-tx" data-val="RECEIPT" style="cursor:pointer;background:rgba(22,163,74,0.28);">➕ ' + (gu ? 'આવક' : 'Receipt') + '</button>' +
-              '<button type="button" class="hero-chip" data-fin-act="open-tx" data-val="PAYMENT" style="cursor:pointer;background:rgba(225,29,72,0.28);">➖ ' + (gu ? 'ખર્ચ' : 'Payment') + '</button>' +
-              '<button type="button" class="hero-chip" data-fin-act="open-contra" style="cursor:pointer;background:rgba(59,130,246,0.28);">⇄ ' + (gu ? 'કોન્ટ્રા ટ્રાન્સફર' : 'Contra') + '</button>' +
-              '<button type="button" class="hero-chip" data-fin-act="open-bill" style="cursor:pointer;">🧾 ' + (gu ? 'નવું બિલ' : 'Add Bill') + '</button>' +
-            '</div>' +
+      '<div class="stack-md">' +
+        '<div class="ss-ws-bar">' +
+          '<div class="ss-ws-controls full-mob" style="flex:1;">' +
+            '<button type="button" class="btn btn-white-hero btn-sm" data-fin-act="back-hub" style="white-space:nowrap;flex-shrink:0;">← ' + (gu ? 'બધા હિસાબ' : 'All Finance') + '</button>' +
+            '<select id="fin-sec-switch" class="ss-ws-select">' +
+              tabs.map(function (tb) { return '<option value="' + tb.id + '"' + (tb.id === activeTab ? ' selected' : '') + '>' + tb.icon + ' ' + esc(tb.label) + '</option>'; }).join('') +
+            '</select>' +
+            fySelectHtml +
           '</div>' +
         '</div>' +
-
-        // 2. 4 Live KPI Cards (Cash, Principal Account, SMC Account, Total School Balance)
-        '<div class="grid-kpi">' +
-          '<button type="button" class="kpi-card accent-navy" data-fin-act="jump-acc" data-val="CASH">' +
-            '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'રોકડ (Cash)' : 'Cash in Hand') + '</span><span class="kpi-emoji-badge kpi-bg-navy">💵</span></div>' +
-            '<div class="kpi-value fin-num">' + esc(calc.fmtRs(snap.accounts.CASH.closing)) + '</div>' +
-            '<div class="kpi-sub">' + (gu ? 'ઉઘડતી: ' : 'Open: ') + esc(calc.fmtRs(snap.accounts.CASH.opening)) + '</div>' +
-          '</button>' +
-
-          '<button type="button" class="kpi-card accent-blue" data-fin-act="jump-acc" data-val="PRINCIPAL">' +
-            '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'આચાર્ય ખાતું' : 'Principal Account') + '</span><span class="kpi-emoji-badge kpi-bg-blue">🏛️</span></div>' +
-            '<div class="kpi-value fin-num">' + esc(calc.fmtRs(snap.accounts.PRINCIPAL.closing)) + '</div>' +
-            '<div class="kpi-sub">' + (gu ? 'ઉઘડતી: ' : 'Open: ') + esc(calc.fmtRs(snap.accounts.PRINCIPAL.opening)) + '</div>' +
-          '</button>' +
-
-          '<button type="button" class="kpi-card accent-teal" data-fin-act="jump-acc" data-val="SMC">' +
-            '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'SMC ખાતું' : 'SMC Account') + '</span><span class="kpi-emoji-badge kpi-bg-teal">🤝</span></div>' +
-            '<div class="kpi-value fin-num">' + esc(calc.fmtRs(snap.accounts.SMC.closing)) + '</div>' +
-            '<div class="kpi-sub">' + (gu ? 'ઉઘડતી: ' : 'Open: ') + esc(calc.fmtRs(snap.accounts.SMC.opening)) + '</div>' +
-          '</button>' +
-
-          '<button type="button" class="kpi-card accent-amber" data-fin-act="tab" data-val="overview">' +
-            '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'કુલ શાળા બેલેન્સ' : 'Combined Balance') + '</span><span class="kpi-emoji-badge kpi-bg-amber">💰</span></div>' +
-            '<div class="kpi-value fin-num">' + esc(calc.fmtRs(snap.totals.closing)) + '</div>' +
-            '<div class="kpi-sub">' + (gu ? 'આવક: ' : 'In: ') + esc(calc.fmtRs(snap.totals.receipts)) + ' • ' + (gu ? 'ખર્ચ: ' : 'Out: ') + esc(calc.fmtRs(snap.totals.payments)) + '</div>' +
-          '</button>' +
-        '</div>' +
-
-        // 3. 7 Sub-Tabs Pill Bar
-        '<div class="subtab-bar">' +
-          tabs.map(function (tb) {
-            return '<button type="button" class="subtab-btn' + (activeTab === tb.id ? ' active' : '') + '" data-fin-act="tab" data-val="' + tb.id + '">' +
-              '<span>' + tb.icon + '</span><span>' + esc(tb.label) + '</span>' +
-              (tb.count !== undefined ? ('<span class="subtab-count">' + tb.count + '</span>') : '') +
-            '</button>';
-          }).join('') +
-        '</div>' +
-
-        // 4. Active Sub-Tab Workspace
         tabBody +
       '</div>';
 
@@ -2080,6 +2115,10 @@
       if (e.target.id === 'fin-fy-select') {
         selectedFY = e.target.value;
         refresh();
+      } else if (e.target.id === 'fin-sec-switch') {
+        activeTab = e.target.value;
+        viewMode = 'section';
+        refresh();
       } else if (e.target.id === 'fin-ledger-type') {
         ledgerTypeFilter = e.target.value;
         refresh();
@@ -2121,8 +2160,24 @@
       const lang = global.SS_I18N.getLang();
       const gu = lang === 'gu';
 
-      if (act === 'tab') { activeTab = val; refresh(); }
-      else if (act === 'jump-acc') { activeTab = 'ledger'; ledgerAccFilter = val; refresh(); }
+      if (act === 'open-sec' || act === 'tab') {
+        activeTab = val;
+        viewMode = 'section';
+        refresh();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      else if (act === 'back-hub') {
+        viewMode = 'hub';
+        refresh();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      else if (act === 'jump-acc') {
+        activeTab = 'ledger';
+        viewMode = 'section';
+        ledgerAccFilter = val;
+        refresh();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
       else if (act === 'filter-acc') { ledgerAccFilter = val; refresh(); }
       else if (act === 'filter-bill') { billStatusFilter = val; refresh(); }
       else if (act === 'ds-sub') { deadStockSub = val; refresh(); }
@@ -2178,6 +2233,7 @@
       else if (act === 'open-recon') { openReconModal(); }
       else if (act === 'run-diag') {
         lastDiagResult = calc.runSelfDiagnostics();
+        viewMode = 'section';
         activeTab = 'audit';
         global.SS_UI.showToast(
           lastDiagResult.allPassed

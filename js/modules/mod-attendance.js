@@ -245,14 +245,11 @@
 
     container.innerHTML =
       '<div class="stack-lg">' +
-        '<div class="hero-banner">' +
-          '<div class="hero-inner">' +
-            '<div class="hero-top-row">' +
-              '<div style="min-width:0;flex:1;">' +
-                '<h2 class="hero-banner-title"><span>✅</span><span>' + (gu ? 'દૈનિક હાજરી અને રજા રજિસ્ટર' : 'Daily Student & Staff Attendance') + '</span></h2>' +
-                '<p class="hero-banner-sub">' + (gu ? '1-ક્લિક P / A / L હાજરી, સતત ગેરહાજરી એલર્ટ, માસિક A4 રજીસ્ટર અને ગુણપત્રક સાથે સીધું સિંક.' : 'One-tap P / A / L roll call, continuous absence alerts, monthly A4 register & direct marksheet sync.') + '</p>' +
-              '</div>' +
-              '<input type="date" id="att-global-date" class="input-control" style="height:36px;width:auto;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;" value="' + esc(selectedDate) + '" max="' + esc(calc.todayIso()) + '" />' +
+        '<div class="hero-banner" style="padding:14px 16px;">' +
+          '<div class="hero-inner" style="gap:10px;">' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
+              '<h2 class="hero-banner-title" style="margin:0;font-size:16px;"><span>✅</span><span>' + (gu ? 'દૈનિક હાજરી' : 'Daily Attendance') + '</span></h2>' +
+              '<input type="date" id="att-global-date" class="input-control" style="height:36px;width:auto;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;border:none;border-radius:10px;" value="' + esc(selectedDate) + '" max="' + esc(calc.todayIso()) + '" />' +
             '</div>' +
             '<div class="hero-pills-row">' +
               '<span class="hero-chip">📅 ' + esc(calc.fmtDate(selectedDate)) + '</span>' +

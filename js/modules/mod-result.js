@@ -7,7 +7,33 @@
   'use strict';
 
   let activeExamType = 'term1'; // 'term1' | 'term2' | 'annual'
+  let viewMode = 'hub';         // 'hub' | 'section'
   let activeSubTab = 'entry';   // 'entry' | 'ledger' | 'compare' | 'diag' | 'category'
+
+  function ensureUnifiedTileStyles() {
+    if (document.getElementById('ss-unified-tiles-css')) return;
+    const style = document.createElement('style');
+    style.id = 'ss-unified-tiles-css';
+    style.textContent =
+      '.ss-ws-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 15px;border-radius:16px;background:linear-gradient(135deg,#1E3A5F 0%,#0F766E 100%);color:#FFFFFF;box-shadow:0 4px 14px rgba(30,58,95,0.14);}' +
+      '.ss-ws-title{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:#FFFFFF;margin:0;line-height:1.25;min-width:0;}' +
+      '.ss-ws-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;}' +
+      '.ss-ws-select{height:36px;border-radius:10px;border:none;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;min-width:140px;max-width:250px;cursor:pointer;}' +
+      '.ss-sec-bar{display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:14px;background:#FFFFFF;border:1.5px solid #CBD5E1;box-shadow:0 2px 8px rgba(15,23,42,0.05);}' +
+      '.ss-sec-select{height:38px;border-radius:10px;border:1.5px solid #0F766E;font-size:13.5px;font-weight:700;padding:0 12px;background:#F0FDFA;color:#1E3A5F;flex:1;min-width:0;cursor:pointer;}' +
+      '.ss-hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px;}' +
+      '.ss-hub-tile{appearance:none;background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:18px;padding:22px 14px 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:11px;cursor:pointer;transition:transform 0.16s ease,box-shadow 0.16s ease,border-color 0.16s ease;font-family:inherit;min-height:178px;width:100%;}' +
+      '.ss-hub-tile:hover{transform:translateY(-3px);border-color:#1E3A5F;box-shadow:0 10px 24px rgba(30,58,95,0.10);}' +
+      '.ss-hub-tile:active{transform:translateY(0);}' +
+      '.ss-hub-circle{width:62px;height:62px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:27px;line-height:1;box-shadow:0 6px 14px rgba(15,23,42,0.12);flex-shrink:0;}' +
+      '.ss-hub-name{font-size:14.2px;font-weight:700;color:#1E3A5F;line-height:1.32;}' +
+      '.ss-hub-pill{font-size:11.8px;font-weight:600;color:#0F766E;background:#F0FDFA;border:1px solid #CCFBF1;padding:3px 11px;border-radius:999px;font-variant-numeric:tabular-nums;}' +
+      '.ss-hub-pill.is-warn{color:#92400E;background:#FFFBEB;border-color:#FDE68A;}' +
+      '.ss-hub-pill.is-danger{color:#B91C1C;background:#FEF2F2;border-color:#FECACA;}' +
+      '@media (max-width:640px){.ss-ws-bar{padding:10px 12px;gap:8px;}.ss-ws-title.hide-mob{display:none;}.ss-ws-controls.full-mob{width:100%;}.ss-ws-controls.full-mob .ss-ws-select{flex:1;min-width:0;max-width:none;}.ss-sec-bar{padding:8px 10px;gap:8px;}}' +
+      '@media (max-width:540px){.ss-hub-grid{grid-template-columns:repeat(2,1fr);gap:12px;}.ss-hub-tile{padding:16px 10px 14px;min-height:158px;gap:8px;}.ss-hub-circle{width:54px;height:54px;font-size:23px;}.ss-hub-name{font-size:13px;}.ss-hub-pill{font-size:11px;padding:2.5px 9px;}}';
+    document.head.appendChild(style);
+  }
   let selectedClassId = '';
   let selectedSubjectId = '';
   let cmpSubjectFilter = 'overall';
@@ -17,6 +43,7 @@
   function getExCalc() { return global.SS_EXAM_CALC; }
 
   function render(container) {
+    ensureUnifiedTileStyles();
     const { esc, getLang } = global.SS_I18N;
     const isGu = getLang() === 'gu';
     const st = global.SS_STORE.getState();
@@ -31,18 +58,66 @@
 
     const activeCls = classes.find(function (c) { return c.id === selectedClassId; });
     const mappedSubs = activeCls ? getCalc().getClassMappedSubjects(st, activeCls, activeExamType) : [];
+    const clsStuCnt = activeCls ? exCalc.getActiveStudentsForClass(st, activeCls).length : 0;
 
     if (!selectedSubjectId || !mappedSubs.some(function (s) { return s.subject.id === selectedSubjectId; })) {
       selectedSubjectId = (mappedSubs[0] && mappedSubs[0].subject.id) || '';
     }
 
     const tabs = [
-      { id: 'entry',    icon: '✍️', label: isGu ? 'વિભાગવાર ગુણ એન્ટ્રી' : 'Section-First Entry' },
-      { id: 'ledger',   icon: '📊', label: isGu ? 'વર્ગ પરિણામપત્રક' : 'Class Ledger' },
-      { id: 'compare',  icon: '📈', label: isGu ? 'પરીક્ષા સરખામણી' : 'Exam Comparison' },
-      { id: 'diag',     icon: '🎯', label: isGu ? 'નિદાન અને ઉપચાર' : 'Diagnostics & Remedial' },
-      { id: 'category', icon: '🏛️', label: isGu ? 'જાતિવાર પરિણામ' : 'Category Result' }
+      { id: 'entry',    icon: '✍️', color: '#1E3A5F', label: isGu ? 'વિભાગવાર ગુણ એન્ટ્રી' : 'Section-First Entry', pill: mappedSubs.length + (isGu ? ' વિષય' : ' Subjects') },
+      { id: 'ledger',   icon: '📊', color: '#0F766E', label: isGu ? 'વર્ગ પરિણામપત્રક' : 'Class Ledger', pill: clsStuCnt + (isGu ? ' વિદ્યાર્થી' : ' Students') },
+      { id: 'compare',  icon: '📈', color: '#2563EB', label: isGu ? 'પરીક્ષા સરખામણી' : 'Exam Comparison', pill: isGu ? 'T1 • T2 • વાર્ષિક' : 'T1 • T2 • Annual' },
+      { id: 'diag',     icon: '🎯', color: '#D97706', label: isGu ? 'નિદાન અને ઉપચાર' : 'Diagnostics & Remedial', pill: isGu ? 'વિભાગ A–E' : 'Sections A–E' },
+      { id: 'category', icon: '🏛️', color: '#7C3AED', label: isGu ? 'જાતિવાર પરિણામ' : 'Category Result', pill: 'GEN • SC • ST • OBC' }
     ];
+
+    const examSelHtml =
+      '<select id="res-exam-sel" class="ss-ws-select" style="min-width:130px;">' +
+        exCalc.EXAM_TYPES.map(function (et) {
+          return '<option value="' + et.key + '"' + (activeExamType === et.key ? ' selected' : '') + '>🏆 ' + esc(isGu ? et.gu : et.en) + '</option>';
+        }).join('') +
+      '</select>';
+
+    const clsSelHtml = classes.length
+      ? ('<select id="res-class-sel" class="ss-ws-select" style="min-width:120px;">' +
+          classes.map(function (c) {
+            return '<option value="' + esc(c.id) + '"' + (c.id === selectedClassId ? ' selected' : '') + '>🏫 ' + esc(exCalc.classLabel(c, isGu)) + '</option>';
+          }).join('') +
+        '</select>')
+      : '';
+
+    if (viewMode === 'hub') {
+      const tilesHtml = tabs.map(function (tb) {
+        return '<button type="button" class="ss-hub-tile" data-res-open="' + tb.id + '">' +
+          '<div class="ss-hub-circle" style="background:' + tb.color + ';">' + tb.icon + '</div>' +
+          '<div class="ss-hub-name">' + esc(tb.label) + '</div>' +
+          '<div class="ss-hub-pill">' + esc(tb.pill) + '</div>' +
+        '</button>';
+      }).join('');
+
+      container.innerHTML =
+        '<div class="stack-md">' +
+          '<div class="ss-ws-bar">' +
+            '<h2 class="ss-ws-title hide-mob"><span>🏆</span><span>' + (isGu ? 'પરિણામ અને વિશ્લેષણ' : 'Result & Analytics') + '</span></h2>' +
+            '<div class="ss-ws-controls full-mob">' + examSelHtml + clsSelHtml + '</div>' +
+          '</div>' +
+          (!classes.length
+            ? ('<div class="empty-inline-box"><div style="font-size:32px;">🏆</div><div style="font-weight:700;color:var(--navy-800);">' +
+                (isGu ? 'પરિણામ માટે પહેલા "સ્ટાફ અને વિષય" માં ધોરણ અને વિષયો ઉમેરો' : 'Add Classes & Map Subjects in Staff & Subject first') +
+                '</div><button type="button" class="btn btn-teal btn-sm" style="margin-top:8px;" data-nav="staff">👨‍🏫 ' + (isGu ? 'સ્ટાફ અને વિષય ખોલો' : 'Open Staff & Subject') + '</button></div>')
+            : ('<div class="card">' +
+                '<div class="card-head">' +
+                  '<div><h3 class="card-title"><span>📚</span><span>' + (isGu ? 'પરિણામ વિભાગ પસંદ કરો (' + tabs.length + ')' : 'Select Result Section (' + tabs.length + ')') + '</span></h3></div>' +
+                  (activeCls ? '<span class="badge badge-teal">' + esc(exCalc.classLabel(activeCls, isGu)) + '</span>' : '') +
+                '</div>' +
+                '<div class="card-pad"><div class="ss-hub-grid">' + tilesHtml + '</div></div>' +
+              '</div>')) +
+        '</div>';
+
+      bindEvents(container, st, activeCls, mappedSubs, isGu);
+      return;
+    }
 
     let bodyHtml = '';
     if (!classes.length) {
@@ -62,33 +137,17 @@
     }
 
     container.innerHTML =
-      '<div class="stack-lg">' +
-        // Top Exam + Class Selector Bar
-        '<div class="card"><div class="card-pad" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">' +
-          '<div class="btn-row">' +
-            exCalc.EXAM_TYPES.map(function (et) {
-              return '<button type="button" class="filter-chip ' + (activeExamType === et.key ? 'active' : '') + '" data-res-exam="' + et.key + '" style="padding:7px 14px;font-size:13px;">🏆 ' + esc(isGu ? et.gu : et.en) + '</button>';
-            }).join('') +
+      '<div class="stack-md">' +
+        '<div class="ss-ws-bar">' +
+          '<div class="ss-ws-controls full-mob" style="flex:1;">' +
+            '<button type="button" id="btn-res-back-hub" class="btn btn-white-hero btn-sm" style="white-space:nowrap;flex-shrink:0;">← ' + (isGu ? 'પરિણામ મેનુ' : 'Result Menu') + '</button>' +
+            clsSelHtml + examSelHtml +
           '</div>' +
-          (classes.length
-            ? '<div class="btn-row">' +
-                '<label class="field-label" style="margin:0;font-size:12.5px;">' + (isGu ? 'ધોરણ:' : 'Class:') + '</label>' +
-                '<select id="res-class-sel" class="select-control" style="width:auto;min-width:170px;height:38px;font-size:13px;">' +
-                  classes.map(function (c) {
-                    return '<option value="' + esc(c.id) + '"' + (c.id === selectedClassId ? ' selected' : '') + '>' + esc(exCalc.classLabel(c, isGu)) + '</option>';
-                  }).join('') +
-                '</select>' +
-              '</div>'
-            : '') +
-        '</div></div>' +
-
-        // 5 Sub-Tabs
-        '<div class="subtab-bar" role="tablist">' +
-          tabs.map(function (tb) {
-            return '<button type="button" class="subtab-btn ' + (activeSubTab === tb.id ? 'active' : '') + '" data-res-tab="' + tb.id + '">' +
-              '<span>' + tb.icon + '</span><span>' + esc(tb.label) + '</span>' +
-            '</button>';
-          }).join('') +
+        '</div>' +
+        '<div class="ss-sec-bar">' +
+          '<select id="res-sec-switch" class="ss-sec-select">' +
+            tabs.map(function (tb) { return '<option value="' + tb.id + '"' + (tb.id === activeSubTab ? ' selected' : '') + '>' + tb.icon + ' ' + esc(tb.label) + '</option>'; }).join('') +
+          '</select>' +
         '</div>' +
         bodyHtml +
       '</div>';
@@ -602,14 +661,35 @@
     const calc = getCalc();
     const ay = (st.school && st.school.academic_year) || '2026-27';
 
-    container.querySelectorAll('[data-res-exam]').forEach(function (b) {
-      b.addEventListener('click', function () { activeExamType = b.getAttribute('data-res-exam'); render(container); });
-    });
-    container.querySelectorAll('[data-res-tab]').forEach(function (b) {
-      b.addEventListener('click', function () { activeSubTab = b.getAttribute('data-res-tab'); render(container); });
-    });
+    const exSel = document.getElementById('res-exam-sel');
+    if (exSel) exSel.addEventListener('change', function () { activeExamType = exSel.value; render(container); });
     const clsSel = document.getElementById('res-class-sel');
     if (clsSel) clsSel.addEventListener('change', function () { selectedClassId = clsSel.value; render(container); });
+
+    container.querySelectorAll('[data-res-open]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        activeSubTab = b.getAttribute('data-res-open');
+        viewMode = 'section';
+        render(container);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+    const backResBtn = document.getElementById('btn-res-back-hub');
+    if (backResBtn) {
+      backResBtn.addEventListener('click', function () {
+        viewMode = 'hub';
+        render(container);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    }
+    const resSecSel = document.getElementById('res-sec-switch');
+    if (resSecSel) {
+      resSecSel.addEventListener('change', function () {
+        activeSubTab = resSecSel.value;
+        viewMode = 'section';
+        render(container);
+      });
+    }
 
     container.querySelectorAll('[data-res-sub]').forEach(function (b) {
       b.addEventListener('click', function () { selectedSubjectId = b.getAttribute('data-res-sub'); render(container); });
@@ -811,6 +891,7 @@
   }
 
   function openForClass(classId, tab) {
+    viewMode = 'section';
     if (classId) selectedClassId = classId;
     if (tab && ['entry', 'ledger', 'compare', 'diag', 'category'].indexOf(tab) !== -1) {
       activeSubTab = tab;

@@ -13,7 +13,33 @@
 (function (global) {
   'use strict';
 
+  let viewMode = 'hub'; // 'hub' | 'section'
   let activeTab = 'brief'; // brief | notices | circulars | registers | meetings | logs
+
+  function ensureUnifiedTileStyles() {
+    if (document.getElementById('ss-unified-tiles-css')) return;
+    const style = document.createElement('style');
+    style.id = 'ss-unified-tiles-css';
+    style.textContent =
+      '.ss-ws-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 15px;border-radius:16px;background:linear-gradient(135deg,#1E3A5F 0%,#0F766E 100%);color:#FFFFFF;box-shadow:0 4px 14px rgba(30,58,95,0.14);}' +
+      '.ss-ws-title{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:#FFFFFF;margin:0;line-height:1.25;min-width:0;}' +
+      '.ss-ws-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;}' +
+      '.ss-ws-select{height:36px;border-radius:10px;border:none;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;min-width:140px;max-width:250px;cursor:pointer;}' +
+      '.ss-sec-bar{display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:14px;background:#FFFFFF;border:1.5px solid #CBD5E1;box-shadow:0 2px 8px rgba(15,23,42,0.05);}' +
+      '.ss-sec-select{height:38px;border-radius:10px;border:1.5px solid #0F766E;font-size:13.5px;font-weight:700;padding:0 12px;background:#F0FDFA;color:#1E3A5F;flex:1;min-width:0;cursor:pointer;}' +
+      '.ss-hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px;}' +
+      '.ss-hub-tile{appearance:none;background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:18px;padding:22px 14px 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:11px;cursor:pointer;transition:transform 0.16s ease,box-shadow 0.16s ease,border-color 0.16s ease;font-family:inherit;min-height:178px;width:100%;}' +
+      '.ss-hub-tile:hover{transform:translateY(-3px);border-color:#1E3A5F;box-shadow:0 10px 24px rgba(30,58,95,0.10);}' +
+      '.ss-hub-tile:active{transform:translateY(0);}' +
+      '.ss-hub-circle{width:62px;height:62px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:27px;line-height:1;box-shadow:0 6px 14px rgba(15,23,42,0.12);flex-shrink:0;}' +
+      '.ss-hub-name{font-size:14.2px;font-weight:700;color:#1E3A5F;line-height:1.32;}' +
+      '.ss-hub-pill{font-size:11.8px;font-weight:600;color:#0F766E;background:#F0FDFA;border:1px solid #CCFBF1;padding:3px 11px;border-radius:999px;font-variant-numeric:tabular-nums;}' +
+      '.ss-hub-pill.is-warn{color:#92400E;background:#FFFBEB;border-color:#FDE68A;}' +
+      '.ss-hub-pill.is-danger{color:#B91C1C;background:#FEF2F2;border-color:#FECACA;}' +
+      '@media (max-width:640px){.ss-ws-bar{padding:10px 12px;gap:8px;}.ss-ws-title.hide-mob{display:none;}.ss-ws-controls.full-mob{width:100%;}.ss-ws-controls.full-mob .ss-ws-select{flex:1;min-width:0;max-width:none;}.ss-sec-bar{padding:8px 10px;gap:8px;}}' +
+      '@media (max-width:540px){.ss-hub-grid{grid-template-columns:repeat(2,1fr);gap:12px;}.ss-hub-tile{padding:16px 10px 14px;min-height:158px;gap:8px;}.ss-hub-circle{width:54px;height:54px;font-size:23px;}.ss-hub-name{font-size:13px;}.ss-hub-pill{font-size:11px;padding:2.5px 9px;}}';
+    document.head.appendChild(style);
+  }
   let noticeTypeFilter = 'ALL'; // ALL | TEACHER | SCHOOL | CLASS | PARENT
   let dirFilter = 'ALL'; // ALL | INWARD | OUTWARD
   let regSubTab = 'visitors'; // visitors | movements
@@ -31,22 +57,61 @@
 
   function render(container) {
     hostEl = container;
+    ensureUnifiedTileStyles();
     const st = global.SS_STORE.getState();
     if (!st) return;
 
     const calc = global.SS_OPS_CALC;
     const snap = calc.computePrincipalSnapshot(st, calc.todayIso());
     const gu = isGu();
+    const pendCirc = snap.pendingInward.length + snap.pendingOutward.length;
+    const attPill = snap.schoolAtt.pct !== null
+      ? (snap.schoolAtt.pct + '% ' + (gu ? 'હાજરી' : 'Att.'))
+      : ('GR ' + snap.activeTotal);
 
     const tabs = [
-      { id: 'brief',     icon: '📊', label: gu ? 'શાળા સારાંશ' : 'Executive Brief' },
-      { id: 'notices',   icon: '📢', label: gu ? 'નોટિસ (4 પ્રકાર)' : 'Notices', count: snap.notices.length },
-      { id: 'circulars', icon: '📨', label: gu ? 'આવક–જાવક' : 'Inward–Outward', count: snap.pendingInward.length + snap.pendingOutward.length },
-      { id: 'registers', icon: '🧾', label: gu ? 'મુલાકાતી / મૂવમેન્ટ' : 'Visitor / Movement', count: snap.currentlyOutStaff.length + snap.todayVisitors.length },
-      { id: 'meetings',  icon: '🤝', label: gu ? 'સ્ટાફ સભા & ઠરાવ' : 'Staff Meetings', count: snap.meetings.length },
-      { id: 'logs',      icon: '📔', label: gu ? 'લોગબુક & નિરીક્ષણ' : 'Logbook & Visits', count: snap.openLogs.length }
+      { id: 'brief',     icon: '📊', color: '#1E3A5F', label: gu ? 'શાળા સારાંશ' : 'Executive Brief', pill: attPill },
+      { id: 'notices',   icon: '📢', color: '#0F766E', label: gu ? 'નોટિસ (4 પ્રકાર)' : 'Official Notices', pill: snap.notices.length + (gu ? ' નોટિસ' : ' Notices') },
+      { id: 'circulars', icon: '📨', color: '#2563EB', label: gu ? 'આવક–જાવક પત્રો' : 'Inward–Outward', pill: pendCirc > 0 ? ('⏳ ' + pendCirc + (gu ? ' બાકી' : ' Pending')) : (snap.totalCirculars + (gu ? ' પત્રો' : ' Letters')), warn: pendCirc > 0 },
+      { id: 'registers', icon: '🧾', color: '#D97706', label: gu ? 'મુલાકાતી / મૂવમેન્ટ' : 'Visitor / Movement', pill: snap.currentlyOutStaff.length > 0 ? ('🚶 ' + snap.currentlyOutStaff.length + (gu ? ' બહાર' : ' Out')) : (snap.todayVisitors.length + (gu ? ' આજે' : ' Today')), warn: snap.currentlyOutStaff.length > 0 },
+      { id: 'meetings',  icon: '🤝', color: '#7C3AED', label: gu ? 'સ્ટાફ સભા & ઠરાવ' : 'Staff Meetings', pill: snap.meetings.length + (gu ? ' સભા' : ' Meetings') },
+      { id: 'logs',      icon: '📔', color: '#15803D', label: gu ? 'લોગબુક & નિરીક્ષણ' : 'Logbook & Visits', pill: snap.openLogs.length + (gu ? ' ચાલુ નોંધ' : ' Open Logs') }
     ];
 
+    if (viewMode === 'hub') {
+      const tilesHtml = tabs.map(function (tb) {
+        return '<button type="button" class="ss-hub-tile" data-prn-act="open-sec" data-val="' + tb.id + '">' +
+          '<div class="ss-hub-circle" style="background:' + tb.color + ';">' + tb.icon + '</div>' +
+          '<div class="ss-hub-name">' + esc(tb.label) + '</div>' +
+          '<div class="ss-hub-pill' + (tb.warn ? ' is-warn' : '') + '">' + esc(tb.pill) + '</div>' +
+        '</button>';
+      }).join('');
+
+      container.innerHTML =
+        '<div class="stack-md">' +
+          '<div class="ss-ws-bar">' +
+            '<h2 class="ss-ws-title"><span>🎖️</span><span>' + (gu ? 'આચાર્ય વિભાગ' : 'Principal Desk') + '</span></h2>' +
+            '<button type="button" class="btn btn-white-hero btn-sm" data-prn-act="pdf-brief" style="white-space:nowrap;">📄 ' + (gu ? 'નિરીક્ષણ બ્રીફ PDF' : 'Brief PDF') + '</button>' +
+          '</div>' +
+
+          '<div class="card">' +
+            '<div class="card-head">' +
+              '<div><h3 class="card-title"><span>📚</span><span>' + (gu ? 'આચાર્ય વહીવટી વિભાગો (' + tabs.length + ')' : 'Principal Office Sections (' + tabs.length + ')') + '</span></h3></div>' +
+              '<div class="btn-row">' +
+                '<button type="button" class="btn btn-teal btn-sm" data-prn-act="open-notice">📢 ' + (gu ? 'નોટિસ' : 'Notice') + '</button>' +
+                '<button type="button" class="btn btn-outline btn-sm" data-prn-act="open-circ">📨 ' + (gu ? 'પત્ર' : 'Letter') + '</button>' +
+                '<button type="button" class="btn btn-soft btn-sm" data-prn-act="open-visitor">🧾 ' + (gu ? 'મુલાકાતી' : 'Visitor') + '</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="card-pad"><div class="ss-hub-grid">' + tilesHtml + '</div></div>' +
+          '</div>' +
+        '</div>';
+
+      bindEvents(container);
+      return;
+    }
+
+    const activeSec = tabs.find(function (tb) { return tb.id === activeTab; }) || tabs[0];
     let body = '';
     if (activeTab === 'brief') body = buildBriefHtml(st, snap, gu);
     else if (activeTab === 'notices') body = buildNoticesHtml(st, snap, gu);
@@ -56,58 +121,16 @@
     else body = buildLogsHtml(st, gu);
 
     container.innerHTML =
-      '<div class="stack-lg">' +
-        '<div class="hero-banner">' +
-          '<div class="hero-inner">' +
-            '<div class="hero-top-row">' +
-              '<div style="min-width:0;flex:1;">' +
-                '<h2 class="hero-banner-title"><span>🎖️</span><span>' + (gu ? 'આચાર્ય વિભાગ અને વહીવટી ડેસ્ક' : 'Principal Administrative Desk') + '</span></h2>' +
-                '<p class="hero-banner-sub">' + (gu ? 'શિક્ષક/શાળા/વર્ગ/વાલી નોટિસ, આવક–જાવક, લોગબુક, મુલાકાતી રજીસ્ટર અને સ્ટાફ મૂવમેન્ટ રજીસ્ટર.' : '4-type official notices, inward/outward letters, logbook, visitor & staff movement registers.') + '</p>' +
-              '</div>' +
-              '<button type="button" class="btn btn-white-hero" data-prn-act="pdf-brief">📄 ' + (gu ? 'નિરીક્ષણ બ્રીફ PDF' : 'Inspection Brief PDF') + '</button>' +
-            '</div>' +
-            '<div class="hero-pills-row">' +
-              '<button type="button" class="hero-chip" data-prn-act="open-notice" style="cursor:pointer;background:rgba(20,145,135,0.4);">📢 ' + (gu ? 'નવી નોટિસ' : 'New Notice') + '</button>' +
-              '<button type="button" class="hero-chip" data-prn-act="open-circ" style="cursor:pointer;">📨 ' + (gu ? 'પત્ર નોંધો' : 'Add Letter') + '</button>' +
-              '<button type="button" class="hero-chip" data-prn-act="open-visitor" style="cursor:pointer;">🧾 ' + (gu ? 'મુલાકાતી' : 'Add Visitor') + '</button>' +
-              '<button type="button" class="hero-chip" data-prn-act="open-move" style="cursor:pointer;">🚶 ' + (gu ? 'મૂવમેન્ટ' : 'Staff Movement') + '</button>' +
-              '<button type="button" class="hero-chip" data-prn-act="open-log" style="cursor:pointer;">📔 ' + (gu ? 'લોગબુક' : 'Log Entry') + '</button>' +
-            '</div>' +
+      '<div class="stack-md">' +
+        '<div class="ss-ws-bar">' +
+          '<h2 class="ss-ws-title hide-mob"><span>' + activeSec.icon + '</span><span>' + esc(activeSec.label) + '</span></h2>' +
+          '<div class="ss-ws-controls full-mob">' +
+            '<button type="button" class="btn btn-white-hero btn-sm" data-prn-act="back-hub" style="white-space:nowrap;flex-shrink:0;">← ' + (gu ? 'આચાર્ય મેનુ' : 'Principal Menu') + '</button>' +
+            '<select id="prn-sec-switch" class="ss-ws-select">' +
+              tabs.map(function (tb) { return '<option value="' + tb.id + '"' + (tb.id === activeTab ? ' selected' : '') + '>' + tb.icon + ' ' + esc(tb.label) + '</option>'; }).join('') +
+            '</select>' +
           '</div>' +
         '</div>' +
-
-        '<div class="grid-kpi">' +
-          '<button type="button" class="kpi-card accent-navy" data-nav="attendance">' +
-            '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'આજની વિદ્યાર્થી હાજરી' : "Today's Students") + '</span><span class="kpi-emoji-badge kpi-bg-navy">✅</span></div>' +
-            '<div class="kpi-value fin-num">' + (snap.schoolAtt.pct !== null ? (snap.schoolAtt.pct + '%') : '—') + '</div>' +
-            '<div class="kpi-sub">' + snap.schoolAtt.P + ' / ' + snap.schoolAtt.marked + ' • GR: ' + snap.activeTotal + '</div>' +
-          '</button>' +
-          '<button type="button" class="kpi-card accent-teal" data-prn-act="tab" data-val="registers">' +
-            '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'સ્ટાફ હાજર / બહાર' : 'Staff Present / Out') + '</span><span class="kpi-emoji-badge kpi-bg-teal">👨‍🏫</span></div>' +
-            '<div class="kpi-value fin-num">' + snap.staffPresent + ' / ' + snap.staffCount + '</div>' +
-            '<div class="kpi-sub">' + (gu ? 'રજા: ' : 'Leave: ') + snap.staffOnLeave + ' • ' + (gu ? 'મૂવમેન્ટ: ' : 'Out: ') + snap.currentlyOutStaff.length + '</div>' +
-          '</button>' +
-          '<button type="button" class="kpi-card accent-blue" data-prn-act="tab" data-val="circulars">' +
-            '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'બાકી પત્રો / નોટિસ' : 'Pending Letters') + '</span><span class="kpi-emoji-badge kpi-bg-blue">📨</span></div>' +
-            '<div class="kpi-value fin-num">' + (snap.pendingInward.length + snap.pendingOutward.length) + '</div>' +
-            '<div class="kpi-sub">' + (gu ? 'નોટિસ: ' : 'Notices: ') + snap.notices.length + ' • ' + (gu ? 'મુલાકાતી આજે: ' : 'Visitors: ') + snap.todayVisitors.length + '</div>' +
-          '</button>' +
-          '<button type="button" class="kpi-card accent-amber" data-nav="finance">' +
-            '<div class="kpi-top"><span class="kpi-label">' + (gu ? 'કુલ શાળા ભંડોળ' : 'School Balance') + '</span><span class="kpi-emoji-badge kpi-bg-amber">💰</span></div>' +
-            '<div class="kpi-value fin-num" style="font-size:20px;">' + esc((snap.finClosing !== null && global.SS_FIN_CALC) ? global.SS_FIN_CALC.fmtRs(snap.finClosing) : '—') + '</div>' +
-            '<div class="kpi-sub">' + (gu ? 'બાકી બિલ: ' : 'Pending Bills: ') + snap.finPendingBills + '</div>' +
-          '</button>' +
-        '</div>' +
-
-        '<div class="subtab-bar">' +
-          tabs.map(function (tb) {
-            return '<button type="button" class="subtab-btn' + (activeTab === tb.id ? ' active' : '') + '" data-prn-act="tab" data-val="' + tb.id + '">' +
-              '<span>' + tb.icon + '</span><span>' + esc(tb.label) + '</span>' +
-              (tb.count !== undefined ? ('<span class="subtab-count">' + tb.count + '</span>') : '') +
-            '</button>';
-          }).join('') +
-        '</div>' +
-
         body +
       '</div>';
 
@@ -524,6 +547,7 @@
       });
       global.SS_UI.closeModal();
       global.SS_UI.showToast(gu ? 'નોટિસ સેવ થઈ! હવે PDF ડાઉનલોડ કરી શકો છો.' : 'Notice saved!', 'success');
+      viewMode = 'section';
       activeTab = 'notices';
       refresh();
     });
@@ -570,6 +594,7 @@
       });
       global.SS_UI.closeModal();
       global.SS_UI.showToast(gu ? 'મુલાકાતી નોંધાયા!' : 'Visitor recorded!', 'success');
+      viewMode = 'section';
       activeTab = 'registers';
       regSubTab = 'visitors';
       refresh();
@@ -625,6 +650,7 @@
       });
       global.SS_UI.closeModal();
       global.SS_UI.showToast(gu ? 'મૂવમેન્ટ નોંધાઈ!' : 'Movement logged!', 'success');
+      viewMode = 'section';
       activeTab = 'registers';
       regSubTab = 'movements';
       refresh();
@@ -763,6 +789,14 @@
     if (container.dataset.prnBound === '1') return;
     container.dataset.prnBound = '1';
 
+    container.addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'prn-sec-switch') {
+        activeTab = e.target.value;
+        viewMode = 'section';
+        refresh();
+      }
+    });
+
     container.addEventListener('click', async function (e) {
       const btn = e.target.closest('[data-prn-act]');
       if (!btn) return;
@@ -774,7 +808,17 @@
       const lang = global.SS_I18N.getLang();
       const gu = lang === 'gu';
 
-      if (act === 'tab') { activeTab = val; refresh(); }
+      if (act === 'open-sec' || act === 'tab') {
+        activeTab = val;
+        viewMode = 'section';
+        refresh();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      else if (act === 'back-hub') {
+        viewMode = 'hub';
+        refresh();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
       else if (act === 'filter-notice') { noticeTypeFilter = val; refresh(); }
       else if (act === 'filter-dir') { dirFilter = val; refresh(); }
       else if (act === 'reg-sub') { regSubTab = val; refresh(); }

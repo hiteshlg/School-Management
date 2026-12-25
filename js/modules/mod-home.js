@@ -4,7 +4,33 @@
 (function (global) {
   'use strict';
 
+  function ensureUnifiedTileStyles() {
+    if (document.getElementById('ss-unified-tiles-css')) return;
+    const style = document.createElement('style');
+    style.id = 'ss-unified-tiles-css';
+    style.textContent =
+      '.ss-ws-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 15px;border-radius:16px;background:linear-gradient(135deg,#1E3A5F 0%,#0F766E 100%);color:#FFFFFF;box-shadow:0 4px 14px rgba(30,58,95,0.14);}' +
+      '.ss-ws-title{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:#FFFFFF;margin:0;line-height:1.25;min-width:0;}' +
+      '.ss-ws-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;}' +
+      '.ss-ws-select{height:36px;border-radius:10px;border:none;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;min-width:140px;max-width:250px;cursor:pointer;}' +
+      '.ss-sec-bar{display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:14px;background:#FFFFFF;border:1.5px solid #CBD5E1;box-shadow:0 2px 8px rgba(15,23,42,0.05);}' +
+      '.ss-sec-select{height:38px;border-radius:10px;border:1.5px solid #0F766E;font-size:13.5px;font-weight:700;padding:0 12px;background:#F0FDFA;color:#1E3A5F;flex:1;min-width:0;cursor:pointer;}' +
+      '.ss-hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px;}' +
+      '.ss-hub-tile{appearance:none;background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:18px;padding:22px 14px 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:11px;cursor:pointer;transition:transform 0.16s ease,box-shadow 0.16s ease,border-color 0.16s ease;font-family:inherit;min-height:178px;width:100%;}' +
+      '.ss-hub-tile:hover{transform:translateY(-3px);border-color:#1E3A5F;box-shadow:0 10px 24px rgba(30,58,95,0.10);}' +
+      '.ss-hub-tile:active{transform:translateY(0);}' +
+      '.ss-hub-circle{width:62px;height:62px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:27px;line-height:1;box-shadow:0 6px 14px rgba(15,23,42,0.12);flex-shrink:0;}' +
+      '.ss-hub-name{font-size:14.2px;font-weight:700;color:#1E3A5F;line-height:1.32;}' +
+      '.ss-hub-pill{font-size:11.8px;font-weight:600;color:#0F766E;background:#F0FDFA;border:1px solid #CCFBF1;padding:3px 11px;border-radius:999px;font-variant-numeric:tabular-nums;}' +
+      '.ss-hub-pill.is-warn{color:#92400E;background:#FFFBEB;border-color:#FDE68A;}' +
+      '.ss-hub-pill.is-danger{color:#B91C1C;background:#FEF2F2;border-color:#FECACA;}' +
+      '@media (max-width:640px){.ss-ws-bar{padding:10px 12px;gap:8px;}.ss-ws-title.hide-mob{display:none;}.ss-ws-controls.full-mob{width:100%;}.ss-ws-controls.full-mob .ss-ws-select{flex:1;min-width:0;max-width:none;}.ss-sec-bar{padding:8px 10px;gap:8px;}}' +
+      '@media (max-width:540px){.ss-hub-grid{grid-template-columns:repeat(2,1fr);gap:12px;}.ss-hub-tile{padding:16px 10px 14px;min-height:158px;gap:8px;}.ss-hub-circle{width:54px;height:54px;font-size:23px;}.ss-hub-name{font-size:13px;}.ss-hub-pill{font-size:11px;padding:2.5px 9px;}}';
+    document.head.appendChild(style);
+  }
+
   function renderHome(container) {
+    ensureUnifiedTileStyles();
     const { t, esc, pickBi } = global.SS_I18N;
     const st = global.SS_STORE.getState();
     if (!st) return;
@@ -71,20 +97,23 @@
 
     const schoolDisplayName = pickBi(school.school_name_en, school.school_name_gu, t('appTitle'));
 
+    const isGu = global.SS_I18N.getLang() === 'gu';
+    const toursCnt = Array.isArray(st.school_tours) ? st.school_tours.length : 0;
     const modulesList = [
-      { id: 'attendance', icon: '✅',  bg: '#DCFCE7', title: t('navAttendance'), desc: t('modAttendanceDesc') },
-      { id: 'class_mgmt', icon: '🏫',  bg: '#E0F2FE', title: t('navClassMgmt'),  desc: t('modClassMgmtDesc') },
-      { id: 'staff',      icon: '👨‍🏫', bg: '#E6FAF7', title: t('navStaff'),      desc: t('modStaffDesc') },
-      { id: 'gr',      icon: '🗂️',  bg: '#EFF6FF', title: t('navGr'),      desc: t('modGrDesc') },
-      { id: 'exam',    icon: '📝',  bg: '#FEF3C7', title: t('navExam'),    desc: t('modExamDesc') },
-      { id: 'result',  icon: '🏆',  bg: '#F0FDF4', title: t('navResult'),  desc: t('modResultDesc') },
-      { id: 'finance',    icon: '💰',  bg: '#ECFDF5', title: t('navFinance'),   desc: t('modFinanceDesc') },
-      { id: 'committees', icon: '🤝',  bg: '#FFF7ED', title: t('navCommittees'), desc: t('modCommitteesDesc') },
-      { id: 'activities', icon: '🎉',  bg: '#FDF2F8', title: t('navActivities'), desc: t('modActivitiesDesc') },
-      { id: 'omr',        icon: '📷',  bg: '#ECFEFF', title: t('navOmr'),        desc: t('modOmrDesc') },
-      { id: 'principal',  icon: '🎖️',  bg: '#FEF3C7', title: t('navPrincipal'), desc: t('modPrincipalDesc') },
-      { id: 'reports',    icon: '📄',  bg: '#F5F3FF', title: t('navReports'),   desc: t('modReportsDesc') },
-      { id: 'setting', icon: '⚙️',  bg: '#EEF4FA', title: t('navSetting'), desc: t('modSettingDesc') }
+      { id: 'attendance', icon: '✅',  color: '#15803D', title: t('navAttendance'), pill: isGu ? 'દૈનિક હાજરી' : 'Daily Roll Call' },
+      { id: 'class_mgmt', icon: '🏫',  color: '#0369A1', title: t('navClassMgmt'),  pill: classes.length + (isGu ? ' વર્ગ' : ' Classes') },
+      { id: 'staff',      icon: '👨‍🏫', color: '#0F766E', title: t('navStaff'),      pill: staff.length + (isGu ? ' સ્ટાફ' : ' Staff') },
+      { id: 'gr',         icon: '🗂️',  color: '#1E3A5F', title: t('navGr'),         pill: activeStudents.length + (isGu ? ' વિદ્યાર્થી' : ' Students') },
+      { id: 'exam',       icon: '📝',  color: '#D97706', title: t('navExam'),       pill: examPlans.length + '/3 ' + (isGu ? 'સત્ર' : 'Terms') },
+      { id: 'result',     icon: '🏆',  color: '#2563EB', title: t('navResult'),     pill: marksPct + '% ' + (isGu ? 'એન્ટ્રી' : 'Entered') },
+      { id: 'finance',    icon: '💰',  color: '#047857', title: t('navFinance'),    pill: isGu ? '૩ ખાતા & બિલ' : '3 Accounts' },
+      { id: 'committees', icon: '🤝',  color: '#C2410C', title: t('navCommittees'), pill: isGu ? 'SMC & બાળ સમિતિ' : 'SMC & Bal Samiti' },
+      { id: 'tour',       icon: '🚌',  color: '#0D9488', title: isGu ? 'શાળા પ્રવાસ' : 'School Tours', pill: toursCnt + (isGu ? ' પ્રવાસ' : ' Tours') },
+      { id: 'activities', icon: '🎉',  color: '#BE123C', title: t('navActivities'), pill: (st.act_events || []).length + (isGu ? ' પ્રવૃત્તિ' : ' Events') },
+      { id: 'omr',        icon: '📷',  color: '#4F46E5', title: t('navOmr'),        pill: (st.omr_tests || []).length + (isGu ? ' ટેસ્ટ' : ' Tests') },
+      { id: 'principal',  icon: '🎖️',  color: '#B45309', title: t('navPrincipal'),  pill: isGu ? 'નોટિસ & રજીસ્ટર' : 'Office Desk' },
+      { id: 'reports',    icon: '📄',  color: '#7C3AED', title: t('navReports'),    pill: 'A4 PDF & Excel' },
+      { id: 'setting',    icon: '⚙️',  color: '#334155', title: t('navSetting'),    pill: school.academic_year || '2026-27' }
     ];
 
     container.innerHTML =
@@ -156,6 +185,7 @@
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="finance"><span>💰</span><span>' + esc(t('qaFinance')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="committees"><span>🤝</span><span>' + esc(t('qaCommittees')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="activities"><span>🎉</span><span>' + esc(t('qaActivities')) + '</span></button>' +
+              '<button type="button" class="qa-btn qa-btn-soft" data-nav="tour"><span>🚌</span><span>' + esc(isGu ? 'શાળા પ્રવાસ' : 'School Tours') + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="omr"><span>📷</span><span>' + esc(t('qaOmr')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="principal"><span>🎖️</span><span>' + esc(t('qaPrincipal')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="reports"><span>📄</span><span>' + esc(t('qaReports')) + '</span></button>' +
@@ -229,11 +259,12 @@
             '<div><h3 class="card-title"><span>🧩</span><span>' + esc(t('mainSectionsTitle')) + '</span></h3><p class="card-subtitle">' + esc(t('mainSectionsSub')) + '</p></div>' +
           '</div>' +
           '<div class="card-pad">' +
-            '<div class="module-cards-grid">' +
+            '<div class="ss-hub-grid">' +
               modulesList.map(function (m) {
-                return '<button type="button" class="module-hub-card" data-nav="' + m.id + '">' +
-                  '<span class="module-hub-icon" style="background:' + m.bg + ';">' + m.icon + '</span>' +
-                  '<div><div class="module-hub-title">' + esc(m.title) + '</div><div class="module-hub-desc">' + esc(m.desc) + '</div></div>' +
+                return '<button type="button" class="ss-hub-tile" data-nav="' + m.id + '">' +
+                  '<div class="ss-hub-circle" style="background:' + m.color + ';">' + m.icon + '</div>' +
+                  '<div class="ss-hub-name">' + esc(m.title) + '</div>' +
+                  '<div class="ss-hub-pill">' + esc(m.pill) + '</div>' +
                 '</button>';
               }).join('') +
             '</div>' +

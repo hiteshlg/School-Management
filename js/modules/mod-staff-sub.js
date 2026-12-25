@@ -7,7 +7,33 @@
   'use strict';
 
   const SEC_KEYS = ['A', 'B', 'C', 'D', 'E'];
+  let viewMode = 'hub'; // 'hub' | 'section'
   let activeSubTab = 'staff'; // 'staff' | 'classes' | 'subjects' | 'timetable' | 'leaves' | 'trainings'
+
+  function ensureUnifiedTileStyles() {
+    if (document.getElementById('ss-unified-tiles-css')) return;
+    const style = document.createElement('style');
+    style.id = 'ss-unified-tiles-css';
+    style.textContent =
+      '.ss-ws-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 15px;border-radius:16px;background:linear-gradient(135deg,#1E3A5F 0%,#0F766E 100%);color:#FFFFFF;box-shadow:0 4px 14px rgba(30,58,95,0.14);}' +
+      '.ss-ws-title{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:#FFFFFF;margin:0;line-height:1.25;min-width:0;}' +
+      '.ss-ws-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;}' +
+      '.ss-ws-select{height:36px;border-radius:10px;border:none;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;min-width:140px;max-width:250px;cursor:pointer;}' +
+      '.ss-sec-bar{display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:14px;background:#FFFFFF;border:1.5px solid #CBD5E1;box-shadow:0 2px 8px rgba(15,23,42,0.05);}' +
+      '.ss-sec-select{height:38px;border-radius:10px;border:1.5px solid #0F766E;font-size:13.5px;font-weight:700;padding:0 12px;background:#F0FDFA;color:#1E3A5F;flex:1;min-width:0;cursor:pointer;}' +
+      '.ss-hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px;}' +
+      '.ss-hub-tile{appearance:none;background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:18px;padding:22px 14px 18px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:11px;cursor:pointer;transition:transform 0.16s ease,box-shadow 0.16s ease,border-color 0.16s ease;font-family:inherit;min-height:178px;width:100%;}' +
+      '.ss-hub-tile:hover{transform:translateY(-3px);border-color:#1E3A5F;box-shadow:0 10px 24px rgba(30,58,95,0.10);}' +
+      '.ss-hub-tile:active{transform:translateY(0);}' +
+      '.ss-hub-circle{width:62px;height:62px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:27px;line-height:1;box-shadow:0 6px 14px rgba(15,23,42,0.12);flex-shrink:0;}' +
+      '.ss-hub-name{font-size:14.2px;font-weight:700;color:#1E3A5F;line-height:1.32;}' +
+      '.ss-hub-pill{font-size:11.8px;font-weight:600;color:#0F766E;background:#F0FDFA;border:1px solid #CCFBF1;padding:3px 11px;border-radius:999px;font-variant-numeric:tabular-nums;}' +
+      '.ss-hub-pill.is-warn{color:#92400E;background:#FFFBEB;border-color:#FDE68A;}' +
+      '.ss-hub-pill.is-danger{color:#B91C1C;background:#FEF2F2;border-color:#FECACA;}' +
+      '@media (max-width:640px){.ss-ws-bar{padding:10px 12px;gap:8px;}.ss-ws-title.hide-mob{display:none;}.ss-ws-controls.full-mob{width:100%;}.ss-ws-controls.full-mob .ss-ws-select{flex:1;min-width:0;max-width:none;}.ss-sec-bar{padding:8px 10px;gap:8px;}}' +
+      '@media (max-width:540px){.ss-hub-grid{grid-template-columns:repeat(2,1fr);gap:12px;}.ss-hub-tile{padding:16px 10px 14px;min-height:158px;gap:8px;}.ss-hub-circle{width:54px;height:54px;font-size:23px;}.ss-hub-name{font-size:13px;}.ss-hub-pill{font-size:11px;padding:2.5px 9px;}}';
+    document.head.appendChild(style);
+  }
   let mapClassId = '';
   let ttHighlightTeacherId = '';
   let ttShowTimings = false;
@@ -93,6 +119,7 @@
 
   /* ---------- MAIN MODULE RENDERER ---------- */
   function render(container) {
+    ensureUnifiedTileStyles();
     const { esc, getLang } = global.SS_I18N;
     const isGu = getLang() === 'gu';
     const st = global.SS_STORE.getState();
@@ -102,15 +129,47 @@
       mapClassId = (st.classes && st.classes[0] && st.classes[0].id) || '';
     }
 
+    const ay = (st.school && st.school.academic_year) || '2026-27';
+    const proxyCnt = (st.tt_proxies || []).length;
+
     const tabs = [
-      { id: 'staff',     icon: '👨‍🏫', label: isGu ? 'સ્ટાફ પ્રોફાઈલ' : 'Staff Profiles', count: (st.staff || []).length },
-      { id: 'leaves',    icon: '📝',  label: isGu ? 'રજા & વળતર રજા' : 'Leaves & Comp-Off', count: (st.staff_leaves || []).length },
-      { id: 'trainings', icon: '🎓',  label: isGu ? 'તાલીમ રજીસ્ટર' : 'Trainings', count: (st.staff_trainings || []).length },
-      { id: 'classes',   icon: '🏫',  label: isGu ? 'ધોરણ અને ગુણ' : 'Classes & Marks', count: (st.classes || []).length },
-      { id: 'subjects',  icon: '📚',  label: isGu ? 'વિષયો & A–E' : 'Subjects & A–E', count: (st.subjects || []).length },
-      { id: 'timetable', icon: '📅',  label: isGu ? 'ટાઇમટેબલ & પ્રોક્સી' : 'Timetable & Proxy', count: null }
+      { id: 'staff',     icon: '👨‍🏫', color: '#1E3A5F', label: isGu ? 'સ્ટાફ પ્રોફાઈલ' : 'Staff Profiles', pill: (st.staff || []).length + (isGu ? ' સ્ટાફ' : ' Staff') },
+      { id: 'leaves',    icon: '📝',  color: '#D97706', label: isGu ? 'રજા & વળતર રજા' : 'Leaves & Comp-Off', pill: (st.staff_leaves || []).length + (isGu ? ' નોંધ' : ' Entries') },
+      { id: 'trainings', icon: '🎓',  color: '#0F766E', label: isGu ? 'તાલીમ રજીસ્ટર' : 'Trainings', pill: (st.staff_trainings || []).length + (isGu ? ' તાલીમ' : ' Trainings') },
+      { id: 'classes',   icon: '🏫',  color: '#2563EB', label: isGu ? 'ધોરણ અને ગુણ' : 'Classes & Marks', pill: (st.classes || []).length + (isGu ? ' વર્ગ' : ' Classes') },
+      { id: 'subjects',  icon: '📚',  color: '#7C3AED', label: isGu ? 'વિષયો & A–E' : 'Subjects & A–E', pill: (st.subjects || []).length + (isGu ? ' વિષય' : ' Subjects') },
+      { id: 'timetable', icon: '📅',  color: '#15803D', label: isGu ? 'ટાઇમટેબલ & પ્રોક્સી' : 'Timetable & Proxy', pill: proxyCnt > 0 ? (proxyCnt + (isGu ? ' પ્રોક્સી દિવસ' : ' Proxy Days')) : (isGu ? 'સાપ્તાહિક & અવેજી' : 'Weekly & Proxy') }
     ];
 
+    if (viewMode === 'hub') {
+      const tilesHtml = tabs.map(function (tb) {
+        return '<button type="button" class="ss-hub-tile" data-ss-open="' + tb.id + '">' +
+          '<div class="ss-hub-circle" style="background:' + tb.color + ';">' + tb.icon + '</div>' +
+          '<div class="ss-hub-name">' + esc(tb.label) + '</div>' +
+          '<div class="ss-hub-pill">' + esc(tb.pill) + '</div>' +
+        '</button>';
+      }).join('');
+
+      container.innerHTML =
+        '<div class="stack-md">' +
+          '<div class="ss-ws-bar">' +
+            '<h2 class="ss-ws-title"><span>👨‍🏫</span><span>' + (isGu ? 'સ્ટાફ, વિષય અને ટાઇમટેબલ' : 'Staff, Subjects & Timetable') + '</span></h2>' +
+            '<span class="hero-chip" style="margin:0;">' + esc(ay) + '</span>' +
+          '</div>' +
+          '<div class="card">' +
+            '<div class="card-head">' +
+              '<div><h3 class="card-title"><span>📚</span><span>' + (isGu ? 'વિભાગ પસંદ કરો (' + tabs.length + ')' : 'Select Section (' + tabs.length + ')') + '</span></h3></div>' +
+              '<span class="badge badge-teal">' + (st.staff || []).length + ' ' + (isGu ? 'સ્ટાફ' : 'Staff') + ' &bull; ' + (st.classes || []).length + ' ' + (isGu ? 'વર્ગ' : 'Classes') + '</span>' +
+            '</div>' +
+            '<div class="card-pad"><div class="ss-hub-grid">' + tilesHtml + '</div></div>' +
+          '</div>' +
+        '</div>';
+
+      bindEvents(container, st, isGu);
+      return;
+    }
+
+    const activeSec = tabs.find(function (tb) { return tb.id === activeSubTab; }) || tabs[0];
     let bodyHtml = '';
     if (activeSubTab === 'staff') bodyHtml = renderStaffTab(st, isGu, esc);
     else if (activeSubTab === 'leaves') bodyHtml = renderLeavesTab(st, isGu, esc);
@@ -120,14 +179,15 @@
     else bodyHtml = renderTimetableTab(st, isGu, esc);
 
     container.innerHTML =
-      '<div class="stack-lg">' +
-        '<div class="subtab-bar" role="tablist">' +
-          tabs.map(function (tb) {
-            return '<button type="button" class="subtab-btn ' + (activeSubTab === tb.id ? 'active' : '') + '" data-ss-tab="' + tb.id + '">' +
-              '<span>' + tb.icon + '</span><span>' + esc(tb.label) + '</span>' +
-              (tb.count !== null ? '<span class="subtab-count">' + tb.count + '</span>' : '') +
-            '</button>';
-          }).join('') +
+      '<div class="stack-md">' +
+        '<div class="ss-ws-bar">' +
+          '<h2 class="ss-ws-title hide-mob"><span>' + activeSec.icon + '</span><span>' + esc(activeSec.label) + '</span></h2>' +
+          '<div class="ss-ws-controls full-mob">' +
+            '<button type="button" id="btn-ss-back-hub" class="btn btn-white-hero btn-sm" style="white-space:nowrap;flex-shrink:0;">← ' + (isGu ? 'સ્ટાફ મેનુ' : 'Staff Menu') + '</button>' +
+            '<select id="ss-sec-switch" class="ss-ws-select">' +
+              tabs.map(function (tb) { return '<option value="' + tb.id + '"' + (tb.id === activeSubTab ? ' selected' : '') + '>' + tb.icon + ' ' + esc(tb.label) + '</option>'; }).join('') +
+            '</select>' +
+          '</div>' +
         '</div>' +
         bodyHtml +
       '</div>';
@@ -2091,13 +2151,31 @@
   function bindEvents(container, st, isGu) {
     const { esc, pickBi } = global.SS_I18N;
 
-    // Sub-tab switch
-    container.querySelectorAll('[data-ss-tab]').forEach(function (btn) {
+    // Hub tiles & section navigation
+    container.querySelectorAll('[data-ss-open]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        activeSubTab = btn.getAttribute('data-ss-tab');
+        activeSubTab = btn.getAttribute('data-ss-open');
+        viewMode = 'section';
         render(container);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       });
     });
+    const backSsBtn = document.getElementById('btn-ss-back-hub');
+    if (backSsBtn) {
+      backSsBtn.addEventListener('click', function () {
+        viewMode = 'hub';
+        render(container);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    }
+    const ssSwitchSel = document.getElementById('ss-sec-switch');
+    if (ssSwitchSel) {
+      ssSwitchSel.addEventListener('change', function () {
+        activeSubTab = ssSwitchSel.value;
+        viewMode = 'section';
+        render(container);
+      });
+    }
 
     /* --- STAFF EVENTS (3-TAB SERVICE MODAL + SIGN UPLOAD + DELETE) --- */
     ['btn-open-add-staff', 'btn-open-add-staff-empty'].forEach(function (bid) {
@@ -2740,6 +2818,7 @@
   }
 
   function openTimetableForClass(classId) {
+    viewMode = 'section';
     activeSubTab = 'timetable';
     ttSubMode = 'grid';
     ttViewClassId = classId || 'all';
