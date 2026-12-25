@@ -159,6 +159,33 @@
   /* ==========================================================================
      OPTICAL 4-CORNER FIDUCIAL & BUBBLE SCANNER ENGINE (100% OFFLINE CANVAS)
      ========================================================================== */
+  function evaluateCornerGeometry(c) {
+    if (!c || !c.tl || !c.tr || !c.bl || !c.br) return { foundCount: 0, geometryOk: false, confidence: 'LOW' };
+    const corners = [c.tl, c.tr, c.bl, c.br];
+    const foundCount = corners.filter(function (pt) { return Boolean(pt.found); }).length;
+
+    const topW = c.tr.x - c.tl.x;
+    const botW = c.br.x - c.bl.x;
+    const leftH = c.bl.y - c.tl.y;
+    const rightH = c.br.y - c.tr.y;
+    const avgW = (topW + botW) / 2;
+    const avgH = (leftH + rightH) / 2;
+
+    const validOrder = topW > 0.30 && botW > 0.30 && leftH > 0.25 && rightH > 0.25;
+    const skewOk = Math.abs(topW - botW) < 0.28 && Math.abs(leftH - rightH) < 0.28 &&
+                   Math.abs(c.tl.y - c.tr.y) < 0.22 && Math.abs(c.bl.y - c.br.y) < 0.22;
+    const areaOk = (avgW * avgH) >= 0.15;
+    const geometryOk = Boolean(validOrder && skewOk && areaOk);
+
+    const minScore = Math.min.apply(null, corners.map(function (pt) { return typeof pt.score === 'number' ? pt.score : 0; }));
+    let confidence = 'LOW';
+    if (c.userAdjusted && geometryOk) confidence = 'MANUAL';
+    else if (foundCount === 4 && geometryOk && minScore >= 0.72) confidence = 'HIGH';
+    else if (foundCount === 4 && geometryOk) confidence = 'MEDIUM';
+
+    return { foundCount: foundCount, geometryOk: geometryOk, confidence: confidence, minScore: Math.round(minScore * 100) };
+  }
+
   function detectFourCorners(imgCanvas) {
     const w = imgCanvas.width;
     const h = imgCanvas.height;
@@ -181,39 +208,44 @@
           if (lum > maxL) maxL = lum;
         }
       }
-      const thr = minL + (maxL - minL) * 0.28;
+      const contrast = maxL - minL;
+      const thr = minL + contrast * 0.28;
       const win = Math.max(6, Math.round(Math.min(w, h) * 0.022));
       let bestScore = -1, bestX = defX * w, bestY = defY * h;
       const stride = Math.max(2, Math.floor(win / 3));
 
-      for (let y = y0 + win; y <= y1 - win; y += stride) {
-        for (let x = x0 + win; x <= x1 - win; x += stride) {
-          let darkCnt = 0, tot = 0;
-          for (let dy = -Math.floor(win / 2); dy <= Math.floor(win / 2); dy += 2) {
-            for (let dx = -Math.floor(win / 2); dx <= Math.floor(win / 2); dx += 2) {
-              const idx = ((y + dy) * w + (x + dx)) * 4;
-              const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
-              if (lum <= thr) darkCnt++;
-              tot++;
+      if (contrast >= 35) {
+        for (let y = y0 + win; y <= y1 - win; y += stride) {
+          for (let x = x0 + win; x <= x1 - win; x += stride) {
+            let darkCnt = 0, tot = 0;
+            for (let dy = -Math.floor(win / 2); dy <= Math.floor(win / 2); dy += 2) {
+              for (let dx = -Math.floor(win / 2); dx <= Math.floor(win / 2); dx += 2) {
+                const idx = ((y + dy) * w + (x + dx)) * 4;
+                const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+                if (lum <= thr) darkCnt++;
+                tot++;
+              }
             }
-          }
-          const ratio = tot ? (darkCnt / tot) : 0;
-          if (ratio > 0.62 && ratio > bestScore) {
-            bestScore = ratio;
-            bestX = x;
-            bestY = y;
+            const ratio = tot ? (darkCnt / tot) : 0;
+            if (ratio > 0.62 && ratio > bestScore) {
+              bestScore = ratio;
+              bestX = x;
+              bestY = y;
+            }
           }
         }
       }
-      return { x: bestX / w, y: bestY / h, found: bestScore > 0.62 };
+      return { x: bestX / w, y: bestY / h, found: bestScore > 0.62, score: bestScore > 0 ? bestScore : 0 };
     }
 
-    return {
+    const res = {
       tl: findCornerInZone(0.02, 0.14, 0.30, 0.44, 0.08, 0.27),
       tr: findCornerInZone(0.70, 0.14, 0.98, 0.44, 0.92, 0.27),
       bl: findCornerInZone(0.02, 0.68, 0.30, 0.98, 0.08, 0.93),
-      br: findCornerInZone(0.70, 0.68, 0.98, 0.98, 0.92, 0.93)
+      br: findCornerInZone(0.70, 0.68, 0.98, 0.98, 0.92, 0.93),
+      userAdjusted: false
     };
+    return Object.assign(res, evaluateCornerGeometry(res));
   }
 
   function bilinearPt(c, u, v) {
@@ -295,8 +327,10 @@
 
     const w = cvs.width, h = cvs.height;
     const c = detectedCorners;
-    ctx.strokeStyle = '#0F766E';
-    ctx.lineWidth = 2;
+    const isReliable = c.confidence === 'HIGH' || c.confidence === 'MEDIUM' || c.confidence === 'MANUAL';
+    ctx.strokeStyle = isReliable ? '#0F766E' : '#E11D48';
+    ctx.lineWidth = 2.2;
+    if (!isReliable) ctx.setLineDash([6, 4]);
     ctx.beginPath();
     ctx.moveTo(c.tl.x * w, c.tl.y * h);
     ctx.lineTo(c.tr.x * w, c.tr.y * h);
@@ -304,12 +338,13 @@
     ctx.lineTo(c.bl.x * w, c.bl.y * h);
     ctx.closePath();
     ctx.stroke();
+    ctx.setLineDash([]);
 
     ['tl', 'tr', 'bl', 'br'].forEach(function (k) {
       const pt = c[k];
-      ctx.fillStyle = '#14B8A6';
+      ctx.fillStyle = (pt.found || c.userAdjusted) ? '#14B8A6' : '#E11D48';
       ctx.beginPath();
-      ctx.arc(pt.x * w, pt.y * h, 8, 0, Math.PI * 2);
+      ctx.arc(pt.x * w, pt.y * h, 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#FFFFFF';
       ctx.lineWidth = 2;
@@ -361,11 +396,32 @@
 
     loadedImg = off;
     detectedCorners = detectFourCorners(off);
-    draftResponses = runOpticalBubbleRead(test, off, detectedCorners, sensitivityVal);
     scanModeUsed = modeTag;
+    const qCnt = Number(test.question_count) || 25;
+
+    if (detectedCorners.confidence === 'LOW') {
+      // Do NOT silently grade misaligned fallback coordinates — warn teacher clearly
+      draftResponses = new Array(qCnt).fill('');
+      refresh();
+      setTimeout(function () { renderScanCanvas(test); }, 30);
+      global.SS_UI.showToast(
+        isGu()
+          ? ('⚠️ માત્ર ' + detectedCorners.foundCount + '/4 કાળા ખૂણા મળ્યા! સીધું ગ્રેડિંગ રોક્યું છે — ફરી ફોટો લો અથવા 4 લાલ ખૂણા ગોઠવી "ફરી સ્કેન" દબાવો.')
+          : ('⚠️ Only ' + detectedCorners.foundCount + '/4 corner markers locked! Auto-grading paused — retake a clearer photo or drag red corners & tap Re-Scan.'),
+        'error'
+      );
+      return;
+    }
+
+    draftResponses = runOpticalBubbleRead(test, off, detectedCorners, sensitivityVal);
     refresh();
     setTimeout(function () { renderScanCanvas(test); }, 30);
-    global.SS_UI.showToast(isGu() ? '📷 OMR સ્કેન પૂર્ણ! કોઈ બબલ બદલવું હોય તો નીચે ટેપ કરો.' : '📷 OMR Scanned! Tap any bubble below to verify/adjust.', 'success');
+    global.SS_UI.showToast(
+      isGu()
+        ? '✅ 4/4 ખૂણા ચોક્કસ ઓળખાયા — OMR સ્કેન પૂર્ણ! કોઈ બબલ બદલવું હોય તો નીચે ટેપ કરો.'
+        : '✅ 4/4 corners locked — OMR Scanned! Verify or tap any bubble below.',
+      'success'
+    );
   }
 
   /* ==========================================================================
@@ -611,6 +667,26 @@
 
           (loadedImg ? (
             '<div class="sub-box stack-sm">' +
+              (function () {
+                if (!detectedCorners) return '';
+                const fc = detectedCorners.foundCount || 0;
+                const conf = detectedCorners.confidence || 'LOW';
+                if (conf === 'LOW') {
+                  return '<div class="tt-banner tt-banner-err" style="font-size:12.5px;"><span>⚠️ ' +
+                    (gu
+                      ? ('ઓછી ચોકસાઈ (' + fc + '/4 ખૂણા મળ્યા): લાલ ખૂણા કાળા ચોરસ પર ડ્રેગ કરો અને "🔄 ફરી સ્કેન" દબાવો, અથવા સારા પ્રકાશમાં ફરી ફોટો લો.')
+                      : ('Low Confidence (' + fc + '/4 corners locked): Drag the red corner dots onto the 4 black squares and tap Re-Scan, or retake in brighter flat light.')) +
+                    '</span></div>';
+                }
+                if (conf === 'MANUAL') {
+                  return '<div class="tt-banner tt-banner-ok" style="font-size:12.5px;background:#FFFBEB;border-color:#F59E0B;color:#92400E;"><span>✋ ' +
+                    (gu ? 'મેન્યુઅલ ખૂણા સેટ કરેલ છે — કૃપા કરીને નીચેના જવાબો ચકાસીને સેવ કરો.' : 'Corners manually aligned — please verify detected bubbles below before saving.') +
+                    '</span></div>';
+                }
+                return '<div class="tt-banner tt-banner-ok" style="font-size:12.5px;"><span>✅ ' +
+                  (gu ? ('4/4 કાળા ખૂણા ચોક્કસ લોક થયા (' + conf + ' Confidence) — સ્કેન વિશ્વસનીય છે.') : ('4/4 fiducial corners locked (' + conf + ' Confidence) — scan verified.')) +
+                  '</span></div>';
+              })() +
               '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
                 '<div style="font-size:12.5px;font-weight:700;color:var(--navy-800);">🎯 ' + (gu ? 'સ્કેન પ્રિવ્યુ (4 ખૂણા ડ્રેગ કરીને એડજસ્ટ કરી શકાશે)' : 'Scan Overlay (Drag 4 teal corners if needed)') + '</div>' +
                 '<div style="display:flex;align-items:center;gap:8px;">' +
@@ -837,8 +913,20 @@
     });
   }
 
-  function saveCurrentGrading(st, test, moveNext) {
+  function saveCurrentGrading(st, test, moveNext, skipLowConfGuard) {
     const gu = isGu();
+    if (!skipLowConfGuard && loadedImg && detectedCorners && detectedCorners.confidence === 'LOW') {
+      const answered = draftResponses.filter(Boolean).length;
+      if (answered === 0) {
+        global.SS_UI.openConfirm(
+          gu ? '⚠️ અચોક્કસ સ્કેન — ખાલી શીટ સેવ કરવી છે?' : '⚠️ Low-Confidence Scan — Save Blank Sheet?',
+          gu ? 'આ ફોટોમાં 4 ખૂણા ઓળખાયા નહોતા એટલે બધા જવાબ ખાલી છે. પહેલા ખૂણા ગોઠવી "ફરી સ્કેન" કરો અથવા ખરેખર ખાલી સેવ કરવું હોય તો આગળ વધો.'
+             : 'Corner detection failed so all responses are currently blank. Align corners & Re-Scan first, or confirm to save as-is.',
+          function () { saveCurrentGrading(st, test, moveNext, true); }
+        );
+        return;
+      }
+    }
     const students = getTestStudents(st, test);
     let stuObj = null;
     let stuName = '';
@@ -987,8 +1075,13 @@
       };
       const onEnd = function () {
         if (!activeCornerDrag) return;
+        detectedCorners[activeCornerDrag].found = true;
+        detectedCorners.userAdjusted = true;
+        Object.assign(detectedCorners, evaluateCornerGeometry(detectedCorners));
         activeCornerDrag = null;
-        draftResponses = runOpticalBubbleRead(activeTest, loadedImg, detectedCorners, sensitivityVal);
+        if (detectedCorners.geometryOk) {
+          draftResponses = runOpticalBubbleRead(activeTest, loadedImg, detectedCorners, sensitivityVal);
+        }
         refresh();
       };
       cvs.addEventListener('mousedown', onStart);
@@ -1082,7 +1175,14 @@
         }
       }
       else if (cmd === 'rescan-img' && curTest && loadedImg && detectedCorners) {
+        detectedCorners.userAdjusted = true;
+        Object.assign(detectedCorners, evaluateCornerGeometry(detectedCorners));
+        if (!detectedCorners.geometryOk) {
+          global.SS_UI.showToast(gu ? '⚠️ 4 ખૂણા યોગ્ય લંબચોરસ આકારમાં ગોઠવો (TL ઉપર-ડાબે, BR નીચે-જમણે).' : '⚠️ Align all 4 corners into a proper rectangle first.', 'error');
+          return;
+        }
         draftResponses = runOpticalBubbleRead(curTest, loadedImg, detectedCorners, sensitivityVal);
+        global.SS_UI.showToast(gu ? '🔄 ફરી સ્કેન પૂર્ણ!' : '🔄 Re-scan complete!', 'success');
         refresh();
       }
       else if (cmd === 'clear-resp' && curTest) {

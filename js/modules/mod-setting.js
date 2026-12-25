@@ -33,6 +33,7 @@
     document.head.appendChild(style);
   }
   let rolloverBackedUp = false;
+  let lastSelfTestResult = null;
   let settingHostEl = null;
   let pwaListenerAdded = false;
 
@@ -427,6 +428,32 @@
             '</div>' +
           '</div>';
         })() +
+
+        // Card 6: Automated Core System Self-Tests (Result, GR Tarij, Timetable, Proxy, Finance, Ops)
+        (function () {
+          const d = lastSelfTestResult;
+          const diagBody = d
+            ? ('<div class="stack-sm">' +
+                '<div class="tt-banner ' + (d.allPassed ? 'tt-banner-ok' : 'tt-banner-err') + '">' +
+                  '<span>' + (d.allPassed ? '✅ ' : '❌ ') + (isGu ? ('કુલ ' + d.passedCount + ' / ' + d.totalCount + ' કોર સિસ્ટમ ટેસ્ટ પાસ!') : (d.passedCount + ' / ' + d.totalCount + ' Core System Tests Passed!')) + '</span>' +
+                  '<span class="badge badge-navy">RAM-Isolated</span>' +
+                '</div>' +
+                '<div class="table-wrap"><table class="data-table"><thead><tr><th>#</th><th>' + (isGu ? 'ટેસ્ટ' : 'Test') + '</th><th>' + (isGu ? 'વિગત' : 'Detail') + '</th><th class="text-center">' + (isGu ? 'સ્થિતિ' : 'Status') + '</th></tr></thead><tbody>' +
+                  d.results.map(function (r, idx) {
+                    return '<tr><td>' + (idx + 1) + '</td><td><strong>' + esc(isGu ? r.nameGu : r.nameEn) + '</strong></td><td class="fin-num" style="font-size:12px;">' + esc(r.detail) + '</td><td class="text-center"><span class="badge ' + (r.pass ? 'badge-success' : 'badge-danger') + '">' + (r.pass ? 'PASS' : 'FAIL') + '</span></td></tr>';
+                  }).join('') +
+                '</tbody></table></div>' +
+              '</div>')
+            : '<div class="field-hint">' + (isGu ? 'પરિણામ (Blank/0/AB/0.5/ગ્રેડ/રેન્ક), GR તારીજ, ટાઇમટેબલ, ઓટો-પ્રોક્સી, હિસાબ (8) અને હાજરી (8) ના તમામ કોર ગણતરી ટેસ્ટ અલગ મેમરીમાં ચકાસો — તમારા અસલ ડેટામાં કોઈ ફેરફાર થતો નથી.' : 'Run 10 RAM-isolated checks across Result, GR Tarij, Timetable, Auto-Proxy, Finance (8 tests) & Ops (8 tests) without touching school data.') + '</div>';
+
+          return '<div class="card">' +
+            '<div class="card-head">' +
+              '<div><h3 class="card-title"><span>🧪</span><span>' + (isGu ? 'કોર સિસ્ટમ ચોકસાઈ ટેસ્ટ (10 ઓટો-ટેસ્ટ)' : 'Core System Accuracy Self-Tests (10 Automated Checks)') + '</span></h3></div>' +
+              '<button type="button" id="btn-run-core-selftest" class="btn btn-teal btn-sm">▶ ' + (isGu ? 'ઓટો-ટેસ્ટ ચલાવો' : 'Run All Tests') + '</button>' +
+            '</div>' +
+            '<div class="card-pad">' + diagBody + '</div>' +
+          '</div>';
+        })() +
       '</div>'
     );
   }
@@ -720,19 +747,61 @@
         reader.onload = function (ev) {
           try {
             const parsed = JSON.parse(ev.target.result);
-            const stuCnt = Array.isArray(parsed.students) ? parsed.students.length : 0;
-            const clsCnt = Array.isArray(parsed.classes) ? parsed.classes.length : 0;
+            const v = typeof global.SS_STORE.validateBackupPayload === 'function'
+              ? global.SS_STORE.validateBackupPayload(parsed)
+              : { valid: Boolean(parsed && parsed.school), udiseMismatch: false, studentsCount: (parsed.students || []).length, classesCount: (parsed.classes || []).length, totalBackupRows: 0, totalWillDeleteRows: 0 };
+
+            if (!v.valid) {
+              global.SS_UI.showToast(isGu ? 'અમાન્ય બેકઅપ ફાઇલ છે.' : 'Invalid backup file format.', 'error');
+              return;
+            }
+            if (v.udiseMismatch) {
+              global.SS_UI.showToast(
+                isGu
+                  ? ('❌ UDISE મેળ ખાતો નથી! આ બેકઅપ ' + v.backupUdise + ' નો છે, જ્યારે હાલનું લોગિન ' + v.currentUdise + ' છે. રિસ્ટોર રોકવામાં આવ્યું છે.')
+                  : ('❌ UDISE Mismatch! Backup belongs to ' + v.backupUdise + ', but current school is ' + v.currentUdise + '. Restore blocked.'),
+                'error'
+              );
+              return;
+            }
+
+            const msg = isGu
+              ? ('UDISE ' + (v.backupUdise || v.currentUdise) + ': ' + v.classesCount + ' ધોરણ, ' + v.studentsCount + ' વિદ્યાર્થીઓ (કુલ ' + v.totalBackupRows + ' રેકોર્ડ) રિસ્ટોર થશે' +
+                  (v.totalWillDeleteRows > 0 ? (' અને બેકઅપ પછી ઉમેરેલા ' + v.totalWillDeleteRows + ' વધારાના રેકોર્ડ ક્લાઉડમાંથી પણ દૂર થશે') : '') +
+                  '. સુરક્ષા માટે હાલના ડેટાનો ઓટો-બેકઅપ પહેલા ડાઉનલોડ થશે. આગળ વધવું છે?')
+              : ('UDISE ' + (v.backupUdise || v.currentUdise) + ': Restores ' + v.classesCount + ' class(es), ' + v.studentsCount + ' student(s) (' + v.totalBackupRows + ' total rows)' +
+                  (v.totalWillDeleteRows > 0 ? (' and cleanly removes ' + v.totalWillDeleteRows + ' newer ghost row(s) from device & cloud') : '') +
+                  '. A safety snapshot of your current data will auto-download first. Continue?');
+
             global.SS_UI.openConfirm(
-              isGu ? 'JSON બેકઅપ રિસ્ટોર કરવો છે?' : 'Restore JSON Backup?',
-              (isGu ? 'આ ફાઇલમાંથી ' + clsCnt + ' ધોરણ અને ' + stuCnt + ' વિદ્યાર્થીઓનો ડેટા રિસ્ટોર થશે. આગળ વધવું છે?'
-                    : 'This will restore ' + clsCnt + ' class(es) and ' + stuCnt + ' student(s). Continue?'),
+              isGu ? 'સુરક્ષિત બેકઅપ રિસ્ટોર કરવો છે?' : 'Confirm Safe Backup Restore?',
+              msg,
               async function () {
                 try {
-                  await global.SS_STORE.restoreFromBackupPayload(parsed);
-                  global.SS_UI.showToast(isGu ? 'બેકઅપ સફળતાપૂર્વક રિસ્ટોર થયો!' : 'Backup restored successfully!', 'success');
+                  // Auto-download pre-restore safety snapshot first
+                  const snap = global.SS_STORE.buildBackupPayload();
+                  if (snap) {
+                    const sBlob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' });
+                    const sUrl = URL.createObjectURL(sBlob);
+                    const sa = document.createElement('a');
+                    sa.href = sUrl;
+                    sa.download = 'PreRestore_Safety_' + (snap.udiseCode || 'School') + '_' + new Date().toISOString().slice(0, 10) + '.json';
+                    document.body.appendChild(sa);
+                    sa.click();
+                    document.body.removeChild(sa);
+                    setTimeout(function () { URL.revokeObjectURL(sUrl); }, 1000);
+                  }
+
+                  const out = await global.SS_STORE.restoreFromBackupPayload(parsed);
+                  global.SS_UI.showToast(
+                    isGu
+                      ? ('✅ બેકઅપ રિસ્ટોર પૂર્ણ! (' + (out.restoredRows || 0) + ' રેકોર્ડ રિસ્ટોર, ' + (out.deletedGhostRows || 0) + ' જૂના/વધારાના રેકોર્ડ સાફ)')
+                      : ('✅ Backup restored! (' + (out.restoredRows || 0) + ' restored, ' + (out.deletedGhostRows || 0) + ' ghost rows cleaned)'),
+                    'success'
+                  );
                   render(container);
                 } catch (err) {
-                  global.SS_UI.showToast(isGu ? 'રિસ્ટોર કરવામાં ખામી આવી.' : 'Restore failed.', 'error');
+                  global.SS_UI.showToast(isGu ? ('રિસ્ટોર કરવામાં ખામી આવી: ' + (err.message || '')) : ('Restore failed: ' + (err.message || '')), 'error');
                 }
               }
             );
@@ -742,6 +811,25 @@
         };
         reader.readAsText(file);
         e.target.value = '';
+      });
+    }
+
+    // Core System Self-Test Runner Button
+    const coreTestBtn = document.getElementById('btn-run-core-selftest');
+    if (coreTestBtn) {
+      coreTestBtn.addEventListener('click', function () {
+        if (!global.SS_SELFTEST || typeof global.SS_SELFTEST.runAll !== 'function') {
+          global.SS_UI.showToast(isGu ? 'સેલ્ફ-ટેસ્ટ મોડ્યુલ લોડ થયું નથી.' : 'Self-test module not loaded.', 'error');
+          return;
+        }
+        lastSelfTestResult = global.SS_SELFTEST.runAll();
+        global.SS_UI.showToast(
+          lastSelfTestResult.allPassed
+            ? (isGu ? ('✅ તમામ ' + lastSelfTestResult.totalCount + ' કોર સિસ્ટમ ટેસ્ટ 100% પાસ!') : ('✅ All ' + lastSelfTestResult.totalCount + ' Core System Tests Passed!'))
+            : (isGu ? ('⚠️ ' + lastSelfTestResult.passedCount + '/' + lastSelfTestResult.totalCount + ' ટેસ્ટ પાસ થયા') : ('⚠️ ' + lastSelfTestResult.passedCount + '/' + lastSelfTestResult.totalCount + ' tests passed')),
+          lastSelfTestResult.allPassed ? 'success' : 'error'
+        );
+        render(container);
       });
     }
 
