@@ -968,6 +968,688 @@
     await global.SS_PDF.renderPagesToPdf(pages, fname, { orientation: 'portrait' });
   }
 
+
+  /* ==========================================================================
+     PHASE 2 (v2.6.1): ZERO-DEPENDENCY OFFLINE QR ENCODER (ISO/IEC 18004 V1-V4)
+     ========================================================================== */
+  const QR_GF_EXP = new Array(512);
+  const QR_GF_LOG = new Array(256);
+  (function initQrGalois() {
+    let x = 1;
+    for (let i = 0; i < 255; i++) {
+      QR_GF_EXP[i] = x;
+      QR_GF_LOG[x] = i;
+      x <<= 1;
+      if (x & 0x100) x ^= 0x11d;
+    }
+    for (let i = 255; i < 512; i++) QR_GF_EXP[i] = QR_GF_EXP[i - 255];
+  })();
+
+  function qrGfMul(a, b) {
+    return (a === 0 || b === 0) ? 0 : QR_GF_EXP[QR_GF_LOG[a] + QR_GF_LOG[b]];
+  }
+
+  function qrRsEncode(data, ecLen) {
+    let gen = [1];
+    for (let i = 0; i < ecLen; i++) {
+      const nxt = new Array(gen.length + 1).fill(0);
+      for (let j = 0; j < gen.length; j++) {
+        nxt[j] ^= gen[j];
+        nxt[j + 1] ^= qrGfMul(gen[j], QR_GF_EXP[i]);
+      }
+      gen = nxt;
+    }
+    const rem = data.slice();
+    for (let k = 0; k < ecLen; k++) rem.push(0);
+    for (let i = 0; i < data.length; i++) {
+      const coef = rem[i];
+      if (coef !== 0) {
+        for (let j = 1; j < gen.length; j++) rem[i + j] ^= qrGfMul(gen[j], coef);
+      }
+    }
+    return rem.slice(data.length);
+  }
+
+  function buildQrMatrix(text) {
+    const raw = [];
+    const str = String(text || '');
+    for (let i = 0; i < str.length; i++) {
+      const c = str.charCodeAt(i);
+      if (c < 128) raw.push(c);
+      else raw.push(63); // ASCII safe fallback for compact QR payload
+    }
+    const specs = [
+      { sz: 21, dcw: 19, eccw: 7,  align: 0 },
+      { sz: 25, dcw: 34, eccw: 10, align: 18 },
+      { sz: 29, dcw: 55, eccw: 15, align: 22 },
+      { sz: 33, dcw: 80, eccw: 20, align: 26 }
+    ];
+    const sp = specs.find(function (s) { return raw.length <= s.dcw - 2; });
+    if (!sp) return null;
+
+    const bits = [];
+    const pushBits = function (val, n) {
+      for (let i = n - 1; i >= 0; i--) bits.push((val >> i) & 1);
+    };
+    pushBits(4, 4); // Byte mode
+    pushBits(raw.length, 8);
+    raw.forEach(function (b) { pushBits(b, 8); });
+    const remBits = sp.dcw * 8 - bits.length;
+    pushBits(0, Math.min(4, Math.max(0, remBits)));
+    while (bits.length % 8 !== 0) bits.push(0);
+
+    const data = [];
+    for (let i = 0; i < bits.length; i += 8) {
+      let v = 0;
+      for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+      data.push(v);
+    }
+    const pads = [0xEC, 0x11];
+    let pi = 0;
+    while (data.length < sp.dcw) { data.push(pads[pi & 1]); pi++; }
+
+    const codewords = data.concat(qrRsEncode(data, sp.eccw));
+    const sz = sp.sz;
+    const mat = Array.from({ length: sz }, function () { return new Array(sz).fill(0); });
+    const isFunc = Array.from({ length: sz }, function () { return new Array(sz).fill(false); });
+
+    const setFunc = function (r, c, v) {
+      if (r >= 0 && r < sz && c >= 0 && c < sz) {
+        mat[r][c] = v ? 1 : 0;
+        isFunc[r][c] = true;
+      }
+    };
+    const placeFinder = function (r0, c0) {
+      for (let dr = -1; dr <= 7; dr++) {
+        for (let dc = -1; dc <= 7; dc++) {
+          const r = r0 + dr, c = c0 + dc;
+          if (r >= 0 && r < sz && c >= 0 && c < sz) {
+            const on = (dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6) &&
+              (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+            setFunc(r, c, on ? 1 : 0);
+          }
+        }
+      }
+    };
+    placeFinder(0, 0);
+    placeFinder(0, sz - 7);
+    placeFinder(sz - 7, 0);
+    for (let i = 8; i < sz - 8; i++) {
+      setFunc(6, i, i % 2 === 0 ? 1 : 0);
+      setFunc(i, 6, i % 2 === 0 ? 1 : 0);
+    }
+    if (sp.align) {
+      const ar = sp.align;
+      for (let dr = -2; dr <= 2; dr++) {
+        for (let dc = -2; dc <= 2; dc++) {
+          setFunc(ar + dr, ar + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1 ? 1 : 0);
+        }
+      }
+    }
+    for (let i = 0; i < 9; i++) {
+      if (!isFunc[8][i]) setFunc(8, i, 0);
+      if (!isFunc[i][8]) setFunc(i, 8, 0);
+    }
+    for (let i = 0; i < 8; i++) {
+      setFunc(8, sz - 1 - i, 0);
+      setFunc(sz - 1 - i, 8, 0);
+    }
+    setFunc(sz - 8, 8, 1);
+
+    const allBits = [];
+    codewords.forEach(function (cw) {
+      for (let i = 7; i >= 0; i--) allBits.push((cw >> i) & 1);
+    });
+    let bi = 0, up = true;
+    for (let col = sz - 1; col > 0; col -= 2) {
+      if (col === 6) col--;
+      for (let step = 0; step < sz; step++) {
+        const r = up ? (sz - 1 - step) : step;
+        for (let d = 0; d < 2; d++) {
+          const c = col - d;
+          if (!isFunc[r][c]) {
+            let bit = bi < allBits.length ? allBits[bi++] : 0;
+            if ((r + c) % 2 === 0) bit ^= 1; // Mask 0
+            mat[r][c] = bit;
+          }
+        }
+      }
+      up = !up;
+    }
+
+    // Format info: ECC Level L (01) + Mask 0 (000)
+    const fmtData = (1 << 3) | 0;
+    let rem = fmtData << 10;
+    for (let i = 4; i >= 0; i--) {
+      if (rem & (1 << (i + 10))) rem ^= 0x537 << i;
+    }
+    const fmt = ((fmtData << 10) | rem) ^ 0x5412;
+    for (let i = 0; i < 6; i++) {
+      const b = (fmt >> i) & 1;
+      mat[8][sz - 1 - i] = b;
+      mat[i][8] = b;
+    }
+    mat[8][sz - 7] = (fmt >> 6) & 1;
+    mat[7][8] = (fmt >> 6) & 1;
+    mat[8][sz - 8] = (fmt >> 7) & 1;
+    mat[8][8] = (fmt >> 7) & 1;
+    mat[8][7] = (fmt >> 8) & 1;
+    mat[sz - 7][8] = (fmt >> 8) & 1;
+    for (let i = 9; i < 15; i++) {
+      const b = (fmt >> i) & 1;
+      mat[8][14 - i] = b;
+      mat[sz - 15 + i][8] = b;
+    }
+    return mat;
+  }
+
+  function makeQrDataUrl(text) {
+    try {
+      const mat = buildQrMatrix(text);
+      if (!mat) return '';
+      const sz = mat.length;
+      const cellPx = 4;
+      const quiet = 3;
+      const dim = (sz + quiet * 2) * cellPx;
+      const canvas = document.createElement('canvas');
+      canvas.width = dim;
+      canvas.height = dim;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, dim, dim);
+      ctx.fillStyle = '#0F172A';
+      for (let r = 0; r < sz; r++) {
+        for (let c = 0; c < sz; c++) {
+          if (mat[r][c]) ctx.fillRect((c + quiet) * cellPx, (r + quiet) * cellPx, cellPx, cellPx);
+        }
+      }
+      return canvas.toDataURL('image/png');
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function qrShortCode(id) {
+    return (String(id || 'NONE').replace(/[^A-Za-z0-9]/g, '').slice(-8) || 'NONE').toUpperCase();
+  }
+
+  function qrCrc16(str) {
+    let crc = 0xFFFF;
+    for (let i = 0; i < str.length; i++) {
+      crc ^= str.charCodeAt(i);
+      for (let j = 0; j < 8; j++) {
+        crc = (crc & 1) ? ((crc >>> 1) ^ 0xA001) : (crc >>> 1);
+      }
+    }
+    return crc.toString(16).toUpperCase().padStart(4, '0');
+  }
+
+  function encodeStudentQrPayload(tourId, studentId) {
+    const body = 'SP1|' + qrShortCode(tourId) + '|' + qrShortCode(studentId);
+    return body + '|' + qrCrc16(body);
+  }
+
+  function decodeStudentQrPayload(rawText) {
+    const parts = String(rawText || '').trim().split('|');
+    if (parts.length !== 4 || parts[0] !== 'SP1') return null;
+    const body = parts.slice(0, 3).join('|');
+    if (qrCrc16(body) !== String(parts[3] || '').toUpperCase()) return null;
+    return { tourShort: parts[1], stuShort: parts[2] };
+  }
+
+  /* ==================== BUS SEAT STICKERS PDF (18-UP CUT-READY A4) ==================== */
+  async function exportSeatStickersPdf(tour, bus, layout, busMap, resolved, st) {
+    if (!global.SS_PDF || !global.SS_PDF.renderPagesToPdf) return;
+    const school = (st && st.school) || {};
+    const sName = school.school_name_gu || school.school_name_en || 'શાળા પ્રવાસ';
+    const stuById = {}; (resolved.students || []).forEach(function (s) { stuById[s.id] = s; });
+    const stfById = {}; (resolved.staff || []).forEach(function (t) { stfById[t.id] = t; });
+
+    const items = layout.allSeats.map(function (s) {
+      const occ = busMap[String(s.seatNo)];
+      let name = 'ખાલી સીટ', sub = '—', tag = 'ખાલી', accent = '#64748B', bg = '#F8FAFC';
+      if (occ && occ.type === 'teacher') {
+        const tr = stfById[occ.id];
+        name = tr ? tr.name : 'શિક્ષક';
+        sub = tr ? (tr.designation || 'સ્ટાફ') : 'સ્ટાફ';
+        tag = 'શિક્ષક'; accent = '#B45309'; bg = '#FEF3C7';
+      } else if (occ) {
+        const stu = stuById[occ.id];
+        if (stu) {
+          name = stu.name;
+          sub = 'ધો.' + (stu.std || '') + (stu.div ? ('-' + stu.div) : '') + (stu.grNo ? (' · GR ' + stu.grNo) : '');
+          if (stu.gender === 'Girl') { tag = 'કન્યા'; accent = '#0F766E'; bg = '#E6F4F1'; }
+          else { tag = 'કુમાર'; accent = '#1E3A5F'; bg = '#E9EFF7'; }
+        }
+      }
+      return { seatNo: s.seatNo, name: name, sub: sub, tag: tag, accent: accent, bg: bg };
+    });
+
+    const perPage = 18; // 3 cols x 6 rows
+    const pages = [];
+    for (let i = 0; i < items.length; i += perPage) {
+      const ch = items.slice(i, i + perPage);
+      const pNum = pages.length + 1;
+      const gridHtml = ch.map(function (it) {
+        return '<div style="border:1.5px dashed #94A3B8;border-radius:10px;padding:7px 8px;background:#FFFFFF;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1.22;">' +
+          '<div style="font-size:8.5px;color:#475569;font-weight:600;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(sName) + '</div>' +
+          '<div style="margin:5px 0 4px;display:inline-flex;align-items:center;justify-content:center;background:' + it.accent + ';color:#FFFFFF;font-size:14.5px;font-weight:700;padding:3px 13px;border-radius:8px;">સીટ ' + toGuDigits(it.seatNo) + '</div>' +
+          '<div style="font-size:11.2px;font-weight:700;color:#0F172A;word-break:break-word;">' + esc(it.name) + '</div>' +
+          '<div style="font-size:9px;color:#475569;margin-top:2px;">' + esc(it.sub) + '</div>' +
+          '<div style="margin-top:4px;display:flex;align-items:center;justify-content:center;gap:5px;">' +
+            '<span style="background:' + it.bg + ';color:' + it.accent + ';font-size:8.8px;font-weight:700;padding:1.5px 8px;border-radius:99px;">' + esc(it.tag) + '</span>' +
+            '<span style="font-size:8.4px;color:#64748B;font-weight:600;">' + esc(bus.regNo || '') + '</span>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+
+      const html = '<div class="pdf-page"><div class="pdf-sheet" style="padding:16px 18px;display:flex;flex-direction:column;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1.5px solid #1E3A5F;padding-bottom:6px;margin-bottom:9px;font-size:10.5px;">' +
+          '<strong style="color:#1E3A5F;">🏷️ સીટ નંબર સ્ટીકર — ' + esc(bus.regNo || bus.label || 'બસ') + '</strong>' +
+          '<span style="color:#475569;">' + esc(tour.tour_title || '') + ' • પેજ ' + toGuDigits(pNum) + '</span>' +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(6,154px);gap:8px;flex:1;">' + gridHtml + '</div>' +
+      '</div></div>';
+      pages.push({ label: 'સીટ સ્ટીકર્સ (' + pNum + ')', html: html });
+    }
+
+    const fname = 'Seat_Stickers_' + global.SS_PDF.cleanFilename(bus.regNo || tour.tour_title || 'Bus') + '.pdf';
+    await global.SS_PDF.renderPagesToPdf(pages, fname, { orientation: 'portrait' });
+  }
+
+  /* ==================== SAFETY ID CARDS PDF — STUDENTS (4 FOLD-PAIRS / A4) ==================== */
+  async function exportStudentIdCardsPdf(tour, resolved, seatLookup, st, options) {
+    if (!global.SS_PDF || !global.SS_PDF.renderPagesToPdf) return;
+    const opts = options || {};
+    const hideParentPhone = Boolean(opts.hideParentPhone);
+    const school = (st && st.school) || {};
+    const sName = school.school_name_gu || school.school_name_en || 'શાળા પ્રવાસ';
+    const brand = await loadBranding(school);
+    const students = resolved.students || [];
+    if (!students.length) return;
+
+    // Load student photos via SS_PHOTOS
+    const photoMap = {};
+    for (let i = 0; i < students.length; i++) {
+      const s = students[i];
+      if (s.photoPath && global.SS_PHOTOS) {
+        try {
+          const u = await global.SS_PHOTOS.getAssetDataUrl(s.photoPath);
+          if (u) photoMap[s.id] = u;
+        } catch (e) { /* ignore */ }
+      }
+    }
+
+    const busesById = {};
+    (tour.tour_data && tour.tour_data.buses || []).forEach(function (b) { busesById[b.id] = b; });
+    const lead = resolved.leadStaff;
+    const pName = school.principal_name_gu || school.principal_name_en || '';
+
+    const buildPairHtml = function (stu) {
+      const sl = seatLookup[stu.id] || {};
+      const bus = sl.busId ? busesById[sl.busId] : null;
+      const accent = stu.gender === 'Girl' ? '#0F766E' : '#1E3A5F';
+      const softBg = stu.gender === 'Girl' ? '#E6F4F1' : '#E9EFF7';
+      const qrUrl = makeQrDataUrl(encodeStudentQrPayload(tour.id, stu.id));
+      const busTeacher = (resolved.staff || []).find(function (t) { return bus && t.busId === bus.id && t.mobile; });
+
+      const contacts = [];
+      if (lead && lead.mobile) contacts.push({ lbl: 'પ્રવાસ કન્વીનર', nm: lead.name, mob: lead.mobile });
+      if (busTeacher && (!lead || busTeacher.id !== lead.id)) contacts.push({ lbl: 'બસ ઇન્ચાર્જ', nm: busTeacher.name, mob: busTeacher.mobile });
+      if (bus && bus.driverMobile) contacts.push({ lbl: 'બસ ડ્રાઇવર', nm: bus.driverName || 'ડ્રાઇવર', mob: bus.driverMobile });
+      if (!contacts.length && pName) contacts.push({ lbl: 'આચાર્યશ્રી', nm: pName, mob: '' });
+
+      const front =
+        '<div style="border:1.8px solid ' + accent + ';border-radius:10px;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;background:#FFFFFF;height:224px;">' +
+          '<div style="background:' + accent + ';color:#FFFFFF;padding:5px 8px;display:flex;align-items:center;gap:6px;">' +
+            (brand.logoUrl ? '<img src="' + brand.logoUrl + '" style="width:24px;height:24px;border-radius:5px;background:#FFF;padding:1px;object-fit:contain;flex-shrink:0;" />' : '') +
+            '<div style="min-width:0;flex:1;">' +
+              '<div style="font-size:9.2px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(sName) + '</div>' +
+              '<div style="font-size:7.6px;opacity:0.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc((tour.tour_title || '') + ' · ' + fmtDateIN(tour.from_date)) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:8px;padding:7px 8px;flex:1;">' +
+            '<div style="width:58px;display:flex;flex-direction:column;align-items:center;gap:3px;flex-shrink:0;">' +
+              (photoMap[stu.id]
+                ? '<img src="' + photoMap[stu.id] + '" style="width:54px;height:66px;object-fit:cover;border-radius:6px;border:1.2px solid #CBD5E1;" />'
+                : '<div style="width:54px;height:66px;border-radius:6px;border:1.2px dashed #94A3B8;background:#F8FAFC;display:flex;align-items:center;justify-content:center;text-align:center;font-size:7.8px;color:#64748B;">પાસપોર્ટ<br/>ફોટો</div>') +
+              (stu.bloodGroup ? '<span style="background:#FEF2F2;color:#B91C1C;border:1px solid #FCA5A5;border-radius:99px;font-size:7.6px;font-weight:700;padding:1px 6px;">🩸 ' + esc(stu.bloodGroup) + '</span>' : '') +
+            '</div>' +
+            '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">' +
+              '<div style="font-size:10.8px;font-weight:700;color:#0F172A;line-height:1.22;">' + esc(stu.name) + '</div>' +
+              '<div style="font-size:8.4px;color:#475569;">ધોરણ: <strong>' + esc(stu.std + (stu.div ? ('-' + stu.div) : '')) + '</strong>' + (stu.grNo ? (' | GR: <strong>' + esc(stu.grNo) + '</strong>') : '') + '</div>' +
+              '<div style="display:grid;grid-template-columns:1.25fr 0.75fr;gap:4px;margin-top:2px;">' +
+                '<div style="background:' + softBg + ';border:1px solid ' + accent + ';border-radius:6px;padding:3px 5px;text-align:center;color:' + accent + ';">' +
+                  '<div style="font-size:7px;font-weight:600;">બસ નં.</div>' +
+                  '<div style="font-size:8.4px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc((bus && bus.regNo) || '—') + '</div>' +
+                '</div>' +
+                '<div style="background:' + accent + ';border-radius:6px;padding:3px 5px;text-align:center;color:#FFFFFF;">' +
+                  '<div style="font-size:7px;font-weight:600;">સીટ નં.</div>' +
+                  '<div style="font-size:10.5px;font-weight:700;">' + (sl.seatNo ? toGuDigits(sl.seatNo) : '—') + '</div>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div style="width:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;">' +
+              (qrUrl ? '<img src="' + qrUrl + '" style="width:62px;height:62px;object-fit:contain;border:1px solid #E2E8F0;border-radius:4px;" />' : '<div style="width:60px;height:60px;border:1px solid #CBD5E1;display:flex;align-items:center;justify-content:center;font-size:8px;">QR</div>') +
+              '<div style="font-size:7px;color:#64748B;margin-top:2px;font-weight:600;">QR હાજરી</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="background:#F8FAFC;border-top:1px solid #E2E8F0;padding:3px 8px;display:flex;justify-content:space-between;font-size:7.6px;font-weight:700;color:#334155;">' +
+            '<span>શૈક્ષણિક પ્રવાસ ઓળખપત્ર</span><span>' + esc(stu.gender === 'Girl' ? 'કન્યા' : 'કુમાર') + '</span>' +
+          '</div>' +
+        '</div>';
+
+      const back =
+        '<div style="border:1.8px solid ' + accent + ';border-radius:10px;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;background:#FFFFFF;height:224px;">' +
+          '<div style="background:#DC2626;color:#FFFFFF;padding:5px 8px;font-size:8.6px;font-weight:700;text-align:center;">🆘 જો આ બાળક છૂટું પડી ગયું હોય તો તરત સંપર્ક કરો</div>' +
+          '<div style="padding:7px 9px;flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:5px;">' +
+            '<div style="font-size:8px;line-height:1.4;color:#1E293B;background:#FEF2F2;border:1px solid #FECACA;border-radius:6px;padding:4px 6px;">' +
+              '"હું <strong>' + esc(sName) + '</strong> ના શૈક્ષણિક પ્રવાસમાં છું. જો હું મારા શિક્ષક કે બસથી છૂટો/છૂટી પડી ગયો/ગઈ હોઉં, તો કૃપા કરી નીચેના નંબર પર તરત ફોન કરવા વિનંતી છે."' +
+            '</div>' +
+            '<div style="border:1px solid #CBD5E1;border-radius:6px;padding:5px 7px;background:#F8FAFC;display:flex;flex-direction:column;gap:3px;font-size:8px;">' +
+              contacts.slice(0, 3).map(function (c) {
+                return '<div style="display:flex;justify-content:space-between;gap:4px;"><span>' + esc(c.lbl + ': ' + c.nm.split(/\s+/).slice(0, 2).join(' ')) + '</span><strong style="color:#1E3A5F;">📞 ' + esc(c.mob || '—') + '</strong></div>';
+              }).join('') +
+              (!hideParentPhone && stu.parentMobile
+                ? ('<div style="display:flex;justify-content:space-between;gap:4px;border-top:1px dashed #CBD5E1;padding-top:3px;margin-top:2px;"><span>વાલી સંપર્ક</span><strong style="color:#0F766E;">📞 ' + esc(stu.parentMobile) + '</strong></div>')
+                : '') +
+            '</div>' +
+          '</div>' +
+          '<div style="background:#F8FAFC;border-top:1px solid #E2E8F0;padding:3px 8px;display:flex;justify-content:space-between;align-items:center;font-size:7.6px;font-weight:700;color:#334155;">' +
+            '<span>કટોકટી: ૧૧૨ / ૧૦૮</span><span>આચાર્યશ્રી સહી સિક્કો</span>' +
+          '</div>' +
+        '</div>';
+
+      return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-bottom:8px;border-bottom:1px dashed #CBD5E1;">' + front + back + '</div>';
+    };
+
+    const perPage = 4; // 4 front+back fold-ready pairs per A4 page
+    const pages = [];
+    for (let i = 0; i < students.length; i += perPage) {
+      const ch = students.slice(i, i + perPage);
+      const pNum = pages.length + 1;
+      const html = '<div class="pdf-page"><div class="pdf-sheet" style="padding:14px 16px;display:flex;flex-direction:column;gap:9px;">' +
+        '<div style="display:flex;justify-content:space-between;font-size:9px;font-weight:700;color:#1E3A5F;border-bottom:1.5px solid #1E3A5F;padding-bottom:4px;">' +
+          '<span>🪪 વિદ્યાર્થી સુરક્ષા ઓળખપત્રો (Front + Back Fold Sheet) — ' + esc(tour.tour_title || '') + '</span>' +
+          '<span>પેજ ' + toGuDigits(pNum) + ' / ' + toGuDigits(Math.ceil(students.length / perPage)) + '</span>' +
+        '</div>' +
+        ch.map(buildPairHtml).join('') +
+      '</div></div>';
+      pages.push({ label: 'વિદ્યાર્થી ID કાર્ડ (' + pNum + ')', html: html });
+    }
+
+    const fname = 'Tour_Student_IDCards_' + global.SS_PDF.cleanFilename(tour.tour_title || 'Tour') + '.pdf';
+    await global.SS_PDF.renderPagesToPdf(pages, fname, { orientation: 'portrait' });
+  }
+
+  /* ==================== SAFETY ID CARDS PDF — STAFF, DRIVERS & HELPERS ==================== */
+  async function exportStaffDriverIdCardsPdf(tour, resolved, st) {
+    if (!global.SS_PDF || !global.SS_PDF.renderPagesToPdf) return;
+    const school = (st && st.school) || {};
+    const sName = school.school_name_gu || school.school_name_en || 'શાળા પ્રવાસ';
+    const brand = await loadBranding(school);
+    const staffPhotoById = {};
+    const allStaff = (st && st.staff) || [];
+    for (let i = 0; i < allStaff.length; i++) {
+      if (allStaff[i].photo_path && global.SS_PHOTOS) {
+        try {
+          const u = await global.SS_PHOTOS.getAssetDataUrl(allStaff[i].photo_path);
+          if (u) staffPhotoById[allStaff[i].id] = u;
+        } catch (e) { /* ignore */ }
+      }
+    }
+
+    const buses = (tour.tour_data && tour.tour_data.buses) || [];
+    const busMap = {};
+    buses.forEach(function (b) { busMap[b.id] = b; });
+
+    const people = [];
+    (resolved.staff || []).forEach(function (t) {
+      const b = t.busId ? busMap[t.busId] : null;
+      people.push({
+        kind: 'staff',
+        accent: '#1E3A5F',
+        softBg: '#EEF4FA',
+        badge: t.role || 'એસ્કોર્ટ શિક્ષક',
+        name: t.name,
+        sub: t.designation || 'શિક્ષક',
+        mobile: t.mobile || '',
+        extra: '',
+        busReg: b ? (b.regNo || b.label) : 'તમામ બસ',
+        photoUrl: t.staffId ? (staffPhotoById[t.staffId] || '') : ''
+      });
+    });
+    buses.forEach(function (b) {
+      if (b.driverName) {
+        people.push({
+          kind: 'driver',
+          accent: '#B45309',
+          softBg: '#FEF3C7',
+          badge: 'વાહન ચાલક (ડ્રાઇવર)',
+          name: b.driverName,
+          sub: b.operator || getModeGu(b.mode),
+          mobile: b.driverMobile || '',
+          extra: b.licenceNo ? ('DL: ' + b.licenceNo) : '',
+          busReg: b.regNo || b.label || '—',
+          photoUrl: ''
+        });
+      }
+      if (b.conductorName) {
+        people.push({
+          kind: 'helper',
+          accent: '#0F766E',
+          softBg: '#E6F4F1',
+          badge: 'સહાયક / કંડક્ટર',
+          name: b.conductorName,
+          sub: b.operator || getModeGu(b.mode),
+          mobile: b.conductorMobile || '',
+          extra: '',
+          busReg: b.regNo || b.label || '—',
+          photoUrl: ''
+        });
+      }
+    });
+
+    if (!people.length) return;
+    const pName = school.principal_name_gu || school.principal_name_en || '';
+    const leadMob = (resolved.leadStaff && resolved.leadStaff.mobile) || '';
+
+    const buildPair = function (p) {
+      const iconLbl = p.kind === 'driver' ? '🛞<br/>ડ્રાઇવર' : p.kind === 'helper' ? '🚌<br/>સહાયક' : '👨‍🏫<br/>સ્ટાફ';
+      const front =
+        '<div style="border:1.8px solid ' + p.accent + ';border-radius:10px;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;background:#FFFFFF;height:224px;">' +
+          '<div style="background:' + p.accent + ';color:#FFFFFF;padding:5px 8px;display:flex;align-items:center;gap:6px;">' +
+            (brand.logoUrl ? '<img src="' + brand.logoUrl + '" style="width:24px;height:24px;border-radius:5px;background:#FFF;padding:1px;object-fit:contain;" />' : '') +
+            '<div style="min-width:0;flex:1;">' +
+              '<div style="font-size:9.2px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(sName) + '</div>' +
+              '<div style="font-size:7.6px;opacity:0.9;">' + esc((tour.tour_title || '') + ' · ' + fmtDateIN(tour.from_date)) + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:10px;padding:10px;flex:1;">' +
+            (p.photoUrl
+              ? '<img src="' + p.photoUrl + '" style="width:62px;height:74px;object-fit:cover;border-radius:8px;border:1.5px solid ' + p.accent + ';flex-shrink:0;" />'
+              : '<div style="width:62px;height:74px;border-radius:8px;border:1.5px solid ' + p.accent + ';background:' + p.softBg + ';color:' + p.accent + ';display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px;font-weight:700;flex-shrink:0;">' + iconLbl + '</div>') +
+            '<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">' +
+              '<span style="display:inline-flex;width:fit-content;background:' + p.softBg + ';color:' + p.accent + ';border:1px solid ' + p.accent + ';border-radius:99px;font-size:8.2px;font-weight:700;padding:1.5px 8px;">' + esc(p.badge) + '</span>' +
+              '<div style="font-size:12px;font-weight:700;color:#0F172A;line-height:1.22;">' + esc(p.name) + '</div>' +
+              '<div style="font-size:8.8px;color:#475569;">' + esc(p.sub) + '</div>' +
+              (p.mobile ? '<div style="font-size:9.5px;font-weight:700;color:#1E3A5F;">📞 ' + esc(p.mobile) + '</div>' : '') +
+              (p.extra ? '<div style="font-size:8.2px;color:#475569;font-weight:600;">' + esc(p.extra) + '</div>' : '') +
+            '</div>' +
+          '</div>' +
+          '<div style="background:#F8FAFC;border-top:1px solid #E2E8F0;padding:3px 8px;display:flex;justify-content:space-between;font-size:7.8px;font-weight:700;color:#334155;">' +
+            '<span>🚌 ' + esc(p.busReg) + '</span><span>અધિકૃત પ્રવાસ ઓળખપત્ર</span>' +
+          '</div>' +
+        '</div>';
+
+      const back =
+        '<div style="border:1.8px solid ' + p.accent + ';border-radius:10px;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;background:#FFFFFF;height:224px;">' +
+          '<div style="background:' + p.accent + ';color:#FFFFFF;padding:5px 8px;font-size:8.4px;font-weight:700;text-align:center;">શૈક્ષણિક પ્રવાસ સત્તાવાર ઓળખપત્ર (GR ૨૪/૧૦/૨૦૨૪)</div>' +
+          '<div style="padding:8px 10px;flex:1;display:flex;flex-direction:column;justify-content:space-between;gap:6px;">' +
+            '<div style="font-size:8.4px;line-height:1.48;color:#1E293B;">' +
+              'આ કાર્ડધારક <strong>' + esc(sName) + '</strong> દ્વારા આયોજિત શૈક્ષણિક પ્રવાસ <strong>"' + esc(tour.tour_title || '') + '"</strong> (તા. ' + esc(fmtDateIN(tour.from_date)) + ') ના અધિકૃત <strong>' + esc(p.badge) + '</strong> છે.' +
+            '</div>' +
+            '<div style="border:1px solid #CBD5E1;border-radius:6px;padding:6px 8px;background:#F8FAFC;font-size:8.2px;display:flex;flex-direction:column;gap:3px;">' +
+              '<div style="display:flex;justify-content:space-between;"><span>UDISE કોડ</span><strong>' + esc(school.udise_code || '—') + '</strong></div>' +
+              '<div style="display:flex;justify-content:space-between;"><span>વાહન નંબર</span><strong>' + esc(p.busReg) + '</strong></div>' +
+              '<div style="display:flex;justify-content:space-between;"><span>આચાર્ય / કન્વીનર</span><strong>' + esc(leadMob || pName || '—') + '</strong></div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="background:#F8FAFC;border-top:1px solid #E2E8F0;padding:3px 8px;display:flex;justify-content:space-between;font-size:7.6px;font-weight:700;color:#334155;">' +
+            '<span>કટોકટી: ૧૧૨ / ૧૦૮</span><span>આચાર્યશ્રી સહી સિક્કો</span>' +
+          '</div>' +
+        '</div>';
+
+      return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding-bottom:8px;border-bottom:1px dashed #CBD5E1;">' + front + back + '</div>';
+    };
+
+    const perPage = 4;
+    const pages = [];
+    for (let i = 0; i < people.length; i += perPage) {
+      const ch = people.slice(i, i + perPage);
+      const pNum = pages.length + 1;
+      const html = '<div class="pdf-page"><div class="pdf-sheet" style="padding:14px 16px;display:flex;flex-direction:column;gap:9px;">' +
+        '<div style="display:flex;justify-content:space-between;font-size:9px;font-weight:700;color:#1E3A5F;border-bottom:1.5px solid #1E3A5F;padding-bottom:4px;">' +
+          '<span>👨‍🏫 સ્ટાફ, ડ્રાઇવર & સહાયક ઓળખપત્રો — ' + esc(tour.tour_title || '') + '</span>' +
+          '<span>પેજ ' + toGuDigits(pNum) + ' / ' + toGuDigits(Math.ceil(people.length / perPage)) + '</span>' +
+        '</div>' +
+        ch.map(buildPair).join('') +
+      '</div></div>';
+      pages.push({ label: 'સ્ટાફ/ડ્રાઇવર ID (' + pNum + ')', html: html });
+    }
+
+    const fname = 'Tour_Staff_Driver_IDCards_' + global.SS_PDF.cleanFilename(tour.tour_title || 'Tour') + '.pdf';
+    await global.SS_PDF.renderPagesToPdf(pages, fname, { orientation: 'portrait' });
+  }
+
+  /* ==================== POST-TRIP COMPLETION PACK PDF (REPORT + ACCOUNTS + PHOTOS) ==================== */
+  async function exportCompletionPackPdf(tour, resolved, fin, st) {
+    if (!global.SS_PDF || !global.SS_PDF.renderPagesToPdf) return;
+    const school = (st && st.school) || {};
+    const td = (tour && tour.tour_data) || {};
+    const pm = td.packetMeta || {};
+    const brand = await loadBranding(school);
+    const ctx = {
+      tour: tour,
+      td: td,
+      pm: pm,
+      school: school,
+      district: tour.district || td.district || '',
+      taluka: td.taluka || '',
+      logoUrl: brand.logoUrl,
+      signUrl: brand.signUrl
+    };
+
+    const fmtRs = function (n) { return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN'); };
+    const sentCnt = (resolved.students || []).length;
+    const retCnt = td.completionReturned !== undefined && td.completionReturned !== '' ? Number(td.completionReturned) : sentCnt;
+    const compNotes = td.completionNotes || 'તમામ વિદ્યાર્થીઓ અને સ્ટાફ સભ્યોએ શૈક્ષણિક પ્રવાસ સફળતાપૂર્વક અને સુરક્ષિત રીતે પૂર્ણ કરેલ છે. પ્રવાસ દરમિયાન કોઈ અનિચ્છનીય બનાવ બનેલ નથી.';
+
+    const photos = (td.photos || []).slice(0, 6);
+    const photoUrls = [];
+    for (let i = 0; i < photos.length; i++) {
+      if (photos[i].path && global.SS_PHOTOS) {
+        try {
+          const u = await global.SS_PHOTOS.getAssetDataUrl(photos[i].path);
+          if (u) photoUrls.push({ url: u, caption: photos[i].caption || '' });
+        } catch (e) { /* ignore */ }
+      }
+    }
+    const totalPages = photoUrls.length > 0 ? 3 : 2;
+
+    // Page 1: Completion Report
+    const p1Body =
+      letterheadHtml(ctx, true) +
+      docBannerHtml('શૈક્ષણિક પ્રવાસ પૂર્ણતા અહેવાલ (Tour Completion Report)') +
+      '<table class="pdf-table" style="margin-bottom:12px;"><tbody>' +
+        '<tr><td style="width:36%;background:#F8FAFC;">' + cell('<strong>પ્રવાસનું નામ અને સ્થળ</strong>', 'pdf-cell-left', 'font-size:9.3px;padding:5px 7px;') + '</td><td>' + cell('<strong>' + esc(tour.tour_title || '—') + '</strong>' + ((td.venues || []).length ? (' (' + esc(td.venues.join(', ')) + ')') : ''), 'pdf-cell-left', 'font-size:9.3px;padding:5px 7px;') + '</td></tr>' +
+        '<tr><td style="background:#F8FAFC;">' + cell('<strong>પ્રવાસ તારીખ અને દિવસો</strong>', 'pdf-cell-left', 'font-size:9.3px;padding:5px 7px;') + '</td><td>' + cell('તા. ' + esc(fmtDateIN(tour.from_date)) + ' થી ' + esc(fmtDateIN(tour.to_date || tour.from_date)) + ' (કુલ ' + toGuDigits(calcDays(tour.from_date, tour.to_date)) + ' દિવસ)', 'pdf-cell-left', 'font-size:9.3px;padding:5px 7px;') + '</td></tr>' +
+        '<tr><td style="background:#F8FAFC;">' + cell('<strong>ગયેલ / સુરક્ષિત પરત વિદ્યાર્થી</strong>', 'pdf-cell-left', 'font-size:9.3px;padding:5px 7px;') + '</td><td>' + cell('ગયેલ: <strong>' + toGuDigits(sentCnt) + '</strong> (કુમાર ' + toGuDigits(resolved.boysCount) + ', કન્યા ' + toGuDigits(resolved.girlsCount) + ') &nbsp;|&nbsp; સુરક્ષિત પરત: <strong style="color:#15803D;">' + toGuDigits(retCnt) + '</strong>', 'pdf-cell-left', 'font-size:9.3px;padding:5px 7px;') + '</td></tr>' +
+        '<tr><td style="background:#F8FAFC;">' + cell('<strong>સાથે રહેલ શૈક્ષણિક સ્ટાફ</strong>', 'pdf-cell-left', 'font-size:9.3px;padding:5px 7px;') + '</td><td>' + cell('કુલ ' + toGuDigits((resolved.staff || []).length) + ' સ્ટાફ (મહિલા એસ્કોર્ટ: ' + toGuDigits(resolved.femaleStaffCount) + ')', 'pdf-cell-left', 'font-size:9.3px;padding:5px 7px;') + '</td></tr>' +
+        '<tr><td style="background:#F8FAFC;">' + cell('<strong>કુલ આવક / ખર્ચ / સિલક</strong>', 'pdf-cell-left', 'font-size:9.3px;padding:5px 7px;') + '</td><td>' + cell('આવક: <strong>' + fmtRs(fin.totalIncome) + '</strong> &nbsp;|&nbsp; ખર્ચ: <strong>' + fmtRs(fin.totalExpense) + '</strong> &nbsp;|&nbsp; સિલક: <strong style="color:#0F766E;">' + fmtRs(fin.balance) + '</strong>', 'pdf-cell-left', 'font-size:9.3px;padding:5px 7px;') + '</td></tr>' +
+      '</tbody></table>' +
+      '<div style="border:1.5px solid #0F766E;border-radius:8px;padding:12px 14px;background:#F0FDFA;font-size:10.3px;line-height:1.75;color:#1E293B;">' +
+        '<div style="font-weight:700;color:#0F766E;margin-bottom:5px;">પ્રવાસ સારાંશ અને શૈક્ષણિક ફલશ્રુતિ:</div>' +
+        '<div style="white-space:pre-wrap;">' + esc(compNotes) + '</div>' +
+      '</div>';
+
+    // Page 2: Final Accounts Statement
+    const incRows = [
+      { head: 'વિદ્યાર્થી પ્રવાસ ફાળો (' + toGuDigits(fin.paidCount) + '/' + toGuDigits(sentCnt) + ' વિદ્યાર્થી)', date: fmtDateIN(tour.from_date), mode: 'ફાળો', amt: fin.collectedFees }
+    ].concat((fin.extraIncomes || []).map(function (x) {
+      return { head: x.head + (x.note ? (' — ' + x.note) : ''), date: fmtDateIN(x.date), mode: x.mode || 'રોકડ', amt: Number(x.amount) || 0 };
+    }));
+
+    const expRows = (fin.expenses || []).map(function (x) {
+      return { head: x.head + (x.billNo ? (' (બિલ #' + x.billNo + ')') : '') + (x.note ? (' — ' + x.note) : ''), date: fmtDateIN(x.date), mode: x.mode || 'રોકડ', amt: Number(x.amount) || 0 };
+    });
+
+    const mkAccRows = function (arr) {
+      return arr.length ? arr.map(function (r, idx) {
+        return '<tr>' +
+          '<td>' + cell(toGuDigits(idx + 1), '', 'font-size:8.4px;font-weight:700;padding:3px;') + '</td>' +
+          '<td>' + cell(esc(r.date), '', 'font-size:8.3px;padding:3px;') + '</td>' +
+          '<td>' + cell(esc(r.head), 'pdf-cell-left', 'font-size:8.5px;padding:3px 6px;') + '</td>' +
+          '<td>' + cell(esc(r.mode), '', 'font-size:8.2px;padding:3px;') + '</td>' +
+          '<td>' + cell('<strong>' + fmtRs(r.amt) + '</strong>', 'pdf-cell-right', 'font-size:8.6px;padding:3px 6px;') + '</td>' +
+        '</tr>';
+      }).join('') : '<tr><td colspan="5">' + cell('કોઈ નોંધ નથી.', '', 'color:#64748B;padding:8px;') + '</td></tr>';
+    };
+
+    const p2Body =
+      letterheadHtml(ctx, false) +
+      docBannerHtml('આખરી આવક–જાવક હિસાબ પત્રક — ' + (tour.tour_title || '')) +
+      '<div style="font-size:10px;font-weight:700;color:#0F766E;margin-bottom:4px;">અ. કુલ આવક વિગત (Income)</div>' +
+      '<table class="pdf-table" style="margin-bottom:10px;"><thead><tr style="background:#F0FDFA;">' +
+        '<th style="width:7%;">' + cell('ક્રમ', '', 'font-size:8.4px;font-weight:700;') + '</th>' +
+        '<th style="width:14%;">' + cell('તારીખ', '', 'font-size:8.4px;font-weight:700;') + '</th>' +
+        '<th style="width:51%;">' + cell('આવક વિગત', 'pdf-cell-left', 'font-size:8.4px;font-weight:700;') + '</th>' +
+        '<th style="width:12%;">' + cell('માધ્યમ', '', 'font-size:8.4px;font-weight:700;') + '</th>' +
+        '<th style="width:16%;">' + cell('રકમ (₹)', 'pdf-cell-right', 'font-size:8.4px;font-weight:700;') + '</th>' +
+      '</tr></thead><tbody>' + mkAccRows(incRows) +
+        '<tr style="background:#F0FDFA;"><td colspan="4">' + cell('<strong>કુલ આવક સરવાળો</strong>', 'pdf-cell-right', 'font-size:8.8px;padding:4px 6px;color:#0F766E;') + '</td><td>' + cell('<strong>' + fmtRs(fin.totalIncome) + '</strong>', 'pdf-cell-right', 'font-size:9px;padding:4px 6px;color:#0F766E;') + '</td></tr>' +
+      '</tbody></table>' +
+      '<div style="font-size:10px;font-weight:700;color:#B91C1C;margin-bottom:4px;">બ. કુલ ખર્ચ વિગત (Expenses)</div>' +
+      '<table class="pdf-table" style="margin-bottom:10px;"><thead><tr style="background:#FEF2F2;">' +
+        '<th style="width:7%;">' + cell('ક્રમ', '', 'font-size:8.4px;font-weight:700;') + '</th>' +
+        '<th style="width:14%;">' + cell('તારીખ', '', 'font-size:8.4px;font-weight:700;') + '</th>' +
+        '<th style="width:51%;">' + cell('ખર્ચ વિગત / બિલ નં.', 'pdf-cell-left', 'font-size:8.4px;font-weight:700;') + '</th>' +
+        '<th style="width:12%;">' + cell('માધ્યમ', '', 'font-size:8.4px;font-weight:700;') + '</th>' +
+        '<th style="width:16%;">' + cell('રકમ (₹)', 'pdf-cell-right', 'font-size:8.4px;font-weight:700;') + '</th>' +
+      '</tr></thead><tbody>' + mkAccRows(expRows) +
+        '<tr style="background:#FEF2F2;"><td colspan="4">' + cell('<strong>કુલ ખર્ચ સરવાળો</strong>', 'pdf-cell-right', 'font-size:8.8px;padding:4px 6px;color:#B91C1C;') + '</td><td>' + cell('<strong>' + fmtRs(fin.totalExpense) + '</strong>', 'pdf-cell-right', 'font-size:9px;padding:4px 6px;color:#B91C1C;') + '</td></tr>' +
+      '</tbody></table>' +
+      '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;">' +
+        '<div style="border:1px solid #CBD5E1;border-radius:8px;padding:7px;background:#F0FDFA;"><div style="font-size:8.2px;color:#0F766E;font-weight:700;">કુલ આવક</div><div style="font-size:13px;font-weight:700;color:#1E3A5F;">' + fmtRs(fin.totalIncome) + '</div></div>' +
+        '<div style="border:1px solid #CBD5E1;border-radius:8px;padding:7px;background:#FEF2F2;"><div style="font-size:8.2px;color:#B91C1C;font-weight:700;">કુલ ખર્ચ (પ્રતિ વિદ્યાર્થી ' + fmtRs(fin.perHead) + ')</div><div style="font-size:13px;font-weight:700;color:#1E3A5F;">' + fmtRs(fin.totalExpense) + '</div></div>' +
+        '<div style="border:1.5px solid #1E3A5F;border-radius:8px;padding:7px;background:#EEF4FA;"><div style="font-size:8.2px;color:#1E3A5F;font-weight:700;">ચોખ્ખી સિલક (Net Balance)</div><div style="font-size:13px;font-weight:700;color:' + (fin.balance >= 0 ? '#15803D' : '#B91C1C') + ';">' + fmtRs(fin.balance) + '</div></div>' +
+      '</div>';
+
+    const pages = [
+      { label: '૧. પૂર્ણતા અહેવાલ', html: wrapPortraitPage(p1Body, signFooterHtml(ctx, 'પ્રવાસ કન્વીનર સહી', 1, totalPages)) },
+      { label: '૨. આખરી હિસાબ', html: wrapPortraitPage(p2Body, signFooterHtml(ctx, 'હિસાબ ઇન્ચાર્જ / કન્વીનર સહી', 2, totalPages)) }
+    ];
+
+    if (photoUrls.length > 0) {
+      const gridRows = photoUrls.length > 4 ? 'repeat(3, 220px)' : 'repeat(2, 310px)';
+      const p3Body =
+        letterheadHtml(ctx, false) +
+        docBannerHtml('શૈક્ષણિક પ્રવાસ ફોટો શીટ — ' + (tour.tour_title || '')) +
+        '<div style="display:grid;grid-template-columns:repeat(2,1fr);grid-template-rows:' + gridRows + ';gap:10px;">' +
+          photoUrls.map(function (ph, idx) {
+            return '<div style="border:1.2px solid #CBD5E1;border-radius:10px;overflow:hidden;display:flex;flex-direction:column;background:#F8FAFC;">' +
+              '<div style="flex:1;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#0F172A;"><img src="' + ph.url + '" style="width:100%;height:100%;object-fit:cover;" /></div>' +
+              '<div style="padding:4px 8px;font-size:8.5px;font-weight:700;color:#1E3A5F;text-align:center;background:#FFFFFF;border-top:1px solid #E2E8F0;">' + esc(ph.caption || ('ફોટો ' + toGuDigits(idx + 1))) + '</div>' +
+            '</div>';
+          }).join('') +
+        '</div>';
+      pages.push({ label: '૩. પ્રવાસ ફોટો શીટ', html: wrapPortraitPage(p3Body, signFooterHtml(ctx, 'પ્રવાસ કન્વીનર સહી', 3, totalPages)) });
+    }
+
+    const fname = 'Shala_Pravas_Completion_' + global.SS_PDF.cleanFilename(tour.tour_title || 'Tour') + '.pdf';
+    await global.SS_PDF.renderPagesToPdf(pages, fname, { orientation: 'portrait' });
+  }
+
   global.SS_TOUR_PDF = {
     DOC_CATALOG: DOC_CATALOG,
     STATE_GR_REF: STATE_GR_REF,
@@ -978,7 +1660,15 @@
     getScopeGu: getScopeGu,
     getModeGu: getModeGu,
     getDefaultAddressee: getDefaultAddressee,
+    makeQrDataUrl: makeQrDataUrl,
+    encodeStudentQrPayload: encodeStudentQrPayload,
+    decodeStudentQrPayload: decodeStudentQrPayload,
+    qrShortCode: qrShortCode,
     exportApprovalPackPdf: exportApprovalPackPdf,
-    exportBusSeatingPdf: exportBusSeatingPdf
+    exportBusSeatingPdf: exportBusSeatingPdf,
+    exportSeatStickersPdf: exportSeatStickersPdf,
+    exportStudentIdCardsPdf: exportStudentIdCardsPdf,
+    exportStaffDriverIdCardsPdf: exportStaffDriverIdCardsPdf,
+    exportCompletionPackPdf: exportCompletionPackPdf
   };
 })(window);
