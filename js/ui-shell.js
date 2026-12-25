@@ -262,6 +262,19 @@
     }
     currentRoute = safeRoute;
 
+    // Track most-used modules locally for Smart Quick Actions on Home
+    if (safeRoute !== 'home') {
+      try {
+        const u = (global.SS_AUTH && typeof global.SS_AUTH.getCurrentUdise === 'function' && global.SS_AUTH.getCurrentUdise())
+          || (global.SS_STORE && global.SS_STORE.getState() && global.SS_STORE.getState().udiseCode)
+          || 'local';
+        const uKey = (CFG.STORAGE_PREFIX || 'ss_suite_') + u + '_qa_usage_v1';
+        const counts = JSON.parse(localStorage.getItem(uKey) || '{}') || {};
+        counts[safeRoute] = (Number(counts[safeRoute]) || 0) + 1;
+        localStorage.setItem(uKey, JSON.stringify(counts));
+      } catch (e) { /* non-blocking */ }
+    }
+
     if (updateHash !== false) {
       const targetHash = '#' + safeRoute;
       if (global.location.hash !== targetHash) global.location.hash = targetHash;
