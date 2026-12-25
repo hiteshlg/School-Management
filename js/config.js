@@ -7,7 +7,7 @@
   const APP_CONFIG = Object.freeze({
     APP_NAME_EN: 'Secondary School Suite',
     APP_NAME_GU: 'માધ્યમિક શાળા વ્યવસ્થાપન',
-    VERSION: '2.6.0',
+    VERSION: '2.7.1',
 
     // Brand-new Supabase Project (completely separate from Shala Pravas)
     SUPABASE_URL: 'https://qjnvqyjsewvbonqaobna.supabase.co',
