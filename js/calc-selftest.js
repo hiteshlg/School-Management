@@ -1,5 +1,5 @@
 /* ==========================================================================
-   CORE CALCULATION SELF-TEST SUITE (v2.8.3 — 100% RAM-ISOLATED DIAGNOSTICS)
+   CORE CALCULATION SELF-TEST SUITE (v2.8.7 — 100% RAM-ISOLATED DIAGNOSTICS)
    Verifies Result Marks (Blank/0/AB/0.5/Grades/Rank), GR Tarij, Age on 31 July,
    Timetable Clash Detection, Auto-Proxy, Finance Ledger & Ops Attendance.
    Never reads or modifies live school data in localStorage or Supabase.
@@ -257,20 +257,27 @@
       return { pass: Boolean(d.allPassed), detail: d.passedCount + ' / ' + d.totalCount + ' passed' };
     });
 
-    // TEST 11: Academic-Year Rollover — Promotion & Historical Data Preservation
+    // TEST 11: Academic-Year Rollover — Promotion, Pass-Out, Bal Samiti & Historical Data Safety
     record('ay_rollover_preserve', 'Year-End Rollover: Promotion & Historical Data Safety', 'નવું વર્ષ રોલઓવર: બઢતી અને જૂના ડેટાની સુરક્ષા', function () {
       const oldAy = '2026-27';
       const newAy = '2027-28';
       const syn = {
         school: Object.assign({}, synSchool, { academic_year: oldAy }),
         classes: [
-          { id: 'c9', standard: '9', division: 'A', stream: '' },
-          { id: 'c10', standard: '10', division: 'A', stream: '' }
+          { id: 'c9',  standard: '9',  division: 'A', stream: '' },
+          { id: 'c10', standard: '10', division: 'A', stream: '' },
+          { id: 'c11', standard: '11', division: 'A', stream: 'Arts' },
+          { id: 'c12', standard: '12', division: 'A', stream: 'Arts' }
         ],
+        subjects: [],
+        class_subject_map: [],
+        att_holidays: [],
+        res_student_meta: [],
         students: [
-          { id: 's9', gr_no: '201', status: 'active', academic_year: oldAy, standard: '9', division: 'A', stream: '', class_id: 'c9', full_name_en: 'Std9 Student' },
-          { id: 's10', gr_no: '101', status: 'active', academic_year: oldAy, standard: '10', division: 'A', stream: '', class_id: 'c10', full_name_en: 'Std10 Student' },
-          { id: 'sLc', gr_no: '050', status: 'lc_issued', academic_year: oldAy, standard: '9', division: 'A', stream: '', class_id: 'c9', full_name_en: 'Left Student' }
+          { id: 's9',  gr_no: '201', status: 'active',    academic_year: oldAy, standard: '9',  division: 'A', stream: '',     class_id: 'c9',  full_name_en: 'Std9 Student' },
+          { id: 's10', gr_no: '101', status: 'active',    academic_year: oldAy, standard: '10', division: 'A', stream: '',     class_id: 'c10', full_name_en: 'Std10 Student' },
+          { id: 's11', gr_no: '301', status: 'active',    academic_year: oldAy, standard: '11', division: 'A', stream: 'Arts', class_id: 'c11', full_name_en: 'Std11 Student' },
+          { id: 'sLc', gr_no: '050', status: 'lc_issued', academic_year: oldAy, standard: '9',  division: 'A', stream: '',     class_id: 'c9',  full_name_en: 'Left Student' }
         ],
         res_marks: [
           { id: 'rm1', academic_year: oldAy, exam_type: 'annual', class_id: 'c9', student_id: 's9', subject_id: 'sub1', direct_obtained: 44, is_absent: false }
@@ -279,15 +286,15 @@
           { id: 'ad1', class_id: 'c9', att_date: '2026-08-12', entries: { s9: 'P', s10: 'P' } }
         ],
         fin_transactions: [
-          { id: 'ft1', tx_date: '2026-09-01', account_type: 'SMC', tx_type: 'RECEIPT', amount_paise: 500000 }
+          { id: 'ft1', tx_date: '2026-09-01', account_code: 'SMC', tx_type: 'RECEIPT', amount_paise: 500000 }
         ],
         bal_samitis: [
           { id: 'bs1', academic_year: oldAy, name: 'Swachhata', president_student_id: 's10', member_student_ids: ['s9'] }
         ]
       };
 
-      // Simulate exact Settings Step-2 Rollover in isolated RAM
-      const activeStus = syn.students.filter(function (x) { return x.status === 'active'; });
+      // Verify Settings Step-2 Rollover & Prev-Year Snapshot helper in isolated RAM
+      let snapOk = true;
       const nextStudents = syn.students.map(function (stu) {
         if (stu.status !== 'active') return stu;
         const sd = String(stu.standard || '');
@@ -296,45 +303,53 @@
         }
         if (sd === '9' || sd === '11') {
           const nextStd = sd === '9' ? '10' : '12';
-          const targetCls = syn.classes.find(function (c) { return String(c.standard) === nextStd && String(c.division || 'A') === (stu.division || 'A'); });
-          return Object.assign({}, stu, {
+          const div = stu.division || 'A';
+          const str = stu.stream || '';
+          const targetCls = syn.classes.find(function (c) {
+            return String(c.standard) === nextStd && String(c.division || 'A') === div && String(c.stream || '') === str;
+          }) || syn.classes.find(function (c) { return String(c.standard) === nextStd; }) || null;
+          const patch = {
             academic_year: newAy,
             standard: nextStd,
-            class_id: targetCls ? targetCls.id : stu.class_id
-          });
+            class_id: targetCls ? targetCls.id : stu.class_id,
+            division: targetCls ? (targetCls.division || div) : div
+          };
+          if (global.SS_OPS_CALC && typeof global.SS_OPS_CALC.computeStudentPrevYearSnapshot === 'function') {
+            const py = global.SS_OPS_CALC.computeStudentPrevYearSnapshot(syn, stu, oldAy);
+            if (!py || typeof py !== 'object') snapOk = false;
+          }
+          return Object.assign({}, stu, patch);
         }
         return stu;
       });
+
       const nextBal = syn.bal_samitis.map(function (bs) {
         return Object.assign({}, bs, { academic_year: newAy, president_student_id: null, member_student_ids: [] });
       });
+
       syn.students = nextStudents;
       syn.bal_samitis = nextBal;
       syn.school.academic_year = newAy;
 
-      // Also verify GR promotion calculator if available
-      let grPromoOk = true;
-      if (global.SS_GR_CALC && typeof global.SS_GR_CALC.computePromotionChanges === 'function') {
-        const preview = global.SS_GR_CALC.computePromotionChanges(activeStus, syn.classes, newAy);
-        grPromoOk = Array.isArray(preview) && preview.length >= 1;
-      }
-
-      const p9 = syn.students.find(function (x) { return x.id === 's9'; });
+      const p9  = syn.students.find(function (x) { return x.id === 's9'; });
       const p10 = syn.students.find(function (x) { return x.id === 's10'; });
+      const p11 = syn.students.find(function (x) { return x.id === 's11'; });
       const pLc = syn.students.find(function (x) { return x.id === 'sLc'; });
       const histIntact = syn.res_marks.length === 1 && syn.res_marks[0].academic_year === oldAy && syn.res_marks[0].direct_obtained === 44 &&
                          syn.att_student_daily.length === 1 && syn.fin_transactions.length === 1;
+
       const ok = Boolean(
-        p9 && p9.standard === '10' && p9.class_id === 'c10' && p9.academic_year === newAy && p9.status === 'active' &&
+        p9  && p9.standard === '10' && p9.class_id === 'c10' && p9.academic_year === newAy && p9.status === 'active' &&
+        p11 && p11.standard === '12' && p11.class_id === 'c12' && p11.academic_year === newAy && p11.status === 'active' &&
         p10 && p10.status === 'passed_out' &&
         pLc && pLc.status === 'lc_issued' && pLc.standard === '9' &&
-        syn.bal_samitis[0].academic_year === newAy && syn.bal_samitis[0].member_student_ids.length === 0 &&
+        syn.bal_samitis[0].academic_year === newAy && syn.bal_samitis[0].president_student_id === null && syn.bal_samitis[0].member_student_ids.length === 0 &&
         syn.school.academic_year === newAy &&
-        histIntact && grPromoOk
+        histIntact && snapOk
       );
       return {
         pass: ok,
-        detail: '9→10(' + (p9 && p9.standard) + '), 10→' + (p10 && p10.status) + ', LC=' + (pLc && pLc.status) + ', HistMarks/Att/Fin=' + (histIntact ? 'INTACT' : 'BROKEN')
+        detail: '9→' + (p9 && p9.standard) + ', 11→' + (p11 && p11.standard) + ', 10→' + (p10 && p10.status) + ', LC=' + (pLc && pLc.status) + ', Hist=' + (histIntact ? 'INTACT' : 'BROKEN')
       };
     });
 
