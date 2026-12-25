@@ -582,7 +582,8 @@
       { id: 'omr',        icon: '📷',  color: '#4F46E5', title: t('navOmr'),        pill: (st.omr_tests || []).length + (isGu ? ' ટેસ્ટ' : ' Tests') },
       { id: 'principal',  icon: '🎖️',  color: '#B45309', title: t('navPrincipal'),  pill: isGu ? 'નોટિસ & રજીસ્ટર' : 'Office Desk' },
       { id: 'reports',    icon: '📄',  color: '#7C3AED', title: t('navReports'),    pill: 'A4 PDF & Excel' },
-      { id: 'setting',    icon: '⚙️',  color: '#334155', title: t('navSetting'),    pill: school.academic_year || '2026-27' }
+      { id: 'setting',    icon: '⚙️',  color: '#334155', title: t('navSetting'),    pill: school.academic_year || '2026-27' },
+      { id: 'manual',     icon: '📖',  color: '#0F766E', title: isGu ? 'માર્ગદર્શિકા' : 'User Manual', pill: isGu ? 'GU / EN ગાઈડ' : 'Bilingual Guide' }
     ];
 
     container.innerHTML =
@@ -669,6 +670,7 @@
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="principal"><span>🎖️</span><span>' + esc(t('qaPrincipal')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="reports"><span>📄</span><span>' + esc(t('qaReports')) + '</span></button>' +
               '<button type="button" class="qa-btn qa-btn-soft" data-nav="setting"><span>🏫</span><span>' + esc(t('qaSettings')) + '</span></button>' +
+              '<button type="button" class="qa-btn qa-btn-soft" data-nav="manual"><span>📖</span><span>' + esc(isGu ? 'માર્ગદર્શિકા' : 'User Manual') + '</span></button>' +
             '</div>' +
           '</div>' +
         '</div>' +
