@@ -44,6 +44,7 @@
   let proxyDraftArrs = [];
   let proxyDraftNotes = '';
   let proxyLoadedDate = '';
+  let proxyReturnRoute = '';
   let leaveStaffFilter = 'ALL';
   let trainStaffFilter = 'ALL';
 
@@ -1682,6 +1683,7 @@
         '<td><div class="btn-row">' +
           '<button type="button" class="btn btn-teal btn-sm" data-lv-pdf="' + esc(lv.id) + '">📄 ' + (isGu ? 'અરજી PDF' : 'App PDF') + '</button>' +
           '<button type="button" class="btn btn-soft btn-sm" data-lv-sync="' + esc(lv.id) + '" title="' + (isGu ? 'સ્ટાફ હાજરી મસ્ટરમાં ઉમેરો' : 'Sync to Staff Muster') + '">🔄</button>' +
+          (lv.status !== 'REJECTED' ? '<button type="button" class="btn btn-outline btn-sm" data-lv-proxy="' + esc(lv.id) + '" title="' + (isGu ? 'આ તારીખની અવેજી (Proxy) ગોઠવો' : 'Arrange Proxy for this Date') + '">⚡ ' + (isGu ? 'પ્રોક્સી' : 'Proxy') + '</button>' : '') +
           '<button type="button" class="btn btn-danger-soft btn-sm" data-lv-del="' + esc(lv.id) + '">🗑️</button>' +
         '</div></td>' +
       '</tr>';
@@ -2117,6 +2119,9 @@
             '<div><h3 class="card-title"><span>🔄</span><span>' + (isGu ? 'દૈનિક ઓટો-પ્રોક્સી વ્યવસ્થા (Auto-Proxy)' : 'Daily Auto-Proxy Timetable Arrangement') + '</span></h3>' +
             '<p class="card-subtitle">' + (isGu ? 'ગેરહાજર શિક્ષકો પસંદ કરો — સિસ્ટમ આપમેળે ખાલી અને ઓછા તાસ ધરાવતા શિક્ષકોને અવેજી તાસ ફાળવશે.' : 'Pick absent teachers — auto-assigns free present teachers balanced by lowest daily load.') + '</p></div>' +
             '<div class="btn-row">' +
+              (proxyReturnRoute === 'attendance'
+                ? '<button type="button" id="btn-prx-back-att" class="btn btn-outline btn-sm">← ' + (isGu ? 'સ્ટાફ હાજરી' : 'Staff Muster') + '</button>'
+                : '') +
               '<input type="date" id="prx-date-inp" class="input-control" style="height:36px;width:auto;font-size:13px;" value="' + esc(proxyDateIso) + '" />' +
               '<span class="badge ' + (isSunday ? 'badge-danger' : 'badge-navy') + '">' + esc(dayLbl) + '</span>' +
             '</div>' +
@@ -2135,6 +2140,7 @@
               '<button type="button" id="btn-prx-save" class="btn btn-primary btn-sm">💾 ' + (isGu ? 'પ્રોક્સી સેવ કરો' : 'Save Arrangement') + '</button>' +
               '<button type="button" id="btn-prx-pdf" class="btn btn-soft btn-sm">📄 ' + (isGu ? 'પ્રોક્સી સ્લિપ PDF' : 'Proxy Slip PDF') + '</button>' +
               '<button type="button" id="btn-prx-wa" class="btn btn-outline btn-sm">📋 ' + (isGu ? 'WhatsApp કોપી' : 'Copy for WhatsApp') + '</button>' +
+              '<button type="button" id="btn-prx-wa-share" class="btn btn-outline btn-sm">💬 ' + (isGu ? 'WhatsApp શેર' : 'Share WhatsApp') + '</button>' +
             '</div>' +
 
             (proxyDraftArrs.length
@@ -2666,6 +2672,16 @@
         global.SS_UI.showToast(isGu ? (n + ' દિવસ સ્ટાફ હાજરી મસ્ટરમાં સિંક થયા!') : ('Synced ' + n + ' day(s) to Staff Muster!'), 'success');
       });
     });
+    container.querySelectorAll('[data-lv-proxy]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const lv = (st.staff_leaves || []).find(function (x) { return x.id === b.getAttribute('data-lv-proxy'); });
+        if (!lv) return;
+        const dt = String(lv.from_date || '').slice(0, 10);
+        const detected = global.SS_TIMETABLE ? global.SS_TIMETABLE.detectAbsentStaffForDate(st, dt) : [];
+        const merged = Array.from(new Set(detected.concat([lv.staff_id])));
+        openProxyForDate(dt, merged, { autoGenerate: true, fromRoute: '' });
+      });
+    });
     container.querySelectorAll('[data-lv-del]').forEach(function (b) {
       b.addEventListener('click', function () {
         const lid = b.getAttribute('data-lv-del');
@@ -2792,26 +2808,54 @@
         if (global.SS_V2_PDF) global.SS_V2_PDF.exportDailyProxySlipPdf(payload, st, rec, st.school, isGu ? 'gu' : 'en');
       });
     }
+    const btnPrxBackAtt = document.getElementById('btn-prx-back-att');
+    if (btnPrxBackAtt) {
+      btnPrxBackAtt.addEventListener('click', function () {
+        proxyReturnRoute = '';
+        if (global.SS_MOD_ATTENDANCE && typeof global.SS_MOD_ATTENDANCE.openForClass === 'function') {
+          global.SS_MOD_ATTENDANCE.openForClass('', 'staff');
+        } else if (global.SS_UI) {
+          global.SS_UI.navigateTo('attendance', true);
+        }
+      });
+    }
+
+    function buildProxyWaText() {
+      const ctx = global.SS_TIMETABLE.buildContext(st);
+      const lines = [
+        '🔄 ' + (isGu ? 'દૈનિક અવેજી (પ્રોક્સી) વ્યવસ્થા — ' : 'Daily Proxy Arrangement — ') + proxyDateIso,
+        (isGu ? 'ગેરહાજર: ' : 'Absent: ') + proxyAbsentIds.map(function (tid) { const t = ctx.staffById[tid]; return t ? pickBi(t.name_en, t.name_gu) : '—'; }).join(', '),
+        ''
+      ];
+      proxyDraftArrs.forEach(function (ar) {
+        const cls = ctx.clsById[ar.class_id];
+        const prx = ctx.staffById[ar.proxy_teacher_id];
+        lines.push('• ' + (ar.period_label || ('P' + (ar.period_idx + 1))) + ' | ' + (cls ? classLabel(cls, isGu) : '') + ' → ' + (prx ? pickBi(prx.name_en, prx.name_gu) : '—'));
+      });
+      if (proxyDraftNotes && proxyDraftNotes.trim()) {
+        lines.push('', (isGu ? 'નોંધ: ' : 'Note: ') + proxyDraftNotes.trim());
+      }
+      return lines.join('\n');
+    }
+
     const btnPrxWa = document.getElementById('btn-prx-wa');
     if (btnPrxWa) {
       btnPrxWa.addEventListener('click', async function () {
-        const ctx = global.SS_TIMETABLE.buildContext(st);
-        const lines = [
-          '🔄 ' + (isGu ? 'દૈનિક પ્રોક્સી વ્યવસ્થા — ' : 'Daily Proxy Arrangement — ') + proxyDateIso,
-          (isGu ? 'ગેરહાજર: ' : 'Absent: ') + proxyAbsentIds.map(function (tid) { const t = ctx.staffById[tid]; return t ? pickBi(t.name_en, t.name_gu) : '—'; }).join(', '),
-          ''
-        ];
-        proxyDraftArrs.forEach(function (ar) {
-          const cls = ctx.clsById[ar.class_id];
-          const prx = ctx.staffById[ar.proxy_teacher_id];
-          lines.push('• ' + (ar.period_label || ('P' + (ar.period_idx + 1))) + ' | ' + (cls ? classLabel(cls, isGu) : '') + ' → ' + (prx ? pickBi(prx.name_en, prx.name_gu) : '—'));
-        });
+        const txt = buildProxyWaText();
         if (navigator.clipboard) {
           try {
-            await navigator.clipboard.writeText(lines.join('\n'));
+            await navigator.clipboard.writeText(txt);
             global.SS_UI.showToast(isGu ? '📋 પ્રોક્સી યાદી WhatsApp માટે કોપી થઈ!' : '📋 Proxy list copied!', 'success');
           } catch (e) { /* ignore */ }
         }
+      });
+    }
+
+    const btnPrxWaShare = document.getElementById('btn-prx-wa-share');
+    if (btnPrxWaShare) {
+      btnPrxWaShare.addEventListener('click', function () {
+        const txt = buildProxyWaText();
+        window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank', 'noopener,noreferrer');
       });
     }
 
@@ -2822,10 +2866,57 @@
     activeSubTab = 'timetable';
     ttSubMode = 'grid';
     ttViewClassId = classId || 'all';
+    proxyReturnRoute = '';
     if (global.SS_UI && typeof global.SS_UI.navigateTo === 'function') {
       global.SS_UI.navigateTo('staff', true);
     }
   }
 
-  global.SS_MOD_STAFF = { render, resolveExamRule, openTimetableForClass };
+  function openProxyForDate(dateIso, absentStaffIds, opts) {
+    const o = opts || {};
+    const st = global.SS_STORE.getState();
+    const today = global.SS_OPS_CALC ? global.SS_OPS_CALC.todayIso() : new Date().toISOString().slice(0, 10);
+    const dt = String(dateIso || today).slice(0, 10);
+
+    viewMode = 'section';
+    activeSubTab = 'timetable';
+    ttSubMode = 'proxy';
+    proxyDateIso = dt;
+    proxyLoadedDate = dt;
+    proxyReturnRoute = o.fromRoute || '';
+
+    if (st) {
+      const saved = (st.tt_proxies || []).find(function (p) { return String(p.proxy_date || '').slice(0, 10) === dt; });
+      const incoming = Array.isArray(absentStaffIds) && absentStaffIds.length
+        ? Array.from(new Set(absentStaffIds.filter(Boolean)))
+        : (global.SS_TIMETABLE ? global.SS_TIMETABLE.detectAbsentStaffForDate(st, dt) : []);
+
+      proxyAbsentIds = incoming.slice();
+      proxyDraftNotes = saved ? (saved.notes || '') : '';
+
+      const savedIds = saved && Array.isArray(saved.absent_staff_ids) ? saved.absent_staff_ids.slice().sort().join(',') : '';
+      const curIds = proxyAbsentIds.slice().sort().join(',');
+
+      if (saved && Array.isArray(saved.arrangements) && saved.arrangements.length && savedIds === curIds) {
+        proxyDraftArrs = saved.arrangements.map(function (x) { return Object.assign({}, x); });
+      } else if (o.autoGenerate !== false && proxyAbsentIds.length > 0 && global.SS_TIMETABLE) {
+        const dayKey = global.SS_TIMETABLE.getDayKeyFromIso(dt);
+        if (dayKey !== 'Sunday') {
+          const rec = getOrInitTimetableRecord(st);
+          const res = global.SS_TIMETABLE.generateAutoProxies(st, rec, dt, proxyAbsentIds);
+          proxyDraftArrs = (res && res.ok && Array.isArray(res.arrangements)) ? res.arrangements : [];
+        } else {
+          proxyDraftArrs = [];
+        }
+      } else {
+        proxyDraftArrs = [];
+      }
+    }
+
+    if (global.SS_UI && typeof global.SS_UI.navigateTo === 'function') {
+      global.SS_UI.navigateTo('staff', true);
+    }
+  }
+
+  global.SS_MOD_STAFF = { render, resolveExamRule, openTimetableForClass, openProxyForDate };
 })(window);

@@ -212,6 +212,45 @@
     });
   }
 
+  function getAbsentStaffForDate(st, dateIso) {
+    const dt = String(dateIso || '').slice(0, 10);
+    const activeStaff = ((st && st.staff) || []).filter(function (t) { return t.is_active !== false; });
+    const dayRec = ((st && st.att_staff_daily) || []).find(function (r) {
+      return String(r.att_date || '').slice(0, 10) === dt;
+    });
+    const recs = (dayRec && dayRec.records) || {};
+    const leaves = (st && st.staff_leaves) || [];
+    const out = [];
+
+    activeStaff.forEach(function (t) {
+      const entry = recs[t.id];
+      const code = entry ? (typeof entry === 'string' ? entry : (entry.status || '')) : '';
+      if (code === 'P') return; // explicitly present in muster
+      if (code) {
+        out.push({ id: t.id, staff: t, code: code });
+        return;
+      }
+      // Fallback: active approved/pending leave covering dt
+      const lv = leaves.find(function (x) {
+        if (x.staff_id !== t.id || x.status === 'REJECTED') return false;
+        const fd = String(x.from_date || '').slice(0, 10);
+        const td = String(x.to_date || x.from_date || '').slice(0, 10);
+        return fd && dt >= fd && dt <= td;
+      });
+      if (lv) {
+        out.push({ id: t.id, staff: t, code: lv.leave_type || 'CL' });
+      }
+    });
+    return out;
+  }
+
+  function findSavedProxyForDate(st, dateIso) {
+    const dt = String(dateIso || '').slice(0, 10);
+    return ((st && st.tt_proxies) || []).find(function (p) {
+      return String(p.proxy_date || '').slice(0, 10) === dt;
+    }) || null;
+  }
+
   function classNameOf(cls, gu) {
     return global.SS_EXAM_CALC ? global.SS_EXAM_CALC.classLabel(cls, gu) : ('Std ' + cls.standard + '-' + cls.division);
   }
@@ -268,6 +307,15 @@
                 return '';
               })() +
               '<button type="button" class="hero-chip" data-att-act="open-sync-result" style="cursor:pointer;background:rgba(20,145,135,0.4);">🔄 ' + (gu ? 'ગુણપત્રકમાં હાજરી મોકલો' : 'Sync to Result Marksheet') + '</button>' +
+              (function () {
+                const absList = getAbsentStaffForDate(st, selectedDate);
+                if (!absList.length) return '';
+                const sp = findSavedProxyForDate(st, selectedDate);
+                const bg = sp ? 'rgba(22,163,74,0.38)' : 'rgba(245,158,11,0.42)';
+                return '<button type="button" class="hero-chip" data-att-act="jump-proxy" style="cursor:pointer;background:' + bg + ';">🔄 ' +
+                  (gu ? ('અવેજી (Proxy): ' + absList.length + ' સ્ટાફ' + (sp ? ' ✓' : '')) : ('Auto-Proxy: ' + absList.length + ' Staff' + (sp ? ' ✓' : ''))) +
+                '</button>';
+              })() +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -627,8 +675,36 @@
       '</tr>';
     }).join('');
 
+    const absentList = getAbsentStaffForDate(st, selectedDate);
+    const savedPrx = findSavedProxyForDate(st, selectedDate);
+    const savedPrxCnt = (savedPrx && Array.isArray(savedPrx.arrangements)) ? savedPrx.arrangements.length : 0;
+    const proxyBridgeBanner = absentList.length
+      ? ('<div style="padding:11px 14px;border-radius:14px;border:1.5px solid ' + (savedPrx ? '#16A34A' : '#D97706') + ';background:' + (savedPrx ? '#F0FDF4' : '#FFFBEB') + ';display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
+          '<div style="flex:1;min-width:210px;">' +
+            '<div style="font-size:13px;font-weight:700;color:' + (savedPrx ? '#166534' : '#92400E') + ';display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+              '<span>' + (savedPrx ? '✅' : '🔄') + '</span>' +
+              '<span>' + (gu ? ('ગેરહાજર / રજા સ્ટાફ (' + absentList.length + '):') : ('Absent / On-Leave Staff (' + absentList.length + '):')) + '</span>' +
+              (savedPrx
+                ? ('<span class="badge badge-success">' + (gu ? ('પ્રોક્સી સેવ (' + savedPrxCnt + ' તાસ)') : ('Proxy Saved (' + savedPrxCnt + ')')) + '</span>')
+                : ('<span class="badge badge-warn">' + (gu ? 'અવેજી બાકી' : 'Proxy Pending') + '</span>')) +
+            '</div>' +
+            '<div class="btn-row" style="margin-top:6px;">' +
+              absentList.map(function (a) {
+                return '<span class="badge badge-danger">' + esc(pickBi(a.staff.name_en, a.staff.name_gu)) + ' (' + esc(a.code) + ')</span>';
+              }).join('') +
+            '</div>' +
+          '</div>' +
+          '<button type="button" class="btn ' + (savedPrx ? 'btn-primary' : 'btn-teal') + ' btn-sm" data-att-act="jump-proxy" style="white-space:nowrap;">🔄 ' +
+            (savedPrx
+              ? (gu ? 'અવેજી (Proxy) જુઓ / સુધારો' : 'View / Edit Proxy')
+              : (gu ? 'આજની અવેજી (Proxy) ગોઠવો' : 'Arrange Auto-Proxy')) +
+          '</button>' +
+        '</div>')
+      : '';
+
     return '<div class="card">' + headBar + '<div class="card-pad stack-md">' +
       staffBanner +
+      proxyBridgeBanner +
       '<div class="btn-row" style="justify-content:space-between;"><span class="badge badge-navy">📅 ' + esc(calc.fmtDate(selectedDate)) + '</span>' +
       (canEdit
         ? '<button type="button" class="btn btn-teal btn-sm" data-att-act="staff-all-p">✅ ' + (gu ? 'બધા સ્ટાફ હાજર (All P)' : 'Mark All Staff P') + '</button>'
@@ -908,6 +984,14 @@
         });
         global.SS_UI.showToast(gu ? 'બધા સ્ટાફ હાજર (P)!' : 'All staff marked Present!', 'success');
         refresh();
+      }
+      else if (act === 'jump-proxy') {
+        const absIds = getAbsentStaffForDate(st, selectedDate).map(function (x) { return x.id; });
+        if (global.SS_MOD_STAFF && typeof global.SS_MOD_STAFF.openProxyForDate === 'function') {
+          global.SS_MOD_STAFF.openProxyForDate(selectedDate, absIds, { autoGenerate: true, fromRoute: 'attendance' });
+        } else if (global.SS_UI) {
+          global.SS_UI.navigateTo('staff', true);
+        }
       }
       else if (act === 'open-hol') { openHolidayModal(); }
       else if (act === 'del-hol') {
