@@ -1,18 +1,22 @@
 /* ==========================================================================
-   SCHOOL SUITE PWA SERVICE WORKER (v2.4.0)
-   - STRICT BYPASS for Supabase Auth, REST, Storage & all non-GET requests
-     so live online cloud sync behaves 100% identically to the live website.
-   - Network-First for App Shell (index.html, css/*, js/*) so GitHub/Netlify
-     updates load immediately when online, with seamless offline fallback.
-   - Stale-While-Revalidate for static CDNs (Anek Gujarati fonts, jsPDF, XLSX).
+   SHALA SANCHALAN SUITE — NETWORK-FIRST OFFLINE-READY SERVICE WORKER (v2.7.1)
+   - Never caches Supabase API calls (live cloud sync stays 100% direct)
+   - Network-First with HTTP cache bypass ('no-cache') for HTML / JS / CSS
+     so mobile PWAs ALWAYS pick up GitHub/Netlify pushes immediately online,
+     falling back smoothly to local cache when offline.
+   - Cache-First for Google Fonts & CDN vendor libraries (jsPDF, html2canvas, XLSX).
+   - Resilient install (individual cache fetch so 1 missing icon never breaks SW).
    ========================================================================== */
-const CACHE_NAME = 'ss-suite-shell-v2.4.0';
-const APP_SHELL = [
+'use strict';
+
+const APP_CACHE    = 'ss-suite-app-v2.7.1';
+const FONT_CACHE   = 'ss-suite-fonts-v1';
+const VENDOR_CACHE = 'ss-suite-vendor-v1';
+
+const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './assets/icon-192.png',
-  './assets/icon-512.png',
   './css/tokens.css',
   './css/layout.css',
   './css/components.css',
@@ -38,6 +42,7 @@ const APP_SHELL = [
   './js/pdf-v2.js',
   './js/pdf-committees.js',
   './js/pdf-phase11.js',
+  './js/pdf-tour.js',
   './js/modules/mod-home.js',
   './js/modules/mod-attendance.js',
   './js/modules/mod-class-mgmt.js',
@@ -48,17 +53,31 @@ const APP_SHELL = [
   './js/modules/mod-finance.js',
   './js/modules/mod-committees.js',
   './js/modules/mod-activities.js',
+  './js/modules/mod-tour.js',
   './js/modules/mod-omr.js',
   './js/modules/mod-principal.js',
   './js/modules/mod-reports.js',
   './js/modules/mod-setting.js',
-  './js/ui-shell.js'
+  './js/ui-shell.js',
+  './assets/icon-192.png'
+];
+
+const VENDOR_ORIGINS = [
+  'https://cdn.jsdelivr.net',
+  'https://cdnjs.cloudflare.com',
+  'https://cdn.sheetjs.com'
 ];
 
 self.addEventListener('install', function (event) {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(function (cache) {
-      return Promise.allSettled(APP_SHELL.map(function (url) { return cache.add(url); }));
+    caches.open(APP_CACHE).then(function (cache) {
+      return Promise.all(CORE_ASSETS.map(function (url) {
+        return fetch(new Request(url, { cache: 'no-cache' }))
+          .then(function (res) {
+            if (res && res.ok) return cache.put(url, res);
+          })
+          .catch(function () { /* non-blocking if offline or optional icon missing */ });
+      }));
     }).then(function () {
       return self.skipWaiting();
     })
@@ -68,67 +87,97 @@ self.addEventListener('install', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.map(function (k) {
-        if (k !== CACHE_NAME) return caches.delete(k);
-        return Promise.resolve();
-      }));
+      return Promise.all(
+        keys
+          .filter(function (k) { return k !== APP_CACHE && k !== FONT_CACHE && k !== VENDOR_CACHE; })
+          .map(function (k) { return caches.delete(k); })
+      );
     }).then(function () {
       return self.clients.claim();
     })
   );
 });
 
+self.addEventListener('message', function (event) {
+  if (!event.data) return;
+  if (event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  } else if (event.data.type === 'CLEAR_APP_CACHE') {
+    event.waitUntil(
+      caches.delete(APP_CACHE).then(function () {
+        if (event.ports && event.ports[0]) event.ports[0].postMessage({ cleared: true });
+      })
+    );
+  }
+});
+
 self.addEventListener('fetch', function (event) {
   const req = event.request;
-  if (!req || req.method !== 'GET') return;
+  if (req.method !== 'GET') return;
 
-  let url;
-  try { url = new URL(req.url); } catch (e) { return; }
+  const url = new URL(req.url);
 
-  // STRICT BYPASS: Never intercept Supabase Auth, DB REST, Realtime, or Storage
+  // 1. Never intercept Supabase cloud API, auth, or storage calls
   if (url.hostname.indexOf('supabase.co') !== -1 || url.hostname.indexOf('supabase.in') !== -1) {
     return;
   }
 
-  // Same-origin App Shell -> Network-First (always fresh when online, cached offline)
-  if (url.origin === self.location.origin) {
+  // 2. Google Fonts: Cache-First with network warm-up
+  if (url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com') {
     event.respondWith(
-      fetch(req).then(function (networkResp) {
-        if (networkResp && networkResp.ok) {
-          const clone = networkResp.clone();
-          caches.open(CACHE_NAME).then(function (cache) { cache.put(req, clone); });
+      caches.open(FONT_CACHE).then(async function (cache) {
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        try {
+          const fresh = await fetch(req);
+          if (fresh && (fresh.ok || fresh.type === 'opaque')) cache.put(req, fresh.clone());
+          return fresh;
+        } catch (err) {
+          return cached || Response.error();
         }
-        return networkResp;
-      }).catch(function () {
-        return caches.match(req).then(function (cached) {
-          if (cached) return cached;
-          if (req.mode === 'navigate') return caches.match('./index.html');
-          return new Response('', { status: 503, statusText: 'Offline' });
-        });
       })
     );
     return;
   }
 
-  // Static CDN libs & Google Fonts -> Stale-While-Revalidate
-  const isCdn = (
-    url.hostname.indexOf('fonts.googleapis.com') !== -1 ||
-    url.hostname.indexOf('fonts.gstatic.com') !== -1 ||
-    url.hostname.indexOf('cdnjs.cloudflare.com') !== -1 ||
-    url.hostname.indexOf('cdn.jsdelivr.net') !== -1
-  );
-  if (isCdn) {
+  // 3. Vendor CDN Libraries (Supabase JS, html2canvas, jsPDF, XLSX): Cache-First
+  if (VENDOR_ORIGINS.indexOf(url.origin) !== -1) {
     event.respondWith(
-      caches.match(req).then(function (cached) {
-        const fetchPromise = fetch(req).then(function (netResp) {
-          if (netResp && (netResp.ok || netResp.type === 'opaque')) {
-            const clone = netResp.clone();
-            caches.open(CACHE_NAME).then(function (cache) { cache.put(req, clone); });
-          }
-          return netResp;
-        }).catch(function () { return cached; });
-        return cached || fetchPromise;
+      caches.open(VENDOR_CACHE).then(async function (cache) {
+        const cached = await cache.match(req);
+        if (cached) return cached;
+        try {
+          const fresh = await fetch(req);
+          if (fresh && (fresh.ok || fresh.type === 'opaque')) cache.put(req, fresh.clone());
+          return fresh;
+        } catch (err) {
+          return cached || Response.error();
+        }
       })
+    );
+    return;
+  }
+
+  // 4. Same-Origin App Files (HTML, JS, CSS, JSON): Strict Network-First (bypass HTTP disk cache)
+  if (url.origin === self.location.origin) {
+    event.respondWith(
+      fetch(new Request(req, { cache: 'no-cache' }))
+        .then(function (res) {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(APP_CACHE).then(function (cache) { cache.put(req, copy); });
+          }
+          return res;
+        })
+        .catch(async function () {
+          const cached = await caches.match(req, { ignoreSearch: true });
+          if (cached) return cached;
+          if (req.mode === 'navigate') {
+            const fallback = await caches.match('./index.html');
+            if (fallback) return fallback;
+          }
+          return Response.error();
+        })
     );
   }
 });

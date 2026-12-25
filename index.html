@@ -502,8 +502,34 @@
   <script src="./js/ui-shell.js"></script>
   <script>
     (function () {
+      var swReg = null;
+      var updateReady = false;
+      var hadController = Boolean(navigator.serviceWorker && navigator.serviceWorker.controller);
+
+      function showUpdateBanner() {
+        updateReady = true;
+        window.dispatchEvent(new CustomEvent('ss-pwa-changed'));
+        if (document.getElementById('ss-pwa-update-bar')) return;
+        var isGu = !window.SS_I18N || window.SS_I18N.getLang() === 'gu';
+        var bar = document.createElement('div');
+        bar.id = 'ss-pwa-update-bar';
+        bar.style.cssText = 'position:fixed;left:50%;bottom:74px;transform:translateX(-50%);z-index:95;background:#1E3A5F;color:#FFFFFF;padding:10px 14px;border-radius:999px;box-shadow:0 10px 28px rgba(15,23,42,0.28);display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;max-width:92vw;border:1.5px solid #2DD4BF;';
+        bar.innerHTML =
+          '<span>✨ ' + (isGu ? 'નવું અપડેટ તૈયાર છે!' : 'New app update ready!') + '</span>' +
+          '<button type="button" id="ss-pwa-apply-btn" style="background:#0F766E;color:#FFFFFF;border:none;border-radius:999px;padding:6px 13px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;">🔄 ' + (isGu ? 'અપડેટ કરો' : 'Reload') + '</button>' +
+          '<button type="button" id="ss-pwa-dismiss-btn" aria-label="Close" style="background:transparent;color:#CBD5E1;border:none;font-size:16px;cursor:pointer;padding:0 4px;">&times;</button>';
+        document.body.appendChild(bar);
+        document.getElementById('ss-pwa-apply-btn').addEventListener('click', function () {
+          window.SS_PWA.applyUpdate();
+        });
+        document.getElementById('ss-pwa-dismiss-btn').addEventListener('click', function () {
+          bar.remove();
+        });
+      }
+
       window.SS_PWA = {
         deferredPrompt: null,
+        isUpdateReady: function () { return updateReady; },
         isInstalled: function () {
           return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
         },
@@ -514,8 +540,47 @@
           this.deferredPrompt = null;
           window.dispatchEvent(new CustomEvent('ss-pwa-changed'));
           return choice && choice.outcome === 'accepted';
+        },
+        checkForUpdate: async function () {
+          if (!('serviceWorker' in navigator)) return false;
+          try {
+            var reg = swReg || await navigator.serviceWorker.getRegistration('./sw.js') || await navigator.serviceWorker.getRegistration();
+            if (!reg) return false;
+            await reg.update();
+            if (reg.waiting) { showUpdateBanner(); return true; }
+            return updateReady;
+          } catch (err) {
+            return false;
+          }
+        },
+        applyUpdate: function () {
+          if (swReg && swReg.waiting) {
+            swReg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          }
+          setTimeout(function () { window.location.reload(); }, 180);
+        },
+        forceRefresh: async function () {
+          try {
+            if ('caches' in window) {
+              var keys = await caches.keys();
+              for (var i = 0; i < keys.length; i++) {
+                if (keys[i].indexOf('ss-suite-app') === 0 || keys[i].indexOf('ss-suite-v') === 0) {
+                  await caches.delete(keys[i]);
+                }
+              }
+            }
+            if ('serviceWorker' in navigator) {
+              var regs = await navigator.serviceWorker.getRegistrations();
+              for (var j = 0; j < regs.length; j++) {
+                await regs[j].update();
+                if (regs[j].waiting) regs[j].waiting.postMessage({ type: 'SKIP_WAITING' });
+              }
+            }
+          } catch (err) { /* ignore offline error */ }
+          window.location.reload();
         }
       };
+
       window.addEventListener('beforeinstallprompt', function (e) {
         e.preventDefault();
         window.SS_PWA.deferredPrompt = e;
@@ -525,11 +590,38 @@
         window.SS_PWA.deferredPrompt = null;
         window.dispatchEvent(new CustomEvent('ss-pwa-changed'));
       });
+
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js').catch(function (err) {
+          navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+            swReg = reg;
+            if (reg.waiting && hadController) showUpdateBanner();
+            reg.addEventListener('updatefound', function () {
+              var newWorker = reg.installing;
+              if (!newWorker) return;
+              newWorker.addEventListener('statechange', function () {
+                if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                  showUpdateBanner();
+                }
+              });
+            });
+          }).catch(function (err) {
             console.warn('PWA SW registration skipped:', err);
           });
+        });
+
+        navigator.serviceWorker.addEventListener('controllerchange', function () {
+          if (hadController) showUpdateBanner();
+        });
+
+        // Silently check for fresh SW whenever user returns to app or reconnects
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible' && navigator.onLine) {
+            window.SS_PWA.checkForUpdate();
+          }
+        });
+        window.addEventListener('online', function () {
+          window.SS_PWA.checkForUpdate();
         });
       }
     })();
