@@ -712,6 +712,19 @@
           kv(isGu ? 'ચાઈલ્ડ UID' : 'Child UID', s.child_uid || '', s.child_uid || '') +
           kv(isGu ? 'ગામ / સરનામું' : 'Address', [s.village, s.address].filter(Boolean).join(', ')) +
         '</div>' +
+        (function () {
+          const awards = (st.act_awards || []).filter(function (aw) { return aw.student_id === s.id; });
+          if (!awards.length) return '';
+          return '<div class="sub-box stack-sm">' +
+            '<div style="font-size:12.5px;font-weight:700;color:var(--navy-800);">🏆 ' + (isGu ? ('શાળા સિદ્ધિઓ અને પુરસ્કાર (' + awards.length + ')') : ('School Achievements & Awards (' + awards.length + ')')) + '</div>' +
+            '<div class="btn-row">' +
+              awards.map(function (aw) {
+                const lbl = [aw.position || aw.rank, aw.competition_name || aw.award_title || aw.event_name, aw.level].filter(Boolean).join(' • ');
+                return '<span class="badge badge-warn" style="font-size:11px;">🏅 ' + esc(lbl || (isGu ? 'પુરસ્કાર' : 'Award')) + '</span>';
+              }).join('') +
+            '</div>' +
+          '</div>';
+        })() +
       '</div>';
 
     const foot =

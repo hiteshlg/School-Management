@@ -245,6 +245,13 @@
                   '<span class="hero-chip">' + esc(rollStatus) + '</span>' +
                   '<span class="hero-chip">👨‍🏫 ' + esc(snap.teacher ? pickBi(snap.teacher.name_en, snap.teacher.name_gu) : (gu ? 'વર્ગ શિક્ષક બાકી' : 'No Class Teacher')) + '</span>' +
                   '<button type="button" class="hero-chip" data-cm-act="open-perf" style="cursor:pointer;background:rgba(245,158,11,0.34);">⭐ ' + (gu ? 'વર્ગ ગ્રેડિંગ નોંધો' : 'Rate Class') + '</button>' +
+                  (function () {
+                    if (!global.SS_ANALYTICS || !global.SS_ANALYTICS.getClassMissingSummary) return '';
+                    const ms = global.SS_ANALYTICS.getClassMissingSummary(st, selectedClassId, gu);
+                    return '<button type="button" class="hero-chip" data-cm-act="open-missing-docs" style="cursor:pointer;background:' + (ms.incompleteCount > 0 ? 'rgba(220,38,38,0.38)' : 'rgba(22,163,74,0.32)') + ';">📂 ' +
+                      (ms.incompleteCount > 0 ? (gu ? ('ખૂટતી વિગત: ' + ms.incompleteCount) : ('Missing Docs: ' + ms.incompleteCount)) : (gu ? 'ડોક્યુમેન્ટ: 100% ✓' : 'Docs: 100% ✓')) +
+                    '</button>';
+                  })() +
                 '</div>')
               : '') +
           '</div>' +
@@ -835,6 +842,9 @@
       else if (act === 'filter-log') { logTypeFilter = val; refresh(); }
       else if (act === 'open-autoroll' && snap) { openAutoRollModal(snap); }
       else if (act === 'open-perf') { openPerfModal(); }
+      else if (act === 'open-missing-docs' && snap && global.SS_ANALYTICS) {
+        global.SS_ANALYTICS.openClassMissingDocsModal(st, selectedClassId, classNameOf(snap.cls, gu));
+      }
       else if (act === 'open-note') { openNoteModal(val || 'LOG', ''); }
       else if (act === 'open-note-stu') { openNoteModal('PARENT_CALL', id); }
       else if (act === 'edit-stu-gr') {

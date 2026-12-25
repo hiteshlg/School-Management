@@ -119,7 +119,8 @@
       { id: 'finance',   icon: '💰', color: '#D97706', count: 8,  label: isGu ? 'હિસાબ અને બિલ' : 'Accounts & Bills' },
       { id: 'ops',       icon: '✅', color: '#15803D', count: 8,  label: isGu ? 'હાજરી, ક્લાસ & આચાર્ય' : 'Attendance, Class & Principal' },
       { id: 'comm',      icon: '🤝', color: '#0369A1', count: 6,  label: isGu ? 'સમિતિ & સભા' : 'Committees & SMC' },
-      { id: 'act_omr',   icon: '🎉', color: '#BE123C', count: 7,  label: isGu ? 'પ્રવૃત્તિ & OMR' : 'Activities & OMR' }
+      { id: 'act_omr',   icon: '🎉', color: '#BE123C', count: 7,  label: isGu ? 'પ્રવૃત્તિ & OMR' : 'Activities & OMR' },
+      { id: 'smart',     icon: '🎯', color: '#0D9488', count: 3,  label: isGu ? 'UDISE+, કસ્ટમ & ઉપચાર' : 'UDISE+, Custom & Radar' }
     ];
 
     if (viewMode === 'hub') {
@@ -165,6 +166,7 @@
     else if (activeTab === 'finance') bodyHtml = renderFinanceReports(st, isGu, esc);
     else if (activeTab === 'ops') bodyHtml = renderOpsReports(st, isGu, esc);
     else if (activeTab === 'comm') bodyHtml = renderCommitteesReports(st, isGu, esc);
+    else if (activeTab === 'smart') bodyHtml = (global.SS_ANALYTICS ? global.SS_ANALYTICS.renderSmartReportsTab(st, isGu) : '');
     else bodyHtml = renderActivitiesOmrReports(st, isGu, esc);
 
     container.innerHTML =
@@ -1567,6 +1569,11 @@
       const t = getSelOmrTest();
       if (t && global.SS_EXCEL && global.SS_EXCEL.exportOmrWorkbook) global.SS_EXCEL.exportOmrWorkbook(st, t, lang);
     });
+
+    /* --- TAB 9: SMART ANALYTICS, CUSTOM COLUMN-PICKER & UDISE+ --- */
+    if (activeTab === 'smart' && global.SS_ANALYTICS && typeof global.SS_ANALYTICS.bindSmartReportsEvents === 'function') {
+      global.SS_ANALYTICS.bindSmartReportsEvents(container, st, isGu, function () { render(container); });
+    }
   }
 
   global.SS_MOD_REPORTS = { render, openForStudent, openForClass };
