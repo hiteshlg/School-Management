@@ -8,7 +8,35 @@
 (function (global) {
   'use strict';
 
+  let viewMode = 'hub'; // 'hub' | 'section'
   let activeTab = 'smc_members'; // smc_members | smc_tharav | smc_plan | bal_samiti | pta
+
+  const BAL_TILE_COLORS = [
+    '#1E3A5F', '#0F766E', '#2563EB', '#7C3AED',
+    '#D97706', '#15803D', '#BE123C', '#0369A1',
+    '#4F46E5', '#C2410C'
+  ];
+
+  function ensureCommHubStyles() {
+    if (document.getElementById('cm2-hub-inline-css')) return;
+    const style = document.createElement('style');
+    style.id = 'cm2-hub-inline-css';
+    style.textContent =
+      '.cm2-ws-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 16px;border-radius:16px;background:linear-gradient(135deg,#1E3A5F 0%,#0F766E 100%);color:#FFFFFF;box-shadow:0 4px 14px rgba(30,58,95,0.14);}' +
+      '.cm2-ws-title{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:#FFFFFF;margin:0;line-height:1.25;}' +
+      '.cm2-ws-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;}' +
+      '.cm2-ws-select{height:36px;border-radius:10px;border:none;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;min-width:170px;max-width:250px;cursor:pointer;}' +
+      '.cm2-hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:18px;}' +
+      '.cm2-hub-tile{appearance:none;background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:18px;padding:24px 16px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;cursor:pointer;transition:transform 0.16s ease,box-shadow 0.16s ease,border-color 0.16s ease;font-family:inherit;min-height:186px;}' +
+      '.cm2-hub-tile:hover{transform:translateY(-3px);border-color:#1E3A5F;box-shadow:0 10px 24px rgba(30,58,95,0.10);}' +
+      '.cm2-hub-tile:active{transform:translateY(0);}' +
+      '.cm2-hub-circle{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;line-height:1;box-shadow:0 6px 14px rgba(15,23,42,0.12);flex-shrink:0;}' +
+      '.cm2-hub-name{font-size:14.5px;font-weight:700;color:#1E3A5F;line-height:1.35;}' +
+      '.cm2-hub-count{font-size:12px;font-weight:600;color:#0F766E;background:#F0FDFA;border:1px solid #CCFBF1;padding:3px 11px;border-radius:999px;font-variant-numeric:tabular-nums;}' +
+      '@media (max-width:640px){.cm2-ws-bar{padding:10px 12px;gap:8px;}.cm2-ws-title{display:none;}.cm2-ws-controls{width:100%;}.cm2-ws-select{flex:1;min-width:0;max-width:none;}}' +
+      '@media (max-width:540px){.cm2-hub-grid{grid-template-columns:repeat(2,1fr);gap:12px;}.cm2-hub-tile{padding:18px 10px 16px;min-height:164px;gap:9px;}.cm2-hub-circle{width:56px;height:56px;font-size:24px;}.cm2-hub-name{font-size:13.2px;}}';
+    document.head.appendChild(style);
+  }
   let hostEl = null;
   let activeBalId = null;
   let activeBalSection = 'register'; // 'register' | 'meetings'
@@ -341,24 +369,82 @@
   /* ---------- MAIN RENDER ---------- */
   function render(container) {
     hostEl = container;
+    ensureCommHubStyles();
     const st = global.SS_STORE.getState();
     if (!st) return;
 
     const gu = isGu();
     const smc = getSmcStats(st);
+    const locked = isSmcLocked(st);
     const resCnt = (st.smc_resolutions || []).length;
+    const meetCnt = (st.smc_meetings || []).length;
     const planCnt = (st.smc_work_plan || []).length;
     const balCnt = (st.bal_samitis || []).length;
     const ptaCnt = (st.pta_meetings || []).length;
 
     const tabs = [
-      { id: 'smc_members', icon: '🤝', label: gu ? 'SMC સભ્યો' : 'SMC Members', count: smc.total },
-      { id: 'smc_tharav',  icon: '📜', label: gu ? 'SMC સભા & ઠરાવ બુક' : 'SMC & ઠરાવ બુક', count: resCnt },
-      { id: 'smc_plan',    icon: '📋', label: gu ? 'વાર્ષિક આયોજન (SDP)' : 'Annual Plan (SDP)', count: planCnt },
-      { id: 'bal_samiti',  icon: '🧒', label: gu ? 'બાળ સમિતિઓ' : 'Bal Samiti', count: balCnt },
-      { id: 'pta',         icon: '👨‍👩‍👧', label: gu ? 'વાલી સભા (PTA)' : 'Parent Meetings', count: ptaCnt }
+      {
+        id: 'smc_members', icon: '🤝', color: '#1E3A5F',
+        label: gu ? 'SMC સભ્યો' : 'SMC Members',
+        pill: (locked ? '🔒 ' : '') + smc.total + ' ' + (gu ? 'સભ્યો' : 'Members')
+      },
+      {
+        id: 'smc_tharav', icon: '📜', color: '#0F766E',
+        label: gu ? 'SMC સભા & ઠરાવ બુક' : 'SMC & ઠરાવ બુક',
+        pill: resCnt + ' ' + (gu ? 'ઠરાવ' : 'Res.') + (meetCnt ? (' • ' + meetCnt + ' ' + (gu ? 'સભા' : 'Mtg')) : '')
+      },
+      {
+        id: 'smc_plan', icon: '📋', color: '#2563EB',
+        label: gu ? 'વાર્ષિક આયોજન (SDP)' : 'Annual Plan (SDP)',
+        pill: planCnt + ' ' + (gu ? 'કાર્યો' : 'Items')
+      },
+      {
+        id: 'bal_samiti', icon: '🧒', color: '#7C3AED',
+        label: gu ? 'બાળ સમિતિઓ' : 'Bal Samiti',
+        pill: balCnt + ' ' + (gu ? 'સમિતિઓ' : 'Committees')
+      },
+      {
+        id: 'pta', icon: '👨‍👩‍👧', color: '#D97706',
+        label: gu ? 'વાલી સભા (PTA)' : 'Parent Meetings',
+        pill: ptaCnt + ' ' + (gu ? 'સભા' : 'Meetings')
+      }
     ];
 
+    if (viewMode === 'hub') {
+      const hubTilesHtml = tabs.map(function (tb) {
+        return '<button type="button" class="cm2-hub-tile" data-cm2-act="open-sec" data-val="' + tb.id + '">' +
+          '<div class="cm2-hub-circle" style="background:' + tb.color + ';">' + tb.icon + '</div>' +
+          '<div class="cm2-hub-name">' + esc(tb.label) + '</div>' +
+          '<div class="cm2-hub-count">' + esc(tb.pill) + '</div>' +
+        '</button>';
+      }).join('');
+
+      container.innerHTML =
+        '<div class="stack-lg">' +
+          '<div class="cm2-ws-bar" style="padding:14px 16px;">' +
+            '<div style="display:flex;align-items:center;gap:8px;min-width:0;">' +
+              '<span style="font-size:20px;line-height:1;">🤝</span>' +
+              '<h2 style="margin:0;font-size:16px;font-weight:700;color:#FFFFFF;line-height:1.25;">' + (gu ? 'સમિતિ અને સભા સંચાલન' : 'Committees & Meetings') + '</h2>' +
+            '</div>' +
+            '<button type="button" class="btn btn-white-hero btn-sm" data-cm2-act="xl-comm" style="white-space:nowrap;">📊 ' + (gu ? 'Excel' : 'Export Excel') + '</button>' +
+          '</div>' +
+
+          '<div class="card">' +
+            '<div class="card-head">' +
+              '<div><h3 class="card-title"><span>📚</span><span>' + (gu ? 'સમિતિ વિભાગ પસંદ કરો (' + tabs.length + ' વિભાગ)' : 'Select Section (' + tabs.length + ' Sections)') + '</span></h3></div>' +
+              '<span class="badge badge-teal">SMC &bull; ' + (gu ? 'બાળ સમિતિ' : 'Bal Samiti') + ' &bull; PTA</span>' +
+            '</div>' +
+            '<div class="card-pad">' +
+              '<div class="cm2-hub-grid">' + hubTilesHtml + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+
+      bindEvents(container);
+      return;
+    }
+
+    const activeSec = tabs.find(function (tb) { return tb.id === activeTab; }) || tabs[0];
     let body = '';
     if (activeTab === 'smc_members') body = buildSmcMembersHtml(st, smc, gu);
     else if (activeTab === 'smc_tharav') body = buildSmcTharavHtml(st, smc, gu);
@@ -368,40 +454,17 @@
 
     container.innerHTML =
       '<div class="stack-lg">' +
-        '<div class="hero-banner">' +
-          '<div class="hero-inner">' +
-            '<div class="hero-top-row">' +
-              '<div style="min-width:0;flex:1;">' +
-                '<h2 class="hero-banner-title"><span>🤝</span><span>' + (gu ? 'સમિતિ અને સભા સંચાલન (SMC, બાળ સમિતિ & વાલી સભા)' : 'Committees & Meetings (SMC, Bal Samiti & PTA)') + '</span></h2>' +
-                '<p class="hero-banner-sub">' + (gu ? 'SMC સભ્ય રજીસ્ટર, સત્તાવાર ઠરાવ બુક, વાર્ષિક આયોજન, GR આધારિત બાળ સમિતિઓ અને વાલી સભા હાજરી પત્રકો.' : 'SMC member register, official ઠરાવ બુક (Resolution Book), annual SDP, GR-linked Bal Samitis & Parent meetings.') + '</p>' +
-              '</div>' +
-              '<button type="button" class="btn btn-white-hero" data-cm2-act="xl-comm">📊 ' + (gu ? 'સંપૂર્ણ Excel' : 'Export Excel') + '</button>' +
-            '</div>' +
-            '<div class="hero-pills-row">' +
-              '<button type="button" class="hero-chip" data-cm2-act="open-smc-mem" style="cursor:pointer;">➕ ' + (gu ? 'SMC સભ્ય' : 'SMC Member') + '</button>' +
-              '<button type="button" class="hero-chip" data-cm2-act="open-smc-res" style="cursor:pointer;background:rgba(20,145,135,0.4);">📜 ' + (gu ? 'નવો ઠરાવ' : 'New Resolution') + '</button>' +
-              '<button type="button" class="hero-chip" data-cm2-act="open-bal" style="cursor:pointer;">🧒 ' + (gu ? 'બાળ સમિતિ' : 'Bal Samiti') + '</button>' +
-              '<button type="button" class="hero-chip" data-cm2-act="open-pta" style="cursor:pointer;">👨‍👩‍👧 ' + (gu ? 'વાલી સભા' : 'Parent Meeting') + '</button>' +
-            '</div>' +
+        '<div class="cm2-ws-bar">' +
+          '<h2 class="cm2-ws-title"><span>' + activeSec.icon + '</span><span>' + esc(activeSec.label) + '</span></h2>' +
+          '<div class="cm2-ws-controls">' +
+            '<button type="button" class="btn btn-white-hero btn-sm" data-cm2-act="back-hub" style="white-space:nowrap;flex-shrink:0;">← ' + (gu ? 'બધી સમિતિઓ' : 'All Committees') + '</button>' +
+            '<select id="cm2-sec-switch" class="cm2-ws-select">' +
+              tabs.map(function (tb) {
+                return '<option value="' + tb.id + '"' + (tb.id === activeTab ? ' selected' : '') + '>' + tb.icon + ' ' + esc(tb.label) + '</option>';
+              }).join('') +
+            '</select>' +
           '</div>' +
         '</div>' +
-
-        '<div class="grid-kpi">' +
-          '<button type="button" class="kpi-card accent-navy" data-cm2-act="tab" data-val="smc_members"><div class="kpi-top"><span class="kpi-label">' + (gu ? 'SMC સભ્યો' : 'SMC Members') + '</span><span class="kpi-emoji-badge kpi-bg-navy">🤝</span></div><div class="kpi-value fin-num">' + smc.total + '</div><div class="kpi-sub">' + (gu ? ('મહિલા: ' + smc.womenPct + '% • વાલી: ' + smc.parentPct + '%') : ('Women: ' + smc.womenPct + '% • Parents: ' + smc.parentPct + '%')) + '</div></button>' +
-          '<button type="button" class="kpi-card accent-teal" data-cm2-act="tab" data-val="smc_tharav"><div class="kpi-top"><span class="kpi-label">' + (gu ? 'SMC સભા / ઠરાવ' : 'SMC Meetings / Res.') + '</span><span class="kpi-emoji-badge kpi-bg-teal">📜</span></div><div class="kpi-value fin-num">' + (st.smc_meetings || []).length + ' / ' + resCnt + '</div><div class="kpi-sub">' + (gu ? 'સત્તાવાર ઠરાવ બુક તૈયાર' : 'Official Resolution Book') + '</div></button>' +
-          '<button type="button" class="kpi-card accent-blue" data-cm2-act="tab" data-val="bal_samiti"><div class="kpi-top"><span class="kpi-label">' + (gu ? 'બાળ સમિતિઓ' : 'Bal Samitis') + '</span><span class="kpi-emoji-badge kpi-bg-blue">🧒</span></div><div class="kpi-value fin-num">' + balCnt + '</div><div class="kpi-sub">' + (gu ? 'GR વિદ્યાર્થીઓ સાથે જોડાયેલ' : 'Linked to GR Students') + '</div></button>' +
-          '<button type="button" class="kpi-card accent-amber" data-cm2-act="tab" data-val="pta"><div class="kpi-top"><span class="kpi-label">' + (gu ? 'વાલી સભા (PTA)' : 'Parent Meetings') + '</span><span class="kpi-emoji-badge kpi-bg-amber">👨‍👩‍👧</span></div><div class="kpi-value fin-num">' + ptaCnt + '</div><div class="kpi-sub">' + (gu ? 'વાલી હાજરી & સહી પત્રક' : 'Attendance & Invite PDFs') + '</div></button>' +
-        '</div>' +
-
-        '<div class="subtab-bar">' +
-          tabs.map(function (tb) {
-            return '<button type="button" class="subtab-btn' + (activeTab === tb.id ? ' active' : '') + '" data-cm2-act="tab" data-val="' + tb.id + '">' +
-              '<span>' + tb.icon + '</span><span>' + esc(tb.label) + '</span>' +
-              '<span class="subtab-count">' + tb.count + '</span>' +
-            '</button>';
-          }).join('') +
-        '</div>' +
-
         body +
       '</div>';
 
@@ -723,7 +786,7 @@
     );
   }
 
-  /* ---------- TAB 4: BAL SAMITI / BAL SANSAD (CLICKABLE SUB-WORKSPACES) ---------- */
+  /* ---------- TAB 4: BAL SAMITI / BAL SANSAD (SPACIOUS CLICKABLE TILES) ---------- */
   function buildBalSamitiHtml(st, gu) {
     const stuMap = {}; (st.students || []).forEach(function (s) { stuMap[s.id] = s; });
     const staffMap = {}; (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
@@ -735,61 +798,41 @@
       activeBalId = null;
     }
 
-    const cards = list.length ? list.map(function (bs) {
-      const pres = bs.president_student_id ? stuMap[bs.president_student_id] : null;
-      const guide = bs.guide_staff_id ? staffMap[bs.guide_staff_id] : null;
-      const kind = detectBalKind(bs);
-      const km = BAL_KIND_META[kind] || BAL_KIND_META.general;
-      const gc = getBalGenderCounts(bs, stuMap);
-      const counts = countBalLogs(bs);
-      const memIds = Array.isArray(bs.member_student_ids) ? bs.member_student_ids : [];
-      const memChips = memIds.slice(0, 6).map(function (sid) {
-        const s = stuMap[sid];
-        if (!s) return '';
-        return '<span class="badge badge-muted">' + esc(balStuName(s, gu)) + '</span>';
-      }).filter(Boolean).join(' ') + (memIds.length > 6 ? (' <span class="badge badge-muted">+' + (memIds.length - 6) + '</span>') : '');
+    const tilesHtml = list.length
+      ? '<div class="cm2-hub-grid">' + list.map(function (bs, idx) {
+          const kind = detectBalKind(bs);
+          const km = BAL_KIND_META[kind] || BAL_KIND_META.general;
+          const gc = getBalGenderCounts(bs, stuMap);
+          const counts = countBalLogs(bs);
+          const col = BAL_TILE_COLORS[idx % BAL_TILE_COLORS.length];
+          const totLogs = counts.reg + counts.meetings;
+          const pillTxt = totLogs > 0
+            ? (gc.total + ' ' + (gu ? 'સભ્યો' : 'Mems') + ' • ' + totLogs + ' ' + (gu ? 'નોંધ' : 'Logs'))
+            : (gc.total + ' ' + (gu ? 'સભ્યો' : 'Members'));
 
-      return '<div class="ops-alert-card" data-cm2-act="open-bal-detail" data-id="' + esc(bs.id) + '" style="cursor:pointer;transition:border-color 0.15s,box-shadow 0.15s;">' +
-        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">' +
-          '<div style="flex:1;min-width:220px;">' +
-            '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
-              '<span style="font-size:15px;font-weight:700;color:var(--navy-800);">' + km.icon + ' ' + esc(pickBi(bs.committee_name_en, bs.committee_name_gu)) + '</span>' +
-              '<span class="badge badge-navy">' + (gu ? ('📋 ' + counts.reg + ' નોંધ') : ('📋 ' + counts.reg + ' logs')) + '</span>' +
-              '<span class="badge badge-teal">' + (gu ? ('🤝 ' + counts.meetings + ' મીટિંગ') : ('🤝 ' + counts.meetings + ' mtgs')) + '</span>' +
-            '</div>' +
-            (bs.duties_desc ? ('<div class="field-hint" style="margin-top:3px;">' + esc(bs.duties_desc) + '</div>') : '') +
-            '<div class="btn-row" style="margin-top:7px;">' +
-              '<span class="badge badge-teal">⭐ ' + (gu ? 'પ્રમુખ/મંત્રી: ' : 'President: ') + esc(pres ? balStuName(pres, gu) : (gu ? 'પસંદ બાકી' : 'Not set')) + '</span>' +
-              '<span class="badge badge-navy">👨‍🏫 ' + (gu ? 'માર્ગદર્શક: ' : 'Guide: ') + esc(guide ? pickBi(guide.name_en, guide.name_gu) : '—') + '</span>' +
-              '<span class="badge badge-muted">👥 ' + (gu ? ('કુલ ' + gc.total + ' (કુમાર ' + gc.boys + ' • કન્યા ' + gc.girls + ')') : ('Total ' + gc.total + ' (B:' + gc.boys + ' / G:' + gc.girls + ')')) + '</span>' +
-            '</div>' +
-            (memChips ? ('<div class="btn-row" style="margin-top:6px;">' + memChips + '</div>') : '') +
-          '</div>' +
-          '<div class="btn-row">' +
-            '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="open-bal-detail" data-id="' + esc(bs.id) + '">📂 ' + (gu ? 'સમિતિ ખોલો' : 'Open') + '</button>' +
-            '<button type="button" class="btn btn-outline btn-sm" data-cm2-act="edit-bal" data-id="' + esc(bs.id) + '">✏️ ' + (gu ? 'સભ્યો' : 'Members') + '</button>' +
-            '<button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="del-bal" data-id="' + esc(bs.id) + '">🗑️</button>' +
-          '</div>' +
-        '</div>' +
-      '</div>';
-    }).join('') : '<div class="empty-inline-box"><div style="font-size:28px;">🧒</div><strong>' + (gu ? 'હજુ કોઈ બાળ સમિતિ બનાવેલ નથી' : 'No Bal Samitis created yet') + '</strong><span class="field-hint">' + (gu ? 'નીચેના "8 તૈયાર ગુજરાત બાળ સમિતિઓ ઉમેરો" બટનથી તરત શરૂ કરો અને કોઈપણ સમિતિ પર ક્લિક કરીને તેનું રજીસ્ટર, મીટિંગ અને PDF મેનેજ કરો.' : 'Load 8 standard Gujarat school Bal Samitis in 1 click and click any committee to manage its register, meetings & PDFs.') + '</span><button type="button" class="btn btn-teal btn-sm" data-cm2-act="preset-bal">✨ ' + (gu ? '8 તૈયાર બાળ સમિતિઓ ઉમેરો' : 'Load 8 Standard Bal Samitis') + '</button></div>';
+          return '<button type="button" class="cm2-hub-tile" data-cm2-act="open-bal-detail" data-id="' + esc(bs.id) + '">' +
+            '<div class="cm2-hub-circle" style="background:' + col + ';">' + km.icon + '</div>' +
+            '<div class="cm2-hub-name">' + esc(pickBi(bs.committee_name_en, bs.committee_name_gu)) + '</div>' +
+            '<div class="cm2-hub-count">' + esc(pillTxt) + '</div>' +
+          '</button>';
+        }).join('') + '</div>'
+      : '<div class="empty-inline-box"><div style="font-size:28px;">🧒</div><strong>' + (gu ? 'હજુ કોઈ બાળ સમિતિ બનાવેલ નથી' : 'No Bal Samitis created yet') + '</strong><span class="field-hint">' + (gu ? 'નીચેના "8 તૈયાર બાળ સમિતિઓ ઉમેરો" બટનથી તરત શરૂ કરો અને કોઈપણ સમિતિ ટાઇલ પર ક્લિક કરીને તેનું રજીસ્ટર અને PDF મેનેજ કરો.' : 'Load 8 standard Gujarat school Bal Samitis in 1 click and tap any tile to manage its register, meetings & PDFs.') + '</span><button type="button" class="btn btn-teal btn-sm" data-cm2-act="preset-bal">✨ ' + (gu ? '8 તૈયાર બાળ સમિતિઓ ઉમેરો' : 'Load 8 Standard Bal Samitis') + '</button></div>';
 
     return (
       '<div class="card">' +
         '<div class="card-head">' +
           '<div>' +
-            '<h3 class="card-title"><span>🧒</span><span>' + (gu ? 'શાળા બાળ સમિતિઓ / બાળ સંસદ (ક્લિક કરીને રજીસ્ટર ખોલો)' : 'Bal Samiti / Bal Sansad (Click any Committee to Open)') + '</span></h3>' +
-            '<p class="card-subtitle">' + (gu ? 'કોઈપણ બનાવેલ બાળ સમિતિ પર ક્લિક કરીને તેના વારા, સ્ટાર રેટિંગ, સારવાર, પુસ્તકાલય, સ્પર્ધા, મીટિંગ, બેજ અને પ્રશસ્તિ પત્ર PDF બનાવો.' : 'Click any committee card to open its dedicated register, meetings log, WhatsApp copy, leader ID badges & certificates.') + '</p>' +
+            '<h3 class="card-title"><span>🧒</span><span>' + (gu ? 'શાળા બાળ સમિતિઓ (' + list.length + ')' : 'School Bal Samitis (' + list.length + ')') + '</span></h3>' +
           '</div>' +
           '<div class="btn-row">' +
             (list.length === 0 ? '<button type="button" class="btn btn-teal btn-sm" data-cm2-act="preset-bal">✨ ' + (gu ? '8 તૈયાર સમિતિઓ' : 'Load 8 Presets') + '</button>' : '') +
-            (list.length > 0 ? '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="open-bal-badges">🪪 ' + (gu ? 'હોદ્દેદાર બેજ PDF' : 'Badges PDF') + '</button>' : '') +
-            (list.length > 0 ? '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="open-bal-cert">🏆 ' + (gu ? 'પ્રશસ્તિ પત્ર PDF' : 'Certificate PDF') + '</button>' : '') +
-            '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="pdf-bal">📄 ' + (gu ? 'સમિતિ પત્રક PDF' : 'Roster PDF') + '</button>' +
-            '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="open-bal">➕ ' + (gu ? 'નવી બાળ સમિતિ' : 'Add Committee') + '</button>' +
+            (list.length > 0 ? '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="open-bal-badges">🪪 ' + (gu ? 'બેજ PDF' : 'Badges') + '</button>' : '') +
+            (list.length > 0 ? '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="open-bal-cert">🏆 ' + (gu ? 'પ્રશસ્તિ પત્ર' : 'Cert') + '</button>' : '') +
+            '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="pdf-bal">📄 ' + (gu ? 'પત્રક PDF' : 'Roster PDF') + '</button>' +
+            '<button type="button" class="btn btn-primary btn-sm" data-cm2-act="open-bal">➕ ' + (gu ? 'નવી સમિતિ' : 'Add') + '</button>' +
           '</div>' +
         '</div>' +
-        '<div class="card-pad"><div class="stack-sm">' + cards + '</div></div>' +
+        '<div class="card-pad">' + tilesHtml + '</div>' +
       '</div>'
     );
   }
@@ -829,6 +872,7 @@
               '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="pdf-bal-badges-one" data-id="' + esc(bs.id) + '">🪪 ' + (gu ? 'બેજ PDF' : 'Badges') + '</button>' +
               '<button type="button" class="btn btn-soft btn-sm" data-cm2-act="open-bal-cert" data-id="' + esc(bs.id) + '">🏆 ' + (gu ? 'પ્રશસ્તિ પત્ર' : 'Certificate') + '</button>' +
               '<button type="button" class="btn btn-teal btn-sm" data-cm2-act="pdf-bal-reg" data-id="' + esc(bs.id) + '">📄 ' + (gu ? 'કાર્યવાહી PDF' : 'Register PDF') + '</button>' +
+              '<button type="button" class="btn btn-danger-soft btn-sm" data-cm2-act="del-bal" data-id="' + esc(bs.id) + '" title="' + (gu ? 'સમિતિ દૂર કરો' : 'Delete Committee') + '">🗑️</button>' +
             '</div>' +
           '</div>' +
           '<div class="card-pad stack-sm">' +
@@ -1321,6 +1365,7 @@
       });
       global.SS_UI.closeModal();
       global.SS_UI.showToast(gu ? 'SMC સભ્ય સેવ થયા!' : 'SMC member saved!', 'success');
+      viewMode = 'section';
       activeTab = 'smc_members';
       refresh();
     });
@@ -1373,6 +1418,7 @@
       });
       global.SS_UI.closeModal();
       global.SS_UI.showToast(gu ? 'SMC સભા સેવ થઈ!' : 'SMC meeting saved!', 'success');
+      viewMode = 'section';
       activeTab = 'smc_tharav';
       refresh();
     });
@@ -1440,6 +1486,7 @@
       });
       global.SS_UI.closeModal();
       global.SS_UI.showToast(gu ? 'ઠરાવ સત્તાવાર ઠરાવ બુકમાં નોંધાયો!' : 'Resolution saved!', 'success');
+      viewMode = 'section';
       activeTab = 'smc_tharav';
       refresh();
     });
@@ -1479,6 +1526,7 @@
       });
       global.SS_UI.closeModal();
       global.SS_UI.showToast(gu ? 'આયોજન ઉમેરાયું!' : 'Work item saved!', 'success');
+      viewMode = 'section';
       activeTab = 'smc_plan';
       refresh();
     });
@@ -1558,6 +1606,7 @@
       });
       global.SS_UI.closeModal();
       global.SS_UI.showToast(gu ? 'બાળ સમિતિ સેવ થઈ!' : 'Bal Samiti saved!', 'success');
+      viewMode = 'section';
       activeTab = 'bal_samiti';
       refresh();
     });
@@ -1631,6 +1680,7 @@
       });
       global.SS_UI.closeModal();
       global.SS_UI.showToast(gu ? 'વાલી સભા સેવ થઈ!' : 'Parent meeting saved!', 'success');
+      viewMode = 'section';
       activeTab = 'pta';
       refresh();
     });
@@ -1964,6 +2014,15 @@
     if (container.dataset.cm2Bound === '1') return;
     container.dataset.cm2Bound = '1';
 
+    container.addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'cm2-sec-switch') {
+        activeTab = e.target.value;
+        viewMode = 'section';
+        activeBalId = null;
+        refresh();
+      }
+    });
+
     container.addEventListener('click', async function (e) {
       const btn = e.target.closest('[data-cm2-act]');
       if (!btn) return;
@@ -1974,7 +2033,20 @@
       const lang = global.SS_I18N.getLang();
       const gu = lang === 'gu';
 
-      if (act === 'tab') { activeTab = val; activeBalId = null; refresh(); }
+      if (act === 'open-sec') {
+        activeTab = val;
+        viewMode = 'section';
+        activeBalId = null;
+        refresh();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      else if (act === 'back-hub') {
+        viewMode = 'hub';
+        activeBalId = null;
+        refresh();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      else if (act === 'tab') { activeTab = val; viewMode = 'section'; activeBalId = null; refresh(); }
       else if (act === 'toggle-smc-lock') {
         const nextLock = !isSmcLocked(st);
         setSmcLocked(st, nextLock);
