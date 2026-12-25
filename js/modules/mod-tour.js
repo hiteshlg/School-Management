@@ -1,0 +1,1451 @@
+/* ==========================================================================
+   MODULE 14: SHALA PRAVAS (શાળા પ્રવાસ — EDUCATIONAL TOUR MANAGEMENT) v2.6.0
+   Phase 1: Spacious Tours Hub + Slim Mobile Header + Route & Details +
+            GR-Linked & Manual Student/Staff Roster (Auto Age & 15:1 Ratio) +
+            Bus Auto-Seating & Tap-to-Swap + Official 19-Point DEO Approval PDF.
+   ========================================================================== */
+(function (global) {
+  'use strict';
+
+  const GUJARAT_DISTRICTS = [
+    'અમદાવાદ', 'અમરેલી', 'આણંદ', 'અરવલ્લી', 'બનાસકાંઠા', 'વાવ-થરાદ',
+    'ભરૂચ', 'ભાવનગર', 'બોટાદ', 'છોટાઉદેપુર', 'દાહોદ', 'ડાંગ',
+    'દેવભૂમિ દ્વારકા', 'ગાંધીનગર', 'ગીર સોમનાથ', 'જામનગર', 'જૂનાગઢ',
+    'કચ્છ', 'ખેડા', 'મહીસાગર', 'મહેસાણા', 'મોરબી', 'નર્મદા', 'નવસારી',
+    'પંચમહાલ', 'પાટણ', 'પોરબંદર', 'રાજકોટ', 'સાબરકાંઠા', 'સુરત',
+    'સુરેન્દ્રનગર', 'તાપી', 'વડોદરા', 'વલસાડ'
+  ];
+
+  const DUTY_ROLES = [
+    'પ્રવાસ કન્વીનર (Lead)',
+    'મહિલા એસ્કોર્ટ (Lady Escort)',
+    'બસ ઇન્ચાર્જ',
+    'ફર્સ્ટ એઇડ ઇન્ચાર્જ',
+    'હિસાબ ઇન્ચાર્જ',
+    'શિસ્ત અને હેડકાઉન્ટ ઇન્ચાર્જ',
+    'ભોજન અને રહેઠાણ વ્યવસ્થા',
+    'એસ્કોર્ટ શિક્ષક'
+  ];
+
+  const TOUR_TILE_COLORS = ['#1E3A5F', '#0F766E', '#2563EB', '#D97706', '#7C3AED', '#15803D'];
+
+  let viewMode = 'hub';       // 'hub' | 'workspace'
+  let activeTourId = '';
+  let activeSection = 'details'; // 'details' | 'roster' | 'seating' | 'approval'
+  let activeBusId = '';
+  let seatSplitMode = 'left_right'; // 'left_right' | 'front_back'
+  let selectedSeatKey = '';   // seatNo string for tap-to-swap
+  let selectedDocIds = null;  // array of doc IDs for approval pack
+  let hostEl = null;
+
+  function isGu() { return global.SS_I18N.getLang() === 'gu'; }
+  function esc(v) { return global.SS_I18N.esc(v); }
+  function pickBi(en, gu, fb) { return global.SS_I18N.pickBi(en, gu, fb); }
+  function todayIso() { return global.SS_OPS_CALC ? global.SS_OPS_CALC.todayIso() : new Date().toISOString().slice(0, 10); }
+  function uid(p) { return (p || 'tr') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6); }
+
+  function ensureTourStyles() {
+    if (document.getElementById('tr-hub-inline-css')) return;
+    const style = document.createElement('style');
+    style.id = 'tr-hub-inline-css';
+    style.textContent =
+      '.tr-ws-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 16px;border-radius:16px;background:linear-gradient(135deg,#1E3A5F 0%,#0F766E 100%);color:#FFFFFF;box-shadow:0 4px 14px rgba(30,58,95,0.14);}' +
+      '.tr-ws-title{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:700;color:#FFFFFF;margin:0;line-height:1.25;}' +
+      '.tr-ws-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;}' +
+      '.tr-ws-select{height:36px;border-radius:10px;border:none;font-size:13px;font-weight:700;padding:0 10px;background:#FFFFFF;color:#1E3A5F;min-width:170px;max-width:250px;cursor:pointer;}' +
+      '.tr-hub-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:18px;}' +
+      '.tr-hub-tile{appearance:none;background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:18px;padding:24px 16px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:11px;cursor:pointer;transition:transform 0.16s ease,box-shadow 0.16s ease,border-color 0.16s ease;font-family:inherit;min-height:190px;}' +
+      '.tr-hub-tile:hover{transform:translateY(-3px);border-color:#1E3A5F;box-shadow:0 10px 24px rgba(30,58,95,0.10);}' +
+      '.tr-hub-circle{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;line-height:1;box-shadow:0 6px 14px rgba(15,23,42,0.12);flex-shrink:0;}' +
+      '.tr-hub-name{font-size:14.5px;font-weight:700;color:#1E3A5F;line-height:1.35;}' +
+      '.tr-hub-pill{font-size:12px;font-weight:600;color:#0F766E;background:#F0FDFA;border:1px solid #CCFBF1;padding:3px 11px;border-radius:999px;font-variant-numeric:tabular-nums;}' +
+      '.tr-bus-shell{border:2px solid #1E3A5F;border-radius:16px;padding:12px;background:#F8FAFC;}' +
+      '.tr-seat-btn{appearance:none;border:1.5px solid #CBD5E1;background:#FFFFFF;border-radius:10px;padding:6px 4px;min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer;font-family:inherit;transition:transform 0.12s ease,box-shadow 0.12s ease;width:100%;overflow:hidden;}' +
+      '.tr-seat-btn:hover{transform:translateY(-1px);box-shadow:0 4px 10px rgba(15,23,42,0.08);}' +
+      '.tr-seat-btn.is-boy{background:#EFF6FF;border-color:#3B82F6;color:#1E40AF;}' +
+      '.tr-seat-btn.is-girl{background:#FDF2F8;border-color:#EC4899;color:#9D174D;}' +
+      '.tr-seat-btn.is-teacher{background:#FEF3C7;border-color:#D97706;color:#92400E;}' +
+      '.tr-seat-btn.is-selected{outline:3px solid #0F766E;outline-offset:1px;transform:scale(1.03);}' +
+      '@media (max-width:640px){.tr-ws-bar{padding:10px 12px;gap:8px;}.tr-ws-title{display:none;}.tr-ws-controls{width:100%;}.tr-ws-select{flex:1;min-width:0;max-width:none;}}' +
+      '@media (max-width:540px){.tr-hub-grid{grid-template-columns:repeat(2,1fr);gap:12px;}.tr-hub-tile{padding:18px 10px 16px;min-height:166px;gap:9px;}.tr-hub-circle{width:56px;height:56px;font-size:24px;}.tr-hub-name{font-size:13.2px;}}';
+    document.head.appendChild(style);
+  }
+
+  function defaultTourData(district) {
+    const tPdf = global.SS_TOUR_PDF;
+    return {
+      tourScope: 'state',
+      district: district || '',
+      taluka: '',
+      departTime: '06:00',
+      returnTime: '20:00',
+      defaultFee: 0,
+      parentMeetingDate: '',
+      riskyVenue: 'no',
+      riskyVenueNote: '',
+      venues: [],
+      routeStops: [],
+      grStudentIds: [],
+      manualStudents: [],
+      studentMeta: {}, // { [stuId]: { consent: bool, feePaid: bool } }
+      duties: [],      // [{ id, staffId?, name, designation, gender, mobile, role, busId }]
+      buses: [],       // [{ id, label, regNo, mode, operator, capacity, layoutPreset, driverName, driverMobile, licenceNo, conductorName, conductorMobile, hasGps, hasFireSafety, rcExpiry, insExpiry, fitnessExpiry, permitExpiry, pucExpiry }]
+      seatAssignments: {}, // { [busId]: { [seatNo]: { type:'student'|'teacher', id } } }
+      seatingLocked: false,
+      packetMeta: {
+        outwardNo: '',
+        outwardDate: todayIso(),
+        govBodyType: 'smc',
+        smcResNo: '૦૧',
+        smcResDate: todayIso(),
+        deoAddressee: 'પ્રતિ,\n' + (tPdf ? tPdf.getDefaultAddressee('state', district || '') : ('જિલ્લા શિક્ષણાધિકારીશ્રી,\nજિલ્લો: ' + (district || '________'))),
+        policeStation: 'પોલીસ ઇન્સ્પેક્ટરશ્રી,\nસ્થાનિક પોલીસ સ્ટેશન,\nજિલ્લો: ' + (district || '________'),
+        rtoOffice: 'પ્રાદેશિક વાહન વ્યવહાર અધિકારીશ્રી (RTO),\nRTO કચેરી,\nજિલ્લો: ' + (district || '________')
+      }
+    };
+  }
+
+  function normalizeTour(row) {
+    const td = Object.assign(defaultTourData(row && row.district), (row && row.tour_data) || {});
+    if (!Array.isArray(td.venues)) td.venues = [];
+    if (!Array.isArray(td.routeStops)) td.routeStops = [];
+    if (!Array.isArray(td.grStudentIds)) td.grStudentIds = [];
+    if (!Array.isArray(td.manualStudents)) td.manualStudents = [];
+    if (!td.studentMeta || typeof td.studentMeta !== 'object') td.studentMeta = {};
+    if (!Array.isArray(td.duties)) td.duties = [];
+    if (!Array.isArray(td.buses)) td.buses = [];
+    if (!td.seatAssignments || typeof td.seatAssignments !== 'object') td.seatAssignments = {};
+    if (!td.packetMeta || typeof td.packetMeta !== 'object') td.packetMeta = defaultTourData(row && row.district).packetMeta;
+    return Object.assign({}, row, { tour_data: td });
+  }
+
+  function saveTour(tourRow) {
+    const clean = normalizeTour(tourRow);
+    return global.SS_STORE.upsertRow('school_tours', {
+      id: clean.id,
+      academic_year: clean.academic_year || (global.SS_STORE.getState().school && global.SS_STORE.getState().school.academic_year) || '2026-27',
+      tour_title: clean.tour_title || '',
+      from_date: clean.from_date || null,
+      to_date: clean.to_date || clean.from_date || null,
+      district: clean.district || clean.tour_data.district || '',
+      status: clean.status || 'PLANNING',
+      tour_data: clean.tour_data
+    });
+  }
+
+  /* ---------- RESOLVE GR + MANUAL STUDENTS & STAFF ESCORTS ---------- */
+  function resolveTourRoster(tour, st) {
+    const tPdf = global.SS_TOUR_PDF;
+    const td = tour.tour_data;
+    const grById = {};
+    (st.students || []).forEach(function (s) { grById[s.id] = s; });
+    const staffById = {};
+    (st.staff || []).forEach(function (t) { staffById[t.id] = t; });
+    const gu = isGu();
+
+    const students = [];
+    (td.grStudentIds || []).forEach(function (sid) {
+      const s = grById[sid];
+      if (!s) return;
+      const meta = td.studentMeta[sid] || {};
+      const dob = s.dob ? String(s.dob).slice(0, 10) : '';
+      students.push({
+        id: s.id,
+        source: 'gr',
+        grNo: s.gr_no || '',
+        rollNo: s.roll_no || '',
+        name: gu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu),
+        std: String(s.standard || ''),
+        div: String(s.division || ''),
+        gender: s.gender === 'Girl' ? 'Girl' : 'Boy',
+        dob: dob,
+        age: tPdf ? tPdf.calcAgeYears(dob, tour.from_date) : null,
+        parentMobile: s.contact_no || s.mother_mobile || '',
+        bloodGroup: s.blood_group || '',
+        photoPath: s.photo_path || '',
+        consent: Boolean(meta.consent),
+        feePaid: Boolean(meta.feePaid)
+      });
+    });
+
+    (td.manualStudents || []).forEach(function (m) {
+      const meta = td.studentMeta[m.id] || {};
+      const dob = m.dob ? String(m.dob).slice(0, 10) : '';
+      students.push({
+        id: m.id,
+        source: 'manual',
+        grNo: m.grNo || '',
+        rollNo: '',
+        name: m.name || '',
+        std: String(m.std || ''),
+        div: String(m.div || ''),
+        gender: m.gender === 'Girl' ? 'Girl' : 'Boy',
+        dob: dob,
+        age: tPdf ? tPdf.calcAgeYears(dob, tour.from_date) : null,
+        parentMobile: m.parentMobile || '',
+        bloodGroup: m.bloodGroup || '',
+        photoPath: '',
+        consent: Boolean(meta.consent),
+        feePaid: Boolean(meta.feePaid)
+      });
+    });
+
+    students.sort(function (a, b) {
+      const sc = String(a.std).localeCompare(String(b.std), 'en', { numeric: true });
+      if (sc !== 0) return sc;
+      const dc = String(a.div).localeCompare(String(b.div));
+      if (dc !== 0) return dc;
+      return String(a.name).localeCompare(String(b.name));
+    });
+
+    const staff = (td.duties || []).map(function (d) {
+      const tr = d.staffId ? staffById[d.staffId] : null;
+      return {
+        id: d.id,
+        staffId: d.staffId || '',
+        name: tr ? pickBi(tr.name_en, tr.name_gu) : (d.name || '—'),
+        designation: tr ? pickBi(tr.designation_en, tr.designation_gu) : (d.designation || 'શિક્ષક'),
+        gender: tr && tr.gender ? tr.gender : (d.gender || 'Male'),
+        mobile: (tr && tr.mobile) ? tr.mobile : (d.mobile || ''),
+        role: d.role || 'એસ્કોર્ટ શિક્ષક',
+        busId: d.busId || ''
+      };
+    });
+
+    const boysCount = students.filter(function (s) { return s.gender !== 'Girl'; }).length;
+    const girlsCount = students.filter(function (s) { return s.gender === 'Girl'; }).length;
+    const femaleStaffCount = staff.filter(function (t) { return t.gender === 'Female'; }).length;
+    const minTeachers = students.length > 0 ? Math.max(1, Math.ceil(students.length / 15)) : 1;
+    const leadStaff = staff.find(function (t) { return String(t.role || '').indexOf('કન્વીનર') !== -1; }) || staff[0] || null;
+
+    return {
+      students: students,
+      boysCount: boysCount,
+      girlsCount: girlsCount,
+      staff: staff,
+      femaleStaffCount: femaleStaffCount,
+      minTeachers: minTeachers,
+      ratioOk: staff.length >= minTeachers,
+      ladyEscortOk: girlsCount === 0 || femaleStaffCount > 0,
+      leadStaff: leadStaff
+    };
+  }
+
+  /* ---------- BUS LAYOUT & AUTO-SEATING ENGINE ---------- */
+  function buildBusLayout(bus) {
+    const preset = (bus && bus.layoutPreset) || 'bus_2x3_52';
+    const cap = Math.max(8, Math.min(70, Number(bus && bus.capacity) || 52));
+    let leftCols = 2, rightCols = 3, rearSize = 5;
+    if (preset === 'bus_2x2_40') { leftCols = 2; rightCols = 2; rearSize = 4; }
+    else if (preset === 'mini_2x2_32') { leftCols = 2; rightCols = 2; rearSize = 4; }
+    else if (preset === 'tempo_1x2_26') { leftCols = 1; rightCols = 2; rearSize = 4; }
+
+    const perRow = leftCols + rightCols;
+    const useRear = rearSize > 0 && cap > perRow + rearSize;
+    const mainCap = useRear ? cap - rearSize : cap;
+    const numRows = Math.ceil(mainCap / perRow);
+    const rows = [];
+    const allSeats = [];
+    let seatNum = 1;
+
+    for (let r = 0; r < numRows; r++) {
+      const left = [], right = [];
+      for (let c = 0; c < leftCols; c++) {
+        if (seatNum > mainCap) break;
+        const s = { seatNo: seatNum++, row: r, side: 'L', col: c };
+        left.push(s); allSeats.push(s);
+      }
+      for (let c = 0; c < rightCols; c++) {
+        if (seatNum > mainCap) break;
+        const s = { seatNo: seatNum++, row: r, side: 'R', col: c };
+        right.push(s); allSeats.push(s);
+      }
+      rows.push({ row: r, left: left, right: right });
+    }
+    const rearBench = [];
+    if (useRear) {
+      for (let c = 0; c < rearSize && seatNum <= cap; c++) {
+        const s = { seatNo: seatNum++, row: numRows, side: 'REAR', col: c };
+        rearBench.push(s); allSeats.push(s);
+      }
+    }
+    return { capacity: allSeats.length, leftCols: leftCols, rightCols: rightCols, rows: rows, rearBench: rearBench, allSeats: allSeats };
+  }
+
+  function runAutoSeating(tour, resolved, splitMode) {
+    const buses = tour.tour_data.buses || [];
+    if (!buses.length) return {};
+    const girls = resolved.students.filter(function (s) { return s.gender === 'Girl'; });
+    const boys = resolved.students.filter(function (s) { return s.gender !== 'Girl'; });
+    const assignments = {};
+
+    // Distribute staff across buses
+    const busStaff = {};
+    buses.forEach(function (b) { busStaff[b.id] = []; });
+    const unassignedStaff = [];
+    resolved.staff.forEach(function (t) {
+      if (t.busId && busStaff[t.busId]) busStaff[t.busId].push(t);
+      else unassignedStaff.push(t);
+    });
+    unassignedStaff.forEach(function (t, i) {
+      const target = buses[i % buses.length];
+      busStaff[target.id].push(t);
+    });
+
+    let gIdx = 0, bIdx = 0;
+    buses.forEach(function (b) {
+      const layout = buildBusLayout(b);
+      const busMap = {};
+      const used = new Set();
+
+      // 1. Place Teachers in front seats
+      (busStaff[b.id] || []).forEach(function (tr) {
+        const free = layout.allSeats.find(function (s) { return !used.has(s.seatNo); });
+        if (free) {
+          busMap[String(free.seatNo)] = { type: 'teacher', id: tr.id };
+          used.add(free.seatNo);
+        }
+      });
+
+      const freeSeats = layout.allSeats.filter(function (s) { return !used.has(s.seatNo); });
+      if (splitMode === 'left_right') {
+        const leftSeats = freeSeats.filter(function (s) { return s.side === 'L'; });
+        const rightSeats = freeSeats.filter(function (s) { return s.side === 'R'; });
+        const rearSeats = freeSeats.filter(function (s) { return s.side === 'REAR'; });
+        leftSeats.forEach(function (s) {
+          if (gIdx < girls.length) {
+            busMap[String(s.seatNo)] = { type: 'student', id: girls[gIdx++].id };
+            used.add(s.seatNo);
+          }
+        });
+        rightSeats.forEach(function (s) {
+          if (bIdx < boys.length) {
+            busMap[String(s.seatNo)] = { type: 'student', id: boys[bIdx++].id };
+            used.add(s.seatNo);
+          }
+        });
+        const rem = rearSeats.concat(leftSeats, rightSeats).filter(function (s) { return !used.has(s.seatNo); });
+        rem.forEach(function (s) {
+          if (gIdx < girls.length) {
+            busMap[String(s.seatNo)] = { type: 'student', id: girls[gIdx++].id };
+            used.add(s.seatNo);
+          } else if (bIdx < boys.length) {
+            busMap[String(s.seatNo)] = { type: 'student', id: boys[bIdx++].id };
+            used.add(s.seatNo);
+          }
+        });
+      } else {
+        // Front = Girls, Back = Boys
+        freeSeats.forEach(function (s) {
+          if (gIdx < girls.length) {
+            busMap[String(s.seatNo)] = { type: 'student', id: girls[gIdx++].id };
+            used.add(s.seatNo);
+          } else if (bIdx < boys.length) {
+            busMap[String(s.seatNo)] = { type: 'student', id: boys[bIdx++].id };
+            used.add(s.seatNo);
+          }
+        });
+      }
+      assignments[b.id] = busMap;
+    });
+    return assignments;
+  }
+
+  function computeHalt(arr, dep) {
+    if (!arr || !dep) return '';
+    const a = arr.split(':').map(Number);
+    const d = dep.split(':').map(Number);
+    if (a.length !== 2 || d.length !== 2) return '';
+    let m = (d[0] * 60 + d[1]) - (a[0] * 60 + a[1]);
+    if (m <= 0) return '';
+    const h = Math.floor(m / 60);
+    const rem = m % 60;
+    return (h ? (h + ' ક.') : '') + (rem ? (' ' + rem + ' મિ.') : '');
+  }
+
+  function refresh() {
+    if (hostEl) render(hostEl);
+  }
+
+  /* ==========================================================================
+     MAIN RENDERER: SPACIOUS TOURS HUB OR SLIM WORKSPACE
+     ========================================================================== */
+  function render(container) {
+    hostEl = container;
+    ensureTourStyles();
+    const st = global.SS_STORE.getState();
+    if (!st) return;
+    const gu = isGu();
+    const tPdf = global.SS_TOUR_PDF;
+
+    const tours = (st.school_tours || []).map(normalizeTour).sort(function (a, b) {
+      return String(b.from_date || b.created_at || '').localeCompare(String(a.from_date || a.created_at || ''));
+    });
+
+    if (viewMode === 'workspace') {
+      const activeTour = tours.find(function (t) { return t.id === activeTourId; });
+      if (!activeTour) {
+        viewMode = 'hub';
+        activeTourId = '';
+      } else {
+        renderWorkspace(container, st, activeTour, gu);
+        bindEvents(container);
+        return;
+      }
+    }
+
+    // SPACIOUS TOURS HUB
+    const statusLbl = function (s) {
+      if (s === 'APPROVED') return gu ? 'મંજૂર (Approved)' : 'Approved';
+      if (s === 'COMPLETED') return gu ? 'પૂર્ણ (Done)' : 'Completed';
+      return gu ? 'આયોજન (Planning)' : 'Planning';
+    };
+
+    const tilesHtml = tours.length
+      ? '<div class="tr-hub-grid">' + tours.map(function (tr, idx) {
+          const res = resolveTourRoster(tr, st);
+          const col = TOUR_TILE_COLORS[idx % TOUR_TILE_COLORS.length];
+          const dtTxt = tr.from_date ? (tPdf ? tPdf.fmtDateIN(tr.from_date) : tr.from_date) : (gu ? 'તારીખ બાકી' : 'Date TBD');
+          return '<button type="button" class="tr-hub-tile" data-tr-act="open-tour" data-id="' + esc(tr.id) + '">' +
+            '<div class="tr-hub-circle" style="background:' + col + ';">🚌</div>' +
+            '<div class="tr-hub-name">' + esc(tr.tour_title || (gu ? 'શૈક્ષણિક પ્રવાસ' : 'School Tour')) + '</div>' +
+            '<div class="tr-hub-pill">' + esc(dtTxt) + ' • ' + res.students.length + ' ' + (gu ? 'વિદ્યાર્થી' : 'Stu') + '</div>' +
+            '<span class="badge ' + (tr.status === 'APPROVED' ? 'badge-success' : tr.status === 'COMPLETED' ? 'badge-navy' : 'badge-warn') + '" style="font-size:10.5px;">' + esc(statusLbl(tr.status)) + '</span>' +
+          '</button>';
+        }).join('') + '</div>'
+      : '<div class="empty-inline-box"><div style="font-size:34px;">🚌</div><strong>' + (gu ? 'હજુ કોઈ શાળા પ્રવાસ બનાવેલ નથી' : 'No school tours planned yet') + '</strong><span class="field-hint">' + (gu ? 'નવો શૈક્ષણિક પ્રવાસ બનાવો — GR માંથી વિદ્યાર્થી, સ્ટાફ એસ્કોર્ટ, બસ બેઠક અને ૧૯-મુદ્દા DEO મંજૂરી PDF 1-ક્લિકમાં તૈયાર થશે.' : 'Create a school tour with GR student linking, staff escort ratio checks, bus seating & official 19-point DEO approval PDFs.') + '</span><button type="button" class="btn btn-teal btn-sm" data-tr-act="new-tour" style="margin-top:8px;">➕ ' + (gu ? 'પ્રથમ પ્રવાસ બનાવો' : 'Create First Tour') + '</button></div>';
+
+    container.innerHTML =
+      '<div class="stack-lg">' +
+        '<div class="tr-ws-bar" style="padding:14px 16px;">' +
+          '<div style="display:flex;align-items:center;gap:8px;min-width:0;">' +
+            '<span style="font-size:20px;line-height:1;">🚌</span>' +
+            '<h2 style="margin:0;font-size:16px;font-weight:700;color:#FFFFFF;line-height:1.25;">' + (gu ? 'શાળા પ્રવાસ સંચાલન' : 'School Tour Management') + '</h2>' +
+          '</div>' +
+          '<button type="button" class="btn btn-white-hero btn-sm" data-tr-act="new-tour" style="white-space:nowrap;">➕ ' + (gu ? 'નવો પ્રવાસ' : 'New Tour') + '</button>' +
+        '</div>' +
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>🗺️</span><span>' + (gu ? 'આયોજિત પ્રવાસો (' + tours.length + ')' : 'School Tours (' + tours.length + ')') + '</span></h3></div>' +
+            '<span class="badge badge-teal">GR ' + (gu ? 'લિંક + ૧૯-મુદ્દા PDF' : 'Linked + 19-Pt PDF') + '</span>' +
+          '</div>' +
+          '<div class="card-pad">' + tilesHtml + '</div>' +
+        '</div>' +
+      '</div>';
+
+    bindEvents(container);
+  }
+
+  /* ==========================================================================
+     TOUR WORKSPACE (SLIM HEADER + 4 FOCUSED SECTIONS)
+     ========================================================================== */
+  function renderWorkspace(container, st, tour, gu) {
+    const res = resolveTourRoster(tour, st);
+    const sections = [
+      { id: 'details',  icon: '🗺️', label: gu ? '૧. વિગત અને રૂટ' : '1. Details & Route' },
+      { id: 'roster',   icon: '👨‍🎓', label: gu ? '૨. વિદ્યાર્થી અને સ્ટાફ (' + res.students.length + ')' : '2. Students & Staff (' + res.students.length + ')' },
+      { id: 'seating',  icon: '🚌', label: gu ? '૩. બસ અને બેઠક (' + tour.tour_data.buses.length + ')' : '3. Buses & Seating (' + tour.tour_data.buses.length + ')' },
+      { id: 'approval', icon: '📄', label: gu ? '૪. ૧૯-મુદ્દા મંજૂરી PDF' : '4. 19-Pt Approval PDF' }
+    ];
+
+    let bodyHtml = '';
+    if (activeSection === 'details') bodyHtml = buildDetailsHtml(tour, gu);
+    else if (activeSection === 'roster') bodyHtml = buildRosterHtml(tour, res, st, gu);
+    else if (activeSection === 'seating') bodyHtml = buildSeatingHtml(tour, res, gu);
+    else bodyHtml = buildApprovalHtml(tour, res, st, gu);
+
+    container.innerHTML =
+      '<div class="stack-lg">' +
+        '<div class="tr-ws-bar">' +
+          '<h2 class="tr-ws-title"><span>🚌</span><span>' + esc(tour.tour_title || (gu ? 'શાળા પ્રવાસ' : 'Tour')) + '</span></h2>' +
+          '<div class="tr-ws-controls">' +
+            '<button type="button" class="btn btn-white-hero btn-sm" data-tr-act="back-hub" style="white-space:nowrap;flex-shrink:0;">← ' + (gu ? 'બધા પ્રવાસ' : 'All Tours') + '</button>' +
+            '<select id="tr-sec-switch" class="tr-ws-select">' +
+              sections.map(function (s) {
+                return '<option value="' + s.id + '"' + (s.id === activeSection ? ' selected' : '') + '>' + s.icon + ' ' + esc(s.label) + '</option>';
+              }).join('') +
+            '</select>' +
+          '</div>' +
+        '</div>' +
+        bodyHtml +
+      '</div>';
+  }
+
+  /* ---------- SECTION 1: DETAILS & DAY-TO-DAY ROUTE ---------- */
+  function buildDetailsHtml(tour, gu) {
+    const td = tour.tour_data;
+    const tPdf = global.SS_TOUR_PDF;
+    const days = tPdf ? tPdf.calcDays(tour.from_date, tour.to_date) : 1;
+
+    // 15-day advance DEO notice indicator
+    let noticeBadge = '';
+    if (tour.from_date) {
+      const f = String(tour.from_date).slice(0, 10).split('-').map(Number);
+      const t = todayIso().split('-').map(Number);
+      const diff = Math.round((Date.UTC(f[0], f[1] - 1, f[2]) - Date.UTC(t[0], t[1] - 1, t[2])) / 86400000);
+      const reqDays = td.tourScope === 'out-of-state' ? 30 : td.tourScope === 'foreign' ? 60 : 15;
+      if (diff >= reqDays) noticeBadge = '<span class="badge badge-success">✓ ' + (gu ? (diff + ' દિવસ બાકી (નિયમ ' + reqDays + ' દિન)') : (diff + 'd ahead (Min ' + reqDays + 'd)')) + '</span>';
+      else if (diff >= 0) noticeBadge = '<span class="badge badge-warn">⚠️ ' + (gu ? (diff + ' દિવસ બાકી — ' + reqDays + ' દિન અગાઉ મંજૂરી જરૂરી') : (diff + 'd left — ' + reqDays + 'd advance notice required')) + '</span>';
+    }
+
+    const stops = td.routeStops || [];
+    const stopRows = stops.length ? stops.map(function (s, idx) {
+      return '<tr>' +
+        '<td class="text-center"><strong>' + (gu ? 'દિવસ ' : 'Day ') + (s.day || 1) + '</strong></td>' +
+        '<td><strong>' + esc(s.place || '—') + '</strong>' + (s.notes ? ('<div class="field-hint">' + esc(s.notes) + '</div>') : '') + '</td>' +
+        '<td class="text-center">' + esc(s.arrival || '—') + ' → ' + esc(s.departure || '—') + (s.halt ? ('<div class="field-hint">' + esc(s.halt) + '</div>') : '') + '</td>' +
+        '<td class="text-right" style="white-space:nowrap;">' +
+          '<button type="button" class="btn btn-outline btn-sm" data-tr-act="move-stop" data-id="' + idx + '" data-val="-1"' + (idx === 0 ? ' disabled' : '') + '>↑</button> ' +
+          '<button type="button" class="btn btn-outline btn-sm" data-tr-act="move-stop" data-id="' + idx + '" data-val="1"' + (idx === stops.length - 1 ? ' disabled' : '') + '>↓</button> ' +
+          '<button type="button" class="btn btn-outline btn-sm" data-tr-act="edit-stop" data-id="' + esc(s.id) + '">✏️</button> ' +
+          '<button type="button" class="btn btn-danger-soft btn-sm" data-tr-act="del-stop" data-id="' + esc(s.id) + '">🗑️</button>' +
+        '</td>' +
+      '</tr>';
+    }).join('') : '';
+
+    return (
+      '<div class="stack-lg">' +
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>🗺️</span><span>' + (gu ? 'પ્રવાસની મુખ્ય વિગતો' : 'Tour Details & Scope') + '</span></h3></div>' +
+            '<div class="btn-row">' + noticeBadge +
+              '<button type="button" class="btn btn-danger-soft btn-sm" data-tr-act="del-tour">🗑️ ' + (gu ? 'પ્રવાસ દૂર કરો' : 'Delete') + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<form id="form-tr-details" class="card-pad stack-md">' +
+            '<div class="form-grid-3">' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રવાસનું નામ*' : 'Tour Title*') + '</label><input type="text" id="td-title" class="input-control" value="' + esc(tour.tour_title) + '" placeholder="દા.ત. સોમનાથ – દ્વારકા શૈક્ષણિક પ્રવાસ" /></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રવાસ પ્રકાર (DEO નિયમ)' : 'Tour Scope') + '</label><select id="td-scope" class="select-control">' +
+                '<option value="state"' + (td.tourScope === 'state' ? ' selected' : '') + '>રાજ્યમાં (ગુજરાત અંદર — 15 દિન અગાઉ)</option>' +
+                '<option value="out-of-state"' + (td.tourScope === 'out-of-state' ? ' selected' : '') + '>રાજ્ય બહાર (30 દિન અગાઉ)</option>' +
+                '<option value="foreign"' + (td.tourScope === 'foreign' ? ' selected' : '') + '>વિદેશ પ્રવાસ (60 દિન અગાઉ)</option>' +
+              '</select></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'સ્થિતિ (Status)' : 'Status') + '</label><select id="td-status" class="select-control">' +
+                '<option value="PLANNING"' + (tour.status === 'PLANNING' ? ' selected' : '') + '>' + (gu ? 'આયોજન (Planning)' : 'Planning') + '</option>' +
+                '<option value="APPROVED"' + (tour.status === 'APPROVED' ? ' selected' : '') + '>' + (gu ? 'મંજૂર (Approved)' : 'Approved') + '</option>' +
+                '<option value="COMPLETED"' + (tour.status === 'COMPLETED' ? ' selected' : '') + '>' + (gu ? 'પૂર્ણ (Completed)' : 'Completed') + '</option>' +
+              '</select></div>' +
+            '</div>' +
+            '<div class="form-grid-4">' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રસ્થાન તારીખ*' : 'Start Date*') + '</label><input type="date" id="td-from" class="input-control" value="' + esc(tour.from_date ? String(tour.from_date).slice(0, 10) : '') + '" /></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'પરત તારીખ (' + days + ' દિવસ)' : 'End Date (' + days + 'd)') + '</label><input type="date" id="td-to" class="input-control" value="' + esc(tour.to_date ? String(tour.to_date).slice(0, 10) : '') + '" /></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રસ્થાન સમય' : 'Depart Time') + '</label><input type="time" id="td-dep" class="input-control" value="' + esc(td.departTime || '06:00') + '" /></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'પરત સમય' : 'Return Time') + '</label><input type="time" id="td-ret" class="input-control" value="' + esc(td.returnTime || '20:00') + '" /></div>' +
+            '</div>' +
+            '<div class="form-grid-4">' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'જિલ્લો (ગુજરાત)' : 'District (Gujarat)') + '</label>' +
+                '<select id="td-dist" class="select-control"><option value="">— પસંદ કરો —</option>' +
+                  GUJARAT_DISTRICTS.map(function (d) { return '<option value="' + esc(d) + '"' + ((tour.district || td.district) === d ? ' selected' : '') + '>' + esc(d) + '</option>'; }).join('') +
+                '</select></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'તાલુકો' : 'Taluka') + '</label><input type="text" id="td-tal" class="input-control" value="' + esc(td.taluka || '') + '" placeholder="દા.ત. સુઈગામ / થરાદ" /></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'વાલી બેઠક તારીખ' : 'Parent Meeting Date') + '</label><input type="date" id="td-pmeet" class="input-control" value="' + esc(td.parentMeetingDate || '') + '" /></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'વિદ્યાર્થી ફાળો (₹)' : 'Default Fee (₹)') + '</label><input type="number" id="td-fee" min="0" class="input-control fin-num" value="' + esc(td.defaultFee || 0) + '" /></div>' +
+            '</div>' +
+            '<div class="form-grid-2">' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'મુલાકાતના સ્થળો (અલ્પવિરામથી અલગ)' : 'Places / Venues (comma separated)') + '</label><input type="text" id="td-venues" class="input-control" value="' + esc((td.venues || []).join(', ')) + '" placeholder="દા.ત. સોમનાથ, ગીર, દ્વારકા" /></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'જોખમી સ્થળ (બોટિંગ / રોપ-વે)?' : 'Risky Venue (Boating / Ropeway)?') + '</label>' +
+                '<div style="display:grid;grid-template-columns:120px 1fr;gap:6px;">' +
+                  '<select id="td-risky" class="select-control"><option value="no"' + (td.riskyVenue !== 'yes' ? ' selected' : '') + '>ના (સુરક્ષિત)</option><option value="yes"' + (td.riskyVenue === 'yes' ? ' selected' : '') + '>હા</option></select>' +
+                  '<input type="text" id="td-risky-note" class="input-control" value="' + esc(td.riskyVenueNote || '') + '" placeholder="' + (gu ? 'જો હા, તો સુરક્ષા વિગત' : 'Safety note if yes') + '" />' +
+                '</div></div>' +
+            '</div>' +
+            '<div style="display:flex;justify-content:flex-end;">' +
+              '<button type="submit" class="btn btn-teal">💾 ' + (gu ? 'વિગતો સેવ કરો' : 'Save Tour Details') + '</button>' +
+            '</div>' +
+          '</form>' +
+        '</div>' +
+
+        // Day-to-Day Route Stops Builder
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>📍</span><span>' + (gu ? 'પ્રતિદિન (Day-to-Day) રૂટ અને સમયપત્રક (' + stops.length + ')' : 'Day-to-Day Route Schedule (' + stops.length + ')') + '</span></h3></div>' +
+            '<button type="button" class="btn btn-primary btn-sm" data-tr-act="add-stop">➕ ' + (gu ? 'સ્ટોપ ઉમેરો' : 'Add Stop') + '</button>' +
+          '</div>' +
+          '<div class="card-pad">' +
+            (stops.length
+              ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th class="text-center">' + (gu ? 'દિવસ' : 'Day') + '</th><th>' + (gu ? 'સ્થળ / વિગત' : 'Place / Notes') + '</th><th class="text-center">' + (gu ? 'સમય / રોકાણ' : 'Timing / Halt') + '</th><th class="text-right">' + (gu ? 'ક્રિયા' : 'Action') + '</th></tr></thead><tbody>' + stopRows + '</tbody></table></div>')
+              : '<div class="empty-inline-box"><div style="font-size:24px;">📍</div><strong>' + (gu ? 'હજુ કોઈ રૂટ સ્ટોપ ઉમેરેલ નથી' : 'No route stops added yet') + '</strong></div>') +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  /* ---------- SECTION 2: GR + MANUAL STUDENTS & STAFF ESCORTS ---------- */
+  function buildRosterHtml(tour, res, st, gu) {
+    const busMap = {};
+    (tour.tour_data.buses || []).forEach(function (b) { busMap[b.id] = b.regNo || b.label || 'બસ'; });
+
+    const complianceBar =
+      '<div class="card" style="border-left:4px solid ' + (res.ratioOk && res.ladyEscortOk ? 'var(--success-600)' : 'var(--warn-600)') + ';">' +
+        '<div class="card-pad btn-row">' +
+          '<span class="badge badge-navy">👨‍🎓 ' + (gu ? 'વિદ્યાર્થી: ' : 'Students: ') + res.students.length + ' (' + (gu ? 'કુ.' : 'B:') + res.boysCount + ' • ' + (gu ? 'ક.' : 'G:') + res.girlsCount + ')</span>' +
+          '<span class="badge ' + (res.ratioOk ? 'badge-success' : 'badge-danger') + '">' + (res.ratioOk ? '✓ ' : '⚠️ ') + (gu ? 'સ્ટાફ (15:1): ' : 'Staff (15:1): ') + res.staff.length + ' / ' + res.minTeachers + '</span>' +
+          '<span class="badge ' + (res.ladyEscortOk ? 'badge-success' : 'badge-danger') + '">' + (res.ladyEscortOk ? '✓ ' : '⚠️ ') + (gu ? 'મહિલા એસ્કોર્ટ: ' : 'Lady Escort: ') + res.femaleStaffCount + (res.girlsCount > 0 && res.femaleStaffCount === 0 ? (gu ? ' (ફરજિયાત!)' : ' (Required!)') : '') + '</span>' +
+        '</div>' +
+      '</div>';
+
+    const stuRows = res.students.map(function (s, idx) {
+      return '<tr>' +
+        '<td class="text-center"><strong>' + (idx + 1) + '</strong></td>' +
+        '<td><strong>' + esc(s.name) + '</strong><div class="field-hint">' +
+          (s.source === 'gr' ? ('GR ' + esc(s.grNo || '—')) : (gu ? 'મેન્યુઅલ' : 'Manual')) +
+          ' • ' + (gu ? 'ધો. ' : 'Std ') + esc(s.std + (s.div ? ('-' + s.div) : '')) +
+          ' • ' + (s.gender === 'Girl' ? (gu ? 'કન્યા' : 'Girl') : (gu ? 'કુમાર' : 'Boy')) +
+          (s.parentMobile ? (' • 📞 ' + esc(s.parentMobile)) : '') +
+        '</div></td>' +
+        '<td class="text-center">' + (s.age != null ? ('<span class="badge badge-teal">' + s.age + ' ' + (gu ? 'વ.' : 'y') + '</span>') : '—') + '</td>' +
+        '<td class="text-center"><button type="button" class="badge ' + (s.consent ? 'badge-success' : 'badge-muted') + '" style="cursor:pointer;border:none;" data-tr-act="toggle-consent" data-id="' + esc(s.id) + '">' + (s.consent ? (gu ? '✓ સંમતિ' : '✓ Yes') : (gu ? '○ બાકી' : '○ Pending')) + '</button></td>' +
+        '<td class="text-center"><button type="button" class="badge ' + (s.feePaid ? 'badge-success' : 'badge-warn') + '" style="cursor:pointer;border:none;" data-tr-act="toggle-fee" data-id="' + esc(s.id) + '">' + (s.feePaid ? '₹ ✓' : '₹ ○') + '</button></td>' +
+        '<td class="text-right"><button type="button" class="btn btn-danger-soft btn-sm" data-tr-act="remove-stu" data-id="' + esc(s.id) + '" data-val="' + s.source + '">🗑️</button></td>' +
+      '</tr>';
+    }).join('');
+
+    const stfRows = res.staff.map(function (t, idx) {
+      return '<tr>' +
+        '<td class="text-center"><strong>' + (idx + 1) + '</strong></td>' +
+        '<td><strong>' + esc(t.name) + '</strong><div class="field-hint">' + esc(t.designation) + ' • ' + (t.gender === 'Female' ? (gu ? 'મહિલા' : 'Female') : (gu ? 'પુરુષ' : 'Male')) + (t.mobile ? (' • 📞 ' + esc(t.mobile)) : '') + '</div></td>' +
+        '<td><span class="badge badge-teal">' + esc(t.role) + '</span>' + (t.busId && busMap[t.busId] ? (' <span class="badge badge-navy">' + esc(busMap[t.busId]) + '</span>') : '') + '</td>' +
+        '<td class="text-right"><button type="button" class="btn btn-danger-soft btn-sm" data-tr-act="del-duty" data-id="' + esc(t.id) + '">🗑️</button></td>' +
+      '</tr>';
+    }).join('');
+
+    return (
+      '<div class="stack-lg">' +
+        complianceBar +
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>👨‍🎓</span><span>' + (gu ? 'પ્રવાસમાં ભાગ લેનાર વિદ્યાર્થીઓ (' + res.students.length + ')' : 'Participating Students (' + res.students.length + ')') + '</span></h3></div>' +
+            '<div class="btn-row">' +
+              '<button type="button" class="btn btn-teal btn-sm" data-tr-act="pick-gr-students">🏫 ' + (gu ? 'GR માંથી ઉમેરો' : 'Pick from GR') + '</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" data-tr-act="add-manual-stu">➕ ' + (gu ? 'મેન્યુઅલ ઉમેરો' : 'Add Manual') + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="card-pad">' +
+            (res.students.length
+              ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th class="text-center">#</th><th>' + (gu ? 'વિદ્યાર્થી / ધોરણ / મોબાઈલ' : 'Student / Class / Mobile') + '</th><th class="text-center">' + (gu ? 'ઉંમર' : 'Age') + '</th><th class="text-center">' + (gu ? 'વાલી સંમતિ' : 'Consent') + '</th><th class="text-center">' + (gu ? 'ફાળો' : 'Fee') + '</th><th class="text-right">' + (gu ? 'દૂર' : 'Del') + '</th></tr></thead><tbody>' + stuRows + '</tbody></table></div>')
+              : '<div class="empty-inline-box"><div style="font-size:26px;">👨‍🎓</div><strong>' + (gu ? 'GR માંથી વિદ્યાર્થીઓ પસંદ કરો અથવા મેન્યુઅલ ઉમેરો' : 'Pick students from GR or add manually') + '</strong></div>') +
+          '</div>' +
+        '</div>' +
+
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>👨‍🏫</span><span>' + (gu ? 'સાથે જોડાનાર શૈક્ષણિક સ્ટાફ અને ફરજ (' + res.staff.length + ')' : 'Escort Staff & Duties (' + res.staff.length + ')') + '</span></h3></div>' +
+            '<button type="button" class="btn btn-primary btn-sm" data-tr-act="add-duty">➕ ' + (gu ? 'શિક્ષક ફરજ ઉમેરો' : 'Add Escort Duty') + '</button>' +
+          '</div>' +
+          '<div class="card-pad">' +
+            (res.staff.length
+              ? ('<div class="table-wrap"><table class="data-table"><thead><tr><th class="text-center">#</th><th>' + (gu ? 'શિક્ષક / હોદ્દો / મોબાઈલ' : 'Staff / Designation / Mobile') + '</th><th>' + (gu ? 'ફરજ અને બસ' : 'Duty & Bus') + '</th><th class="text-right">' + (gu ? 'દૂર' : 'Del') + '</th></tr></thead><tbody>' + stfRows + '</tbody></table></div>')
+              : '<div class="empty-inline-box"><div style="font-size:24px;">👨‍🏫</div><strong>' + (gu ? 'હજુ કોઈ એસ્કોર્ટ શિક્ષક ઉમેરેલ નથી' : 'No escort staff assigned yet') + '</strong></div>') +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  /* ---------- SECTION 3: BUSES & INTERACTIVE SEAT MAP ---------- */
+  function buildSeatingHtml(tour, res, gu) {
+    const td = tour.tour_data;
+    const buses = td.buses || [];
+    const stuById = {}; res.students.forEach(function (s) { stuById[s.id] = s; });
+    const stfById = {}; res.staff.forEach(function (t) { stfById[t.id] = t; });
+
+    if (!activeBusId || !buses.some(function (b) { return b.id === activeBusId; })) {
+      activeBusId = buses[0] ? buses[0].id : '';
+    }
+    const activeBus = buses.find(function (b) { return b.id === activeBusId; }) || null;
+    const locked = Boolean(td.seatingLocked);
+
+    const busCards = buses.map(function (b) {
+      const isAct = activeBus && b.id === activeBus.id;
+      return '<div class="ops-alert-card" style="border-color:' + (isAct ? 'var(--navy-700)' : '#E2E8F0') + ';background:' + (isAct ? '#F8FAFC' : '#FFFFFF') + ';">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+          '<div>' +
+            '<strong>🚌 ' + esc(b.regNo || b.label || 'Bus') + '</strong> ' +
+            '<span class="badge badge-navy">' + esc(b.capacity || 52) + ' ' + (gu ? 'સીટ' : 'Seats') + '</span> ' +
+            (b.hasFireSafety !== false ? '<span class="badge badge-success">🧯 Fire</span> ' : '<span class="badge badge-danger">No Fire</span> ') +
+            (b.hasGps !== false ? '<span class="badge badge-teal">📡 GPS</span>' : '') +
+            '<div class="field-hint">' + esc([b.operator, b.driverName ? ('ડ્રાઇવર: ' + b.driverName) : '', b.driverMobile ? ('📞 ' + b.driverMobile) : ''].filter(Boolean).join(' • ')) + '</div>' +
+          '</div>' +
+          '<div class="btn-row">' +
+            '<button type="button" class="btn ' + (isAct ? 'btn-teal' : 'btn-outline') + ' btn-sm" data-tr-act="sel-bus" data-id="' + esc(b.id) + '">' + (gu ? 'સીટ મેપ' : 'Seat Map') + '</button>' +
+            '<button type="button" class="btn btn-outline btn-sm" data-tr-act="edit-bus" data-id="' + esc(b.id) + '">✏️</button>' +
+            '<button type="button" class="btn btn-danger-soft btn-sm" data-tr-act="del-bus" data-id="' + esc(b.id) + '">🗑️</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
+    let seatMapHtml = '';
+    if (activeBus) {
+      const layout = buildBusLayout(activeBus);
+      const busMap = (td.seatAssignments && td.seatAssignments[activeBus.id]) || {};
+      const seatedStuIds = new Set();
+      Object.keys(td.seatAssignments || {}).forEach(function (bid) {
+        const bm = td.seatAssignments[bid] || {};
+        Object.keys(bm).forEach(function (k) {
+          if (bm[k] && bm[k].type === 'student') seatedStuIds.add(bm[k].id);
+        });
+      });
+      const unseated = res.students.filter(function (s) { return !seatedStuIds.has(s.id); });
+
+      const renderSeatBtn = function (sObj) {
+        const k = String(sObj.seatNo);
+        const occ = busMap[k];
+        let cls = '';
+        let nm = gu ? 'ખાલી' : 'Empty';
+        let sub = '';
+        if (occ && occ.type === 'teacher') {
+          const tr = stfById[occ.id];
+          cls = 'is-teacher';
+          nm = tr ? tr.name.split(/\s+/).slice(0, 2).join(' ') : 'Staff';
+          sub = gu ? 'સ્ટાફ' : 'Staff';
+        } else if (occ) {
+          const stObj = stuById[occ.id];
+          if (stObj) {
+            cls = stObj.gender === 'Girl' ? 'is-girl' : 'is-boy';
+            nm = stObj.name.split(/\s+/).slice(0, 2).join(' ');
+            sub = 'ધો.' + stObj.std;
+          }
+        }
+        const selCls = selectedSeatKey === k ? ' is-selected' : '';
+        return '<button type="button" class="tr-seat-btn ' + cls + selCls + '" data-tr-act="tap-seat" data-id="' + k + '">' +
+          '<span style="font-size:10px;font-weight:700;">#' + sObj.seatNo + (sub ? (' · ' + esc(sub)) : '') + '</span>' +
+          '<span style="font-size:10.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">' + esc(nm) + '</span>' +
+        '</button>';
+      };
+
+      const rowsHtml = layout.rows.map(function (row) {
+        return '<div style="display:grid;grid-template-columns:' + layout.leftCols + 'fr 24px ' + layout.rightCols + 'fr;gap:6px;margin-bottom:6px;align-items:center;">' +
+          '<div style="display:grid;grid-template-columns:repeat(' + layout.leftCols + ',1fr);gap:5px;">' + row.left.map(renderSeatBtn).join('') + '</div>' +
+          '<div style="text-align:center;font-size:10px;color:#94A3B8;font-weight:700;">R' + (row.row + 1) + '</div>' +
+          '<div style="display:grid;grid-template-columns:repeat(' + layout.rightCols + ',1fr);gap:5px;">' + row.right.map(renderSeatBtn).join('') + '</div>' +
+        '</div>';
+      }).join('') +
+      (layout.rearBench.length
+        ? ('<div style="margin-top:8px;padding-top:8px;border-top:1.5px dashed #94A3B8;display:grid;grid-template-columns:repeat(' + layout.rearBench.length + ',1fr);gap:5px;">' + layout.rearBench.map(renderSeatBtn).join('') + '</div>')
+        : '');
+
+      seatMapHtml =
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>💺</span><span>' + esc(activeBus.regNo || activeBus.label || 'બસ') + ' — ' + (gu ? 'ઇન્ટરેક્ટિવ બેઠક નકશો' : 'Interactive Seat Map') + '</span></h3>' +
+            '<p class="card-subtitle">' + (selectedSeatKey ? (gu ? ('સીટ #' + selectedSeatKey + ' પસંદ છે — અદલાબદલી કરવા બીજી કોઈપણ સીટ પર ક્લિક કરો.') : ('Seat #' + selectedSeatKey + ' selected — tap another seat to swap.')) : (gu ? 'કોઈપણ 2 સીટ અદલાબદલી કરવા એક પછી એક ક્લિક કરો.' : 'Tap any 2 seats to swap positions.')) + '</p></div>' +
+            '<div class="btn-row">' +
+              '<select id="tr-split-mode" class="select-control" style="height:34px;width:auto;font-size:12px;">' +
+                '<option value="left_right"' + (seatSplitMode === 'left_right' ? ' selected' : '') + '>' + (gu ? 'કન્યા ડાબી / કુમાર જમણી' : 'Girls Left / Boys Right') + '</option>' +
+                '<option value="front_back"' + (seatSplitMode === 'front_back' ? ' selected' : '') + '>' + (gu ? 'કન્યા આગળ / કુમાર પાછળ' : 'Girls Front / Boys Back') + '</option>' +
+              '</select>' +
+              '<button type="button" class="btn btn-teal btn-sm" data-tr-act="auto-seat"' + (locked ? ' disabled' : '') + '>⚡ ' + (gu ? 'ઓટો-સીટ' : 'Auto-Seat') + '</button>' +
+              '<button type="button" class="btn ' + (locked ? 'btn-teal' : 'btn-outline') + ' btn-sm" data-tr-act="toggle-seat-lock">' + (locked ? '🔓' : '🔒') + '</button>' +
+              '<button type="button" class="btn btn-primary btn-sm" data-tr-act="pdf-seating">📄 ' + (gu ? 'બેઠક PDF' : 'Seating PDF') + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="card-pad stack-md">' +
+            (unseated.length ? ('<div class="sub-box" style="font-size:12px;color:#B45309;font-weight:600;">⚠️ ' + (gu ? ('હજુ સીટ બાકી વિદ્યાર્થીઓ: ' + unseated.length + ' — ઓટો-સીટ દબાવો અથવા ખાલી સીટ પર ક્લિક કરો.') : (unseated.length + ' student(s) unseated — click Auto-Seat or tap an empty seat.')) + '</div>') : '') +
+            '<div class="tr-bus-shell">' +
+              '<div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:700;color:#1E3A5F;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #CBD5E1;"><span>🚪 ' + (gu ? 'પ્રવેશ દ્વાર (આગળ)' : 'Entry Door (Front)') + '</span><span>🛞 ' + (gu ? 'ડ્રાઇવર કેબિન' : 'Driver Cabin') + '</span></div>' +
+              rowsHtml +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    }
+
+    return (
+      '<div class="stack-lg">' +
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>🚌</span><span>' + (gu ? 'પ્રવાસ બસ અને ડ્રાઇવર વિગત (' + buses.length + ')' : 'Tour Buses & Drivers (' + buses.length + ')') + '</span></h3></div>' +
+            '<button type="button" class="btn btn-primary btn-sm" data-tr-act="add-bus">➕ ' + (gu ? 'બસ ઉમેરો' : 'Add Bus') + '</button>' +
+          '</div>' +
+          '<div class="card-pad">' +
+            (buses.length ? ('<div class="stack-sm">' + busCards + '</div>') : '<div class="empty-inline-box"><div style="font-size:28px;">🚌</div><strong>' + (gu ? 'પહેલા બસ અને ડ્રાઇવરની વિગત ઉમેરો' : 'Add a bus & driver first') + '</strong></div>') +
+          '</div>' +
+        '</div>' +
+        seatMapHtml +
+      '</div>'
+    );
+  }
+
+  /* ---------- SECTION 4: 19-POINT DEO APPROVAL PACK PDF ---------- */
+  function buildApprovalHtml(tour, res, st, gu) {
+    const td = tour.tour_data;
+    const pm = td.packetMeta || {};
+    const catalog = global.SS_TOUR_PDF ? global.SS_TOUR_PDF.DOC_CATALOG : [];
+    if (!selectedDocIds) {
+      selectedDocIds = catalog.filter(function (d) { return d.defaultOn; }).map(function (d) { return d.id; });
+    }
+    const selSet = new Set(selectedDocIds);
+
+    return (
+      '<div class="stack-lg">' +
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>🏛️</span><span>' + (gu ? 'DEO / કચેરી પત્રવ્યવહાર વિગતો' : 'DEO & Office Letterhead Metadata') + '</span></h3></div>' +
+            '<button type="button" class="btn btn-teal btn-sm" data-tr-act="save-pmeta">💾 ' + (gu ? 'વિગત સેવ કરો' : 'Save Meta') + '</button>' +
+          '</div>' +
+          '<div class="card-pad stack-md">' +
+            '<div class="form-grid-4">' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'જાવક નંબર' : 'Outward No.') + '</label><input type="text" id="pm-outno" class="input-control" value="' + esc(pm.outwardNo || '') + '" placeholder="દા.ત. ૨૦૨૬/૧૨" /></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'જાવક તારીખ' : 'Outward Date') + '</label><input type="date" id="pm-outdt" class="input-control" value="' + esc(pm.outwardDate || todayIso()) + '" /></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'સમિતિ પ્રકાર' : 'Governing Body') + '</label><select id="pm-gov" class="select-control">' +
+                '<option value="smc"' + (pm.govBodyType === 'smc' ? ' selected' : '') + '>SMC (શાળા વ્યવસ્થાપન સમિતિ)</option>' +
+                '<option value="smdc"' + (pm.govBodyType === 'smdc' ? ' selected' : '') + '>SMDC (માધ્યમિક/ઉ.મા.)</option>' +
+                '<option value="trust"' + (pm.govBodyType === 'trust' ? ' selected' : '') + '>શાળા સંચાલક મંડળ</option>' +
+              '</select></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'ઠરાવ નં. / તારીખ' : 'Res. No. & Date') + '</label>' +
+                '<div style="display:grid;grid-template-columns:70px 1fr;gap:5px;">' +
+                  '<input type="text" id="pm-resno" class="input-control text-center" value="' + esc(pm.smcResNo || '૦૧') + '" />' +
+                  '<input type="date" id="pm-resdt" class="input-control" value="' + esc(pm.smcResDate || todayIso()) + '" />' +
+                '</div></div>' +
+            '</div>' +
+            '<div class="form-grid-3">' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'મંજૂરી કચેરી સરનામું (DEO / કમિશ્નર)' : 'DEO / Approving Office') + '</label><textarea id="pm-deo" rows="3" class="textarea-control">' + esc(pm.deoAddressee || '') + '</textarea></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'સ્થાનિક પોલીસ સ્ટેશન સરનામું' : 'Local Police Station') + '</label><textarea id="pm-pol" rows="3" class="textarea-control">' + esc(pm.policeStation || '') + '</textarea></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'RTO કચેરી સરનામું' : 'RTO Office Address') + '</label><textarea id="pm-rto" rows="3" class="textarea-control">' + esc(pm.rtoOffice || '') + '</textarea></div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>📄</span><span>' + (gu ? '૧૯-મુદ્દા સત્તાવાર મંજૂરી ફાઈલ PDF (તા.૨૪/૧૦/૨૦૨૪)' : 'Official 19-Point DEO Approval Pack PDF') + '</span></h3>' +
+            '<p class="card-subtitle">' + (gu ? 'તમામ સત્તાવાર પ્રમાણપત્રો અલગ A4 પેજ પર અને પરિશિષ્ટ-૧ માં ઓટો પેજ નંબર સાથે તૈયાર થશે.' : 'Each official certificate prints on a separate A4 page with auto page numbering in Parishisht-1.') + '</p></div>' +
+            '<div class="btn-row">' +
+              '<button type="button" class="btn btn-teal btn-sm" data-tr-act="dl-approval-pack">📄 ' + (gu ? 'સંપૂર્ણ મંજૂરી ફાઈલ PDF' : 'Download Full Pack PDF') + '</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" data-tr-act="dl-single-doc" data-val="parent_consent">📋 ' + (gu ? '2-Up વાલી સંમતિ' : '2-Up Consents') + '</button>' +
+              '<button type="button" class="btn btn-outline btn-sm" data-tr-act="dl-single-doc" data-val="ticket_age_list">🎟️ ' + (gu ? 'ઉંમર યાદી' : 'Age List') + '</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="card-pad stack-sm">' +
+            catalog.map(function (d) {
+              return '<label class="check-pill" style="justify-content:flex-start;width:100%;padding:8px 12px;">' +
+                '<input type="checkbox" class="tr-doc-chk" value="' + esc(d.id) + '"' + (selSet.has(d.id) ? ' checked' : '') + ' /> ' +
+                '<span style="font-weight:' + (d.official ? '700' : '500') + ';color:' + (d.official ? 'var(--navy-800)' : 'var(--text-muted)') + ';">' + esc(gu ? d.titleGu : d.titleEn) + '</span>' +
+              '</label>';
+            }).join('') +
+          '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  /* ==========================================================================
+     MODALS: NEW TOUR, ROUTE STOP, GR STUDENT PICKER, MANUAL STUDENT, DUTY, BUS
+     ========================================================================== */
+  function openNewTourModal(st) {
+    const gu = isGu();
+    const today = todayIso();
+    const body = '<form class="stack-md">' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રવાસનું નામ*' : 'Tour Title*') + '</label><input type="text" id="nt-title" class="input-control" placeholder="દા.ત. સોમનાથ – દ્વારકા શૈક્ષણિક પ્રવાસ" /></div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રસ્થાન તારીખ*' : 'Start Date*') + '</label><input type="date" id="nt-from" class="input-control" value="' + today + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'પરત તારીખ' : 'End Date') + '</label><input type="date" id="nt-to" class="input-control" value="' + today + '" /></div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'જિલ્લો (ગુજરાત)' : 'District') + '</label><select id="nt-dist" class="select-control"><option value="">— પસંદ કરો —</option>' +
+          GUJARAT_DISTRICTS.map(function (d) { return '<option value="' + esc(d) + '">' + esc(d) + '</option>'; }).join('') +
+        '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'અંદાજિત ફાળો / વિદ્યાર્થી (₹)' : 'Fee / Student (₹)') + '</label><input type="number" id="nt-fee" min="0" class="input-control fin-num" value="0" /></div>' +
+      '</div>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="nt-save" class="btn btn-teal btn-sm">➕ ' + (gu ? 'પ્રવાસ બનાવો' : 'Create Tour') + '</button>';
+    global.SS_UI.openModal(gu ? '🚌 નવો શાળા પ્રવાસ બનાવો' : '🚌 Create New School Tour', body, foot);
+
+    document.getElementById('nt-save').addEventListener('click', function () {
+      const title = (document.getElementById('nt-title').value || '').trim();
+      if (!title) { global.SS_UI.showToast(gu ? 'પ્રવાસનું નામ દાખલ કરો.' : 'Enter tour title.', 'error'); return; }
+      const fromD = document.getElementById('nt-from').value || today;
+      const toD = document.getElementById('nt-to').value || fromD;
+      const dist = document.getElementById('nt-dist').value || '';
+      const td = defaultTourData(dist);
+      td.defaultFee = Math.max(0, Number(document.getElementById('nt-fee').value) || 0);
+      const saved = saveTour({
+        id: global.SS_STORE.genUuid(),
+        academic_year: (st.school && st.school.academic_year) || '2026-27',
+        tour_title: title,
+        from_date: fromD,
+        to_date: toD < fromD ? fromD : toD,
+        district: dist,
+        status: 'PLANNING',
+        tour_data: td
+      });
+      global.SS_UI.closeModal();
+      if (saved) {
+        activeTourId = saved.id;
+        viewMode = 'workspace';
+        activeSection = 'details';
+        global.SS_UI.showToast(gu ? 'નવો પ્રવાસ બની ગયો!' : 'Tour created!', 'success');
+        refresh();
+      }
+    });
+  }
+
+  function openStopModal(tour, editId) {
+    const gu = isGu();
+    const stops = tour.tour_data.routeStops || [];
+    const ex = editId ? stops.find(function (s) { return s.id === editId; }) : null;
+    const lastDay = stops.length ? (stops[stops.length - 1].day || 1) : 1;
+
+    const body = '<form class="stack-md">' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'દિવસ નં.' : 'Day No.') + '</label><input type="number" id="stp-day" min="1" max="30" class="input-control text-center" value="' + esc(ex ? ex.day : lastDay) + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'સ્થળ / સ્ટોપનું નામ*' : 'Place / Stop*') + '</label><input type="text" id="stp-place" class="input-control" value="' + esc(ex ? ex.place : '') + '" placeholder="દા.ત. સોમનાથ મંદિર" /></div>' +
+      '</div>' +
+      '<div class="form-grid-3">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'આગમન સમય' : 'Arrival') + '</label><input type="time" id="stp-arr" class="input-control" value="' + esc(ex ? ex.arrival : '') + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રસ્થાન સમય' : 'Departure') + '</label><input type="time" id="stp-dep" class="input-control" value="' + esc(ex ? ex.departure : '') + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'રોકાણ (ઓટો)' : 'Halt') + '</label><input type="text" id="stp-halt" class="input-control" value="' + esc(ex ? ex.halt : '') + '" /></div>' +
+      '</div>' +
+      '<div class="field-group"><label class="field-label">' + (gu ? 'વિગત (ભોજન / રાત્રિ રોકાણ / પ્રવૃત્તિ)' : 'Notes (Meals / Stay)') + '</label><input type="text" id="stp-notes" class="input-control" value="' + esc(ex ? ex.notes : '') + '" /></div>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="stp-save" class="btn btn-teal btn-sm">💾 ' + (gu ? 'સેવ કરો' : 'Save') + '</button>';
+    global.SS_UI.openModal(ex ? (gu ? '✏️ રૂટ સ્ટોપ સુધારો' : '✏️ Edit Route Stop') : (gu ? '📍 નવો રૂટ સ્ટોપ ઉમેરો' : '📍 Add Route Stop'), body, foot);
+
+    const autoHalt = function () {
+      const h = computeHalt(document.getElementById('stp-arr').value, document.getElementById('stp-dep').value);
+      if (h) document.getElementById('stp-halt').value = h;
+    };
+    document.getElementById('stp-arr').addEventListener('change', autoHalt);
+    document.getElementById('stp-dep').addEventListener('change', autoHalt);
+
+    document.getElementById('stp-save').addEventListener('click', function () {
+      const place = (document.getElementById('stp-place').value || '').trim();
+      if (!place) { global.SS_UI.showToast(gu ? 'સ્થળનું નામ દાખલ કરો.' : 'Enter place name.', 'error'); return; }
+      const rec = {
+        id: ex ? ex.id : uid('stp'),
+        day: Math.max(1, parseInt(document.getElementById('stp-day').value, 10) || 1),
+        place: place,
+        arrival: document.getElementById('stp-arr').value || '',
+        departure: document.getElementById('stp-dep').value || '',
+        halt: (document.getElementById('stp-halt').value || '').trim(),
+        notes: (document.getElementById('stp-notes').value || '').trim()
+      };
+      const next = stops.slice();
+      const idx = next.findIndex(function (x) { return x.id === rec.id; });
+      if (idx >= 0) next[idx] = rec; else next.push(rec);
+      tour.tour_data.routeStops = next;
+      saveTour(tour);
+      global.SS_UI.closeModal();
+      refresh();
+    });
+  }
+
+  function openGrStudentPickerModal(tour, st) {
+    const gu = isGu();
+    const classes = st.classes || [];
+    const activeStudents = (st.students || []).filter(function (s) { return s.status === 'active'; }).slice().sort(function (a, b) {
+      if (String(a.standard) !== String(b.standard)) return (parseInt(a.standard, 10) || 0) - (parseInt(b.standard, 10) || 0);
+      return (parseInt(a.roll_no, 10) || 999) - (parseInt(b.roll_no, 10) || 999);
+    });
+    const picked = new Set(tour.tour_data.grStudentIds || []);
+    let fltStd = 'all';
+    let fltQ = '';
+
+    const stdOpts = '<option value="all">' + (gu ? 'બધા ધોરણો' : 'All Standards') + '</option>' +
+      Array.from(new Set(activeStudents.map(function (s) { return String(s.standard || ''); }).filter(Boolean)))
+        .sort(function (a, b) { return a.localeCompare(b, 'en', { numeric: true }); })
+        .map(function (sd) { return '<option value="' + esc(sd) + '">' + (gu ? 'ધોરણ ' : 'Std ') + esc(sd) + '</option>'; }).join('');
+
+    const body =
+      '<div class="stack-md">' +
+        '<div class="form-grid-2">' +
+          '<select id="grp-std" class="select-control" style="height:38px;">' + stdOpts + '</select>' +
+          '<input type="search" id="grp-q" class="input-control" style="height:38px;" placeholder="' + (gu ? 'નામ કે GR નં. શોધો...' : 'Search Name or GR...') + '" />' +
+        '</div>' +
+        '<div class="btn-row" style="justify-content:space-between;">' +
+          '<span id="grp-cnt" class="badge badge-teal"></span>' +
+          '<div class="btn-row">' +
+            '<button type="button" id="grp-sel-vis" class="chip-preset">✅ ' + (gu ? 'દેખાતા બધા પસંદ' : 'Select Visible') + '</button>' +
+            '<button type="button" id="grp-clr-vis" class="chip-preset">○ ' + (gu ? 'દેખાતા કાઢો' : 'Clear Visible') + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div id="grp-list" class="btn-row" style="max-height:260px;overflow-y:auto;padding:4px 0;"></div>' +
+      '</div>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="grp-save" class="btn btn-teal btn-sm">💾 ' + (gu ? 'પસંદગી સેવ કરો' : 'Save Selection') + '</button>';
+    global.SS_UI.openModal(gu ? '🏫 GR રજિસ્ટરમાંથી પ્રવાસ વિદ્યાર્થી પસંદ કરો' : '🏫 Pick Tour Students from GR', body, foot);
+
+    const getVisible = function () {
+      const q = fltQ.trim().toLowerCase();
+      return activeStudents.filter(function (s) {
+        if (fltStd !== 'all' && String(s.standard) !== fltStd) return false;
+        if (q && [s.full_name_gu, s.full_name_en, s.gr_no].join(' ').toLowerCase().indexOf(q) === -1) return false;
+        return true;
+      });
+    };
+
+    const drawList = function () {
+      const vis = getVisible();
+      document.getElementById('grp-cnt').textContent = (gu ? 'પસંદ કરેલ: ' : 'Selected: ') + picked.size + ' / ' + activeStudents.length;
+      const box = document.getElementById('grp-list');
+      box.innerHTML = vis.length ? vis.map(function (s) {
+        const nm = gu ? (s.full_name_gu || s.full_name_en) : (s.full_name_en || s.full_name_gu);
+        return '<label class="check-pill" style="cursor:pointer;"><input type="checkbox" class="grp-chk" value="' + esc(s.id) + '"' + (picked.has(s.id) ? ' checked' : '') + ' /> ' +
+          esc(nm + ' (Std ' + s.standard + (s.division ? ('-' + s.division) : '') + ', GR ' + s.gr_no + ')') +
+        '</label>';
+      }).join('') : '<span class="field-hint">' + (gu ? 'કોઈ ચાલુ GR વિદ્યાર્થી મળ્યો નથી.' : 'No matching active GR students.') + '</span>';
+
+      box.querySelectorAll('.grp-chk').forEach(function (chk) {
+        chk.addEventListener('change', function () {
+          if (chk.checked) picked.add(chk.value);
+          else picked.delete(chk.value);
+          document.getElementById('grp-cnt').textContent = (gu ? 'પસંદ કરેલ: ' : 'Selected: ') + picked.size + ' / ' + activeStudents.length;
+        });
+      });
+    };
+    drawList();
+
+    document.getElementById('grp-std').addEventListener('change', function () { fltStd = this.value; drawList(); });
+    document.getElementById('grp-q').addEventListener('input', function () { fltQ = this.value; drawList(); });
+    document.getElementById('grp-sel-vis').addEventListener('click', function () { getVisible().forEach(function (s) { picked.add(s.id); }); drawList(); });
+    document.getElementById('grp-clr-vis').addEventListener('click', function () { getVisible().forEach(function (s) { picked.delete(s.id); }); drawList(); });
+
+    document.getElementById('grp-save').addEventListener('click', function () {
+      tour.tour_data.grStudentIds = Array.from(picked);
+      saveTour(tour);
+      global.SS_UI.closeModal();
+      global.SS_UI.showToast(gu ? (picked.size + ' GR વિદ્યાર્થીઓ પ્રવાસમાં ઉમેરાયા!') : (picked.size + ' GR students linked!'), 'success');
+      refresh();
+    });
+  }
+
+  function openManualStudentModal(tour) {
+    const gu = isGu();
+    const body = '<form class="stack-md">' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'વિદ્યાર્થીનું પૂરું નામ*' : 'Student Full Name*') + '</label><input type="text" id="ms-name" class="input-control" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'GR નં. (વૈકલ્પિક)' : 'GR No. (Optional)') + '</label><input type="text" id="ms-gr" class="input-control" /></div>' +
+      '</div>' +
+      '<div class="form-grid-3">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'ધોરણ*' : 'Std*') + '</label><input type="text" id="ms-std" class="input-control" value="9" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'વર્ગ' : 'Div') + '</label><input type="text" id="ms-div" class="input-control" value="A" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'જાતિ' : 'Gender') + '</label><select id="ms-gen" class="select-control"><option value="Boy">' + (gu ? 'કુમાર (Boy)' : 'Boy') + '</option><option value="Girl">' + (gu ? 'કન્યા (Girl)' : 'Girl') + '</option></select></div>' +
+      '</div>' +
+      '<div class="form-grid-3">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'જન્મ તારીખ (DOB)' : 'DOB') + '</label><input type="date" id="ms-dob" class="input-control" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'વાલી મોબાઈલ' : 'Parent Mobile') + '</label><input type="tel" id="ms-mob" maxlength="10" class="input-control fin-num" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'બ્લડ ગ્રુપ' : 'Blood Group') + '</label><input type="text" id="ms-bg" class="input-control" placeholder="O+" /></div>' +
+      '</div>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="ms-save" class="btn btn-teal btn-sm">💾 ' + (gu ? 'ઉમેરો' : 'Add') + '</button>';
+    global.SS_UI.openModal(gu ? '➕ મેન્યુઅલ વિદ્યાર્થી ઉમેરો' : '➕ Add Manual Student', body, foot);
+
+    document.getElementById('ms-save').addEventListener('click', function () {
+      const nm = (document.getElementById('ms-name').value || '').trim();
+      if (!nm) { global.SS_UI.showToast(gu ? 'વિદ્યાર્થીનું નામ લખો.' : 'Enter student name.', 'error'); return; }
+      tour.tour_data.manualStudents.push({
+        id: uid('mstu'),
+        name: nm,
+        grNo: (document.getElementById('ms-gr').value || '').trim(),
+        std: (document.getElementById('ms-std').value || '9').trim(),
+        div: (document.getElementById('ms-div').value || '').trim().toUpperCase(),
+        gender: document.getElementById('ms-gen').value,
+        dob: document.getElementById('ms-dob').value || '',
+        parentMobile: (document.getElementById('ms-mob').value || '').replace(/\D/g, '').slice(0, 10),
+        bloodGroup: (document.getElementById('ms-bg').value || '').trim().toUpperCase()
+      });
+      saveTour(tour);
+      global.SS_UI.closeModal();
+      refresh();
+    });
+  }
+
+  function openDutyModal(tour, st) {
+    const gu = isGu();
+    const staff = (st.staff || []).filter(function (t) { return t.is_active !== false; });
+    const buses = tour.tour_data.buses || [];
+
+    const staffOpts = '<option value="">' + (gu ? '— શાળા સ્ટાફમાંથી પસંદ કરો (અથવા નીચે મેન્યુઅલ લખો) —' : '— Pick School Staff (or enter manually below) —') + '</option>' +
+      staff.map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(pickBi(t.name_en, t.name_gu) + ' (' + pickBi(t.designation_en, t.designation_gu) + ')') + '</option>'; }).join('');
+    const busOpts = '<option value="">' + (gu ? 'તમામ / સામાન્ય' : 'All / General') + '</option>' +
+      buses.map(function (b) { return '<option value="' + esc(b.id) + '">' + esc(b.regNo || b.label || 'બસ') + '</option>'; }).join('');
+
+    const body = '<form class="stack-md">' +
+      '<div class="field-group"><label class="field-label">🔗 ' + (gu ? 'શાળા સ્ટાફ પસંદ કરો' : 'Select School Staff') + '</label><select id="dm-staff" class="select-control">' + staffOpts + '</select></div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'નામ*' : 'Name*') + '</label><input type="text" id="dm-name" class="input-control" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'હોદ્દો' : 'Designation') + '</label><input type="text" id="dm-desig" class="input-control" value="શિક્ષણ સહાયક" /></div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'જાતિ' : 'Gender') + '</label><select id="dm-gen" class="select-control"><option value="Male">' + (gu ? 'પુરુષ (Male)' : 'Male') + '</option><option value="Female">' + (gu ? 'મહિલા (Female)' : 'Female') + '</option></select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'મોબાઈલ' : 'Mobile') + '</label><input type="tel" id="dm-mob" maxlength="10" class="input-control fin-num" /></div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'પ્રવાસ ફરજ' : 'Tour Duty Role') + '</label><select id="dm-role" class="select-control">' +
+          DUTY_ROLES.map(function (r) { return '<option value="' + esc(r) + '">' + esc(r) + '</option>'; }).join('') +
+        '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'બસ ફાળવણી' : 'Assigned Bus') + '</label><select id="dm-bus" class="select-control">' + busOpts + '</select></div>' +
+      '</div>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="dm-save" class="btn btn-teal btn-sm">💾 ' + (gu ? 'ફરજ ઉમેરો' : 'Add Duty') + '</button>';
+    global.SS_UI.openModal(gu ? '👨‍🏫 પ્રવાસ એસ્કોર્ટ સ્ટાફ ઉમેરો' : '👨‍🏫 Add Escort Staff Duty', body, foot);
+
+    document.getElementById('dm-staff').addEventListener('change', function () {
+      const tr = staff.find(function (t) { return t.id === this.value; }, this);
+      if (!tr) return;
+      document.getElementById('dm-name').value = pickBi(tr.name_en, tr.name_gu);
+      document.getElementById('dm-desig').value = pickBi(tr.designation_en, tr.designation_gu);
+      if (tr.gender === 'Female' || tr.gender === 'Male') document.getElementById('dm-gen').value = tr.gender;
+      if (tr.mobile) document.getElementById('dm-mob').value = String(tr.mobile).replace(/\D/g, '').slice(0, 10);
+    });
+
+    document.getElementById('dm-save').addEventListener('click', function () {
+      const nm = (document.getElementById('dm-name').value || '').trim();
+      if (!nm) { global.SS_UI.showToast(gu ? 'શિક્ષકનું નામ દાખલ કરો.' : 'Enter staff name.', 'error'); return; }
+      tour.tour_data.duties.push({
+        id: uid('dty'),
+        staffId: document.getElementById('dm-staff').value || '',
+        name: nm,
+        designation: (document.getElementById('dm-desig').value || '').trim(),
+        gender: document.getElementById('dm-gen').value,
+        mobile: (document.getElementById('dm-mob').value || '').replace(/\D/g, '').slice(0, 10),
+        role: document.getElementById('dm-role').value,
+        busId: document.getElementById('dm-bus').value || ''
+      });
+      saveTour(tour);
+      global.SS_UI.closeModal();
+      refresh();
+    });
+  }
+
+  function openBusModal(tour, editId) {
+    const gu = isGu();
+    const buses = tour.tour_data.buses || [];
+    const ex = editId ? buses.find(function (b) { return b.id === editId; }) : null;
+
+    const body = '<form class="stack-md">' +
+      '<div class="form-grid-3">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'વાહન નંબર*' : 'Reg. No.*') + '</label><input type="text" id="bm-reg" class="input-control" value="' + esc(ex ? ex.regNo : '') + '" placeholder="GJ-08-Z-1234" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'વાહન પ્રકાર' : 'Mode') + '</label><select id="bm-mode" class="select-control">' +
+          '<option value="private-bus"' + (!ex || ex.mode === 'private-bus' ? ' selected' : '') + '>ખાનગી બસ (ટ્રાવેલ્સ)</option>' +
+          '<option value="govt-bus"' + (ex && ex.mode === 'govt-bus' ? ' selected' : '') + '>સરકારી બસ (ST)</option>' +
+        '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'ટ્રાવેલ્સ / ડેપો નામ' : 'Operator / Depot') + '</label><input type="text" id="bm-op" class="input-control" value="' + esc(ex ? ex.operator : '') + '" /></div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'સીટ લેઆઉટ' : 'Seat Layout') + '</label><select id="bm-lay" class="select-control">' +
+          '<option value="bus_2x3_52"' + (!ex || ex.layoutPreset === 'bus_2x3_52' ? ' selected' : '') + '>2×3 સ્ટાન્ડર્ડ બસ (52 સીટ)</option>' +
+          '<option value="bus_2x2_40"' + (ex && ex.layoutPreset === 'bus_2x2_40' ? ' selected' : '') + '>2×2 લક્ઝરી બસ (40 સીટ)</option>' +
+          '<option value="mini_2x2_32"' + (ex && ex.layoutPreset === 'mini_2x2_32' ? ' selected' : '') + '>2×2 મિની બસ (32 સીટ)</option>' +
+          '<option value="tempo_1x2_26"' + (ex && ex.layoutPreset === 'tempo_1x2_26' ? ' selected' : '') + '>1×2 ટેમ્પો ટ્રાવેલર (26 સીટ)</option>' +
+        '</select></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'કુલ સીટ ક્ષમતા' : 'Seat Capacity') + '</label><input type="number" id="bm-cap" min="8" max="70" class="input-control text-center fin-num" value="' + esc(ex ? ex.capacity : 52) + '" /></div>' +
+      '</div>' +
+      '<div class="form-grid-3">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'ડ્રાઇવરનું નામ' : 'Driver Name') + '</label><input type="text" id="bm-drv" class="input-control" value="' + esc(ex ? ex.driverName : '') + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'ડ્રાઇવર મોબાઈલ' : 'Driver Mobile') + '</label><input type="tel" id="bm-dmob" maxlength="10" class="input-control fin-num" value="' + esc(ex ? ex.driverMobile : '') + '" /></div>' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'લાયસન્સ નં.' : 'Licence No.') + '</label><input type="text" id="bm-lic" class="input-control" value="' + esc(ex ? ex.licenceNo : '') + '" /></div>' +
+      '</div>' +
+      '<div class="form-grid-2">' +
+        '<div class="field-group"><label class="field-label">' + (gu ? 'સહાયક / કંડક્ટર' : 'Conductor Name') + '</label><input type="text" id="bm-cond" class="input-control" value="' + esc(ex ? ex.conductorName : '') + '" /></div>' +
+        '<div class="btn-row" style="align-items:flex-end;">' +
+          '<label class="check-pill"><input type="checkbox" id="bm-fire"' + (!ex || ex.hasFireSafety !== false ? ' checked' : '') + ' /> 🧯 ફાયર સેફ્ટી</label>' +
+          '<label class="check-pill"><input type="checkbox" id="bm-gps"' + (!ex || ex.hasGps !== false ? ' checked' : '') + ' /> 📡 GPS</label>' +
+        '</div>' +
+      '</div>' +
+      '<div class="sub-box stack-sm">' +
+        '<div class="sub-box-title" style="margin:0;">📄 ' + (gu ? 'વાહન કાગળોની મુદત (RTO પત્ર માટે — વૈકલ્પિક)' : 'Vehicle Doc Expiry Dates (Optional)') + '</div>' +
+        '<div class="form-grid-3">' +
+          '<div class="field-group"><label class="field-label">RC</label><input type="date" id="bm-rc" class="input-control" value="' + esc(ex ? ex.rcExpiry : '') + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'વીમો' : 'Insurance') + '</label><input type="date" id="bm-ins" class="input-control" value="' + esc(ex ? ex.insExpiry : '') + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'ફિટનેસ' : 'Fitness') + '</label><input type="date" id="bm-fit" class="input-control" value="' + esc(ex ? ex.fitnessExpiry : '') + '" /></div>' +
+          '<div class="field-group"><label class="field-label">' + (gu ? 'પરમીટ' : 'Permit') + '</label><input type="date" id="bm-per" class="input-control" value="' + esc(ex ? ex.permitExpiry : '') + '" /></div>' +
+          '<div class="field-group"><label class="field-label">PUC</label><input type="date" id="bm-puc" class="input-control" value="' + esc(ex ? ex.pucExpiry : '') + '" /></div>' +
+        '</div>' +
+      '</div>' +
+    '</form>';
+    const foot = '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (gu ? 'રદ કરો' : 'Cancel') + '</button>' +
+      '<button type="button" id="bm-save" class="btn btn-teal btn-sm">💾 ' + (gu ? 'બસ સેવ કરો' : 'Save Bus') + '</button>';
+    global.SS_UI.openModal(ex ? (gu ? '✏️ બસ વિગત સુધારો' : '✏️ Edit Bus') : (gu ? '🚌 પ્રવાસ બસ ઉમેરો' : '🚌 Add Tour Bus'), body, foot);
+
+    document.getElementById('bm-lay').addEventListener('change', function () {
+      const defaults = { bus_2x3_52: 52, bus_2x2_40: 40, mini_2x2_32: 32, tempo_1x2_26: 26 };
+      if (defaults[this.value]) document.getElementById('bm-cap').value = defaults[this.value];
+    });
+
+    document.getElementById('bm-save').addEventListener('click', function () {
+      const reg = (document.getElementById('bm-reg').value || '').trim().toUpperCase();
+      if (!reg) { global.SS_UI.showToast(gu ? 'વાહન નંબર દાખલ કરો.' : 'Enter vehicle registration number.', 'error'); return; }
+      const rec = {
+        id: ex ? ex.id : uid('bus'),
+        label: 'બસ ' + (buses.length + 1),
+        regNo: reg,
+        mode: document.getElementById('bm-mode').value,
+        operator: (document.getElementById('bm-op').value || '').trim(),
+        layoutPreset: document.getElementById('bm-lay').value,
+        capacity: Math.max(8, Math.min(70, parseInt(document.getElementById('bm-cap').value, 10) || 52)),
+        driverName: (document.getElementById('bm-drv').value || '').trim(),
+        driverMobile: (document.getElementById('bm-dmob').value || '').replace(/\D/g, '').slice(0, 10),
+        licenceNo: (document.getElementById('bm-lic').value || '').trim().toUpperCase(),
+        conductorName: (document.getElementById('bm-cond').value || '').trim(),
+        conductorMobile: '',
+        hasFireSafety: document.getElementById('bm-fire').checked,
+        hasGps: document.getElementById('bm-gps').checked,
+        rcExpiry: document.getElementById('bm-rc').value || '',
+        insExpiry: document.getElementById('bm-ins').value || '',
+        fitnessExpiry: document.getElementById('bm-fit').value || '',
+        permitExpiry: document.getElementById('bm-per').value || '',
+        pucExpiry: document.getElementById('bm-puc').value || ''
+      };
+      const next = buses.slice();
+      const idx = next.findIndex(function (x) { return x.id === rec.id; });
+      if (idx >= 0) next[idx] = rec; else next.push(rec);
+      tour.tour_data.buses = next;
+      activeBusId = rec.id;
+      saveTour(tour);
+      global.SS_UI.closeModal();
+      refresh();
+    });
+  }
+
+  function syncPacketMetaFromDom(tour) {
+    const pm = tour.tour_data.packetMeta || {};
+    const v = function (id, fb) { const el = document.getElementById(id); return el ? el.value : fb; };
+    tour.tour_data.packetMeta = Object.assign({}, pm, {
+      outwardNo: v('pm-outno', pm.outwardNo || '').trim(),
+      outwardDate: v('pm-outdt', pm.outwardDate || todayIso()),
+      govBodyType: v('pm-gov', pm.govBodyType || 'smc'),
+      smcResNo: v('pm-resno', pm.smcResNo || '૦૧').trim(),
+      smcResDate: v('pm-resdt', pm.smcResDate || todayIso()),
+      deoAddressee: v('pm-deo', pm.deoAddressee || '').trim(),
+      policeStation: v('pm-pol', pm.policeStation || '').trim(),
+      rtoOffice: v('pm-rto', pm.rtoOffice || '').trim()
+    });
+  }
+
+  /* ==========================================================================
+     DELEGATED EVENT HANDLERS
+     ========================================================================== */
+  function bindEvents(container) {
+    if (container.dataset.trBound === '1') return;
+    container.dataset.trBound = '1';
+
+    const getTour = function () {
+      const st = global.SS_STORE.getState();
+      const raw = (st && st.school_tours || []).find(function (t) { return t.id === activeTourId; });
+      return raw ? normalizeTour(raw) : null;
+    };
+
+    container.addEventListener('change', function (e) {
+      if (e.target.id === 'tr-sec-switch') {
+        activeSection = e.target.value;
+        selectedSeatKey = '';
+        refresh();
+      } else if (e.target.id === 'tr-split-mode') {
+        seatSplitMode = e.target.value;
+      } else if (e.target.classList && e.target.classList.contains('tr-doc-chk')) {
+        selectedDocIds = Array.from(container.querySelectorAll('.tr-doc-chk:checked')).map(function (c) { return c.value; });
+      }
+    });
+
+    container.addEventListener('submit', function (e) {
+      if (e.target && e.target.id === 'form-tr-details') {
+        e.preventDefault();
+        const gu = isGu();
+        const tour = getTour();
+        if (!tour) return;
+        const title = (document.getElementById('td-title').value || '').trim();
+        if (!title) { global.SS_UI.showToast(gu ? 'પ્રવાસનું નામ દાખલ કરો.' : 'Enter tour title.', 'error'); return; }
+        const fromD = document.getElementById('td-from').value || null;
+        const toD = document.getElementById('td-to').value || fromD;
+        const dist = document.getElementById('td-dist').value || '';
+        const scope = document.getElementById('td-scope').value || 'state';
+        const oldDist = tour.district || '';
+        const oldScope = tour.tour_data.tourScope || 'state';
+
+        tour.tour_title = title;
+        tour.from_date = fromD;
+        tour.to_date = (toD && fromD && toD < fromD) ? fromD : toD;
+        tour.district = dist;
+        tour.status = document.getElementById('td-status').value || 'PLANNING';
+        tour.tour_data.tourScope = scope;
+        tour.tour_data.district = dist;
+        tour.tour_data.taluka = (document.getElementById('td-tal').value || '').trim();
+        tour.tour_data.departTime = document.getElementById('td-dep').value || '06:00';
+        tour.tour_data.returnTime = document.getElementById('td-ret').value || '20:00';
+        tour.tour_data.parentMeetingDate = document.getElementById('td-pmeet').value || '';
+        tour.tour_data.defaultFee = Math.max(0, Number(document.getElementById('td-fee').value) || 0);
+        tour.tour_data.venues = (document.getElementById('td-venues').value || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+        tour.tour_data.riskyVenue = document.getElementById('td-risky').value;
+        tour.tour_data.riskyVenueNote = (document.getElementById('td-risky-note').value || '').trim();
+
+        // Refresh default DEO addressee when District or Scope changes
+        if ((dist !== oldDist || scope !== oldScope) && global.SS_TOUR_PDF) {
+          tour.tour_data.packetMeta.deoAddressee = 'પ્રતિ,\n' + global.SS_TOUR_PDF.getDefaultAddressee(scope, dist);
+        }
+        saveTour(tour);
+        global.SS_UI.showToast(gu ? 'પ્રવાસ વિગતો સેવ થઈ!' : 'Tour details saved!', 'success');
+        refresh();
+      }
+    });
+
+    container.addEventListener('click', async function (e) {
+      const btn = e.target.closest('[data-tr-act]');
+      if (!btn) return;
+      const act = btn.getAttribute('data-tr-act');
+      const id = btn.getAttribute('data-id') || '';
+      const val = btn.getAttribute('data-val') || '';
+      const st = global.SS_STORE.getState();
+      const gu = isGu();
+
+      if (act === 'new-tour') { openNewTourModal(st); return; }
+      if (act === 'open-tour') {
+        activeTourId = id;
+        viewMode = 'workspace';
+        activeSection = 'details';
+        selectedSeatKey = '';
+        refresh();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      if (act === 'back-hub') {
+        viewMode = 'hub';
+        activeTourId = '';
+        selectedSeatKey = '';
+        refresh();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      const tour = getTour();
+      if (!tour) return;
+
+      if (act === 'del-tour') {
+        global.SS_UI.openConfirm(gu ? 'આ પ્રવાસ દૂર કરવો છે?' : 'Delete School Tour?', gu ? 'આ પ્રવાસની તમામ વિગતો કાયમ માટે દૂર થશે.' : 'Permanently delete this school tour?', function () {
+          global.SS_STORE.deleteRow('school_tours', tour.id);
+          viewMode = 'hub';
+          activeTourId = '';
+          global.SS_UI.showToast(gu ? 'પ્રવાસ દૂર થયો.' : 'Tour deleted.', 'info');
+          refresh();
+        });
+      }
+      else if (act === 'add-stop') { openStopModal(tour, null); }
+      else if (act === 'edit-stop') { openStopModal(tour, id); }
+      else if (act === 'del-stop') {
+        tour.tour_data.routeStops = (tour.tour_data.routeStops || []).filter(function (s) { return s.id !== id; });
+        saveTour(tour); refresh();
+      }
+      else if (act === 'move-stop') {
+        const idx = parseInt(id, 10);
+        const dir = parseInt(val, 10);
+        const arr = (tour.tour_data.routeStops || []).slice();
+        const tgt = idx + dir;
+        if (tgt >= 0 && tgt < arr.length) {
+          const tmp = arr[idx]; arr[idx] = arr[tgt]; arr[tgt] = tmp;
+          tour.tour_data.routeStops = arr;
+          saveTour(tour); refresh();
+        }
+      }
+      else if (act === 'pick-gr-students') { openGrStudentPickerModal(tour, st); }
+      else if (act === 'add-manual-stu') { openManualStudentModal(tour); }
+      else if (act === 'toggle-consent') {
+        const cur = tour.tour_data.studentMeta[id] || {};
+        tour.tour_data.studentMeta[id] = Object.assign({}, cur, { consent: !cur.consent });
+        saveTour(tour); refresh();
+      }
+      else if (act === 'toggle-fee') {
+        const cur = tour.tour_data.studentMeta[id] || {};
+        tour.tour_data.studentMeta[id] = Object.assign({}, cur, { feePaid: !cur.feePaid });
+        saveTour(tour); refresh();
+      }
+      else if (act === 'remove-stu') {
+        if (val === 'gr') tour.tour_data.grStudentIds = (tour.tour_data.grStudentIds || []).filter(function (x) { return x !== id; });
+        else tour.tour_data.manualStudents = (tour.tour_data.manualStudents || []).filter(function (x) { return x.id !== id; });
+        saveTour(tour); refresh();
+      }
+      else if (act === 'add-duty') { openDutyModal(tour, st); }
+      else if (act === 'del-duty') {
+        tour.tour_data.duties = (tour.tour_data.duties || []).filter(function (d) { return d.id !== id; });
+        saveTour(tour); refresh();
+      }
+      else if (act === 'add-bus') { openBusModal(tour, null); }
+      else if (act === 'edit-bus') { openBusModal(tour, id); }
+      else if (act === 'sel-bus') { activeBusId = id; selectedSeatKey = ''; refresh(); }
+      else if (act === 'del-bus') {
+        global.SS_UI.openConfirm(gu ? 'બસ દૂર કરવી છે?' : 'Delete Bus?', gu ? 'આ બસ અને તેની સીટ ગોઠવણી દૂર થશે.' : 'Remove this bus and its seating?', function () {
+          tour.tour_data.buses = (tour.tour_data.buses || []).filter(function (b) { return b.id !== id; });
+          if (tour.tour_data.seatAssignments) delete tour.tour_data.seatAssignments[id];
+          if (activeBusId === id) activeBusId = '';
+          saveTour(tour); refresh();
+        });
+      }
+      else if (act === 'toggle-seat-lock') {
+        tour.tour_data.seatingLocked = !tour.tour_data.seatingLocked;
+        selectedSeatKey = '';
+        saveTour(tour);
+        global.SS_UI.showToast(tour.tour_data.seatingLocked ? (gu ? '🔒 સીટ વ્યવસ્થા લોક થઈ!' : '🔒 Seating locked!') : (gu ? '🔓 સીટ વ્યવસ્થા અનલોક થઈ.' : '🔓 Seating unlocked.'), 'info');
+        refresh();
+      }
+      else if (act === 'auto-seat') {
+        if (tour.tour_data.seatingLocked) return;
+        const res = resolveTourRoster(tour, st);
+        tour.tour_data.seatAssignments = runAutoSeating(tour, res, seatSplitMode);
+        selectedSeatKey = '';
+        saveTour(tour);
+        global.SS_UI.showToast(gu ? '⚡ ઓટો-સીટ ગોઠવાઈ ગઈ!' : '⚡ Auto-seating complete!', 'success');
+        refresh();
+      }
+      else if (act === 'tap-seat') {
+        if (tour.tour_data.seatingLocked) {
+          global.SS_UI.showToast(gu ? '🔒 સીટ લોક છે — ફેરફાર કરવા પહેલા Unlock કરો.' : '🔒 Seating is locked.', 'info');
+          return;
+        }
+        if (!activeBusId) return;
+        if (!selectedSeatKey) {
+          selectedSeatKey = id;
+          refresh();
+        } else if (selectedSeatKey === id) {
+          selectedSeatKey = '';
+          refresh();
+        } else {
+          const all = tour.tour_data.seatAssignments || {};
+          const bm = Object.assign({}, all[activeBusId] || {});
+          const tmp = bm[selectedSeatKey] || null;
+          if (bm[id]) bm[selectedSeatKey] = bm[id]; else delete bm[selectedSeatKey];
+          if (tmp) bm[id] = tmp; else delete bm[id];
+          all[activeBusId] = bm;
+          tour.tour_data.seatAssignments = all;
+          selectedSeatKey = '';
+          saveTour(tour);
+          global.SS_UI.showToast(gu ? 'સીટ અદલાબદલી થઈ!' : 'Seats swapped!', 'success');
+          refresh();
+        }
+      }
+      else if (act === 'pdf-seating') {
+        const bus = (tour.tour_data.buses || []).find(function (b) { return b.id === activeBusId; });
+        if (!bus || !global.SS_TOUR_PDF) return;
+        const res = resolveTourRoster(tour, st);
+        const layout = buildBusLayout(bus);
+        const busMap = (tour.tour_data.seatAssignments && tour.tour_data.seatAssignments[bus.id]) || {};
+        await global.SS_TOUR_PDF.exportBusSeatingPdf(tour, bus, layout, busMap, res, st);
+      }
+      else if (act === 'save-pmeta') {
+        syncPacketMetaFromDom(tour);
+        saveTour(tour);
+        global.SS_UI.showToast(gu ? 'DEO પત્રવ્યવહાર વિગતો સેવ થઈ!' : 'Office metadata saved!', 'success');
+      }
+      else if (act === 'dl-approval-pack') {
+        syncPacketMetaFromDom(tour);
+        saveTour(tour);
+        const docIds = Array.from(container.querySelectorAll('.tr-doc-chk:checked')).map(function (c) { return c.value; });
+        if (!docIds.length) { global.SS_UI.showToast(gu ? 'ઓછામાં ઓછું 1 પત્રક પસંદ કરો.' : 'Select at least 1 document.', 'error'); return; }
+        selectedDocIds = docIds;
+        const res = resolveTourRoster(tour, st);
+        await global.SS_TOUR_PDF.exportApprovalPackPdf(tour, res, docIds, st);
+      }
+      else if (act === 'dl-single-doc') {
+        syncPacketMetaFromDom(tour);
+        saveTour(tour);
+        const res = resolveTourRoster(tour, st);
+        await global.SS_TOUR_PDF.exportApprovalPackPdf(tour, res, [val], st);
+      }
+    });
+  }
+
+  global.SS_MOD_TOUR = { render: render };
+})(window);
