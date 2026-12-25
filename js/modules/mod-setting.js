@@ -34,6 +34,7 @@
   }
   let rolloverBackedUp = false;
   let lastSelfTestResult = null;
+  let lastRestoreResult = null;
   let settingHostEl = null;
   let pwaListenerAdded = false;
 
@@ -345,9 +346,17 @@
               '</div>' +
               '<div class="btn-row">' +
                 (!isOffline ? '<button type="button" id="btn-setting-sync" class="btn btn-teal btn-sm">🔄 ' + (isGu ? 'ક્લાઉડ સિંક તપાસો' : 'Sync Cloud Now') + '</button>' : '') +
+                (!isOffline ? '<button type="button" id="btn-shared-pc-logout" class="btn btn-outline btn-sm">🧹 ' + (isGu ? 'કેશ સાફ & લોગઆઉટ (Shared PC)' : 'Wipe Cache & Logout (Shared PC)') + '</button>' : '') +
                 '<button type="button" data-action="logout" class="btn btn-danger-soft btn-sm">🚪 ' + (isOffline ? (isGu ? 'શાળા UDISE લોગિન' : 'School UDISE Login') : (isGu ? 'UDISE લોગઆઉટ' : 'UDISE Logout')) + '</button>' +
               '</div>' +
             '</div>' +
+            (!isOffline
+              ? '<div class="field-hint" style="margin-top:8px;">🛡️ ' +
+                  (isGu
+                    ? 'શેર્ડ PC સુરક્ષા: તમામ ડેટા ક્લાઉડમાં સિંક હોય ત્યારે લોગઆઉટ કરતાં જ આ ડિવાઇસનો લોકલ ડેટા અને ફોટો કેશ આપમેળે સાફ થઈ જાય છે.'
+                    : 'Shared-PC Privacy: Logging out when all edits are synced automatically clears cached school records and photos from this browser.') +
+                '</div>'
+              : '') +
           '</div>' +
         '</div>' +
 
@@ -357,12 +366,30 @@
             '<div><h3 class="card-title"><span>💾</span><span>' + (isGu ? 'સંપૂર્ણ JSON બેકઅપ અને રિસ્ટોર' : 'Full JSON Backup & Restore') + '</span></h3>' +
             '<p class="card-subtitle">' + (isGu ? 'છેલ્લું બેકઅપ: ' : 'Last Backup: ') + esc(backupStr) + '</p></div>' +
           '</div>' +
-          '<div class="card-pad">' +
+          '<div class="card-pad stack-sm">' +
             '<div class="btn-row">' +
               '<button type="button" id="btn-download-backup" class="btn btn-primary">📥 ' + (isGu ? 'સંપૂર્ણ JSON બેકઅપ ડાઉનલોડ' : 'Download Full JSON Backup') + '</button>' +
               '<button type="button" id="btn-restore-backup" class="btn btn-outline">📤 ' + (isGu ? 'JSON બેકઅપ રિસ્ટોર કરો' : 'Restore JSON Backup') + '</button>' +
               '<input type="file" id="inp-restore-json" accept=".json,application/json" class="hidden" />' +
             '</div>' +
+            (function () {
+              if (!lastRestoreResult) return '';
+              const r = lastRestoreResult;
+              const livePending = global.SS_STORE.getPendingCount();
+              const fullySynced = Boolean(r.synced && livePending === 0 && r.integrityOk);
+              if (fullySynced) {
+                return '<div class="tt-banner tt-banner-ok" style="font-size:12.5px;"><span>✅ ' +
+                  (isGu
+                    ? ('રિસ્ટોર અને ક્લાઉડ સિંક 100% ચકાસાયેલ! (' + r.actualTotalRows + '/' + r.restoredRows + ' રેકોર્ડ મેળ ખાધા • ' + r.deletedGhostRows + ' વધારાના રેકોર્ડ સાફ • બાકી સિંક: 0)')
+                    : ('Restore & Cloud Sync 100% Verified! (' + r.actualTotalRows + '/' + r.restoredRows + ' rows matched • ' + r.deletedGhostRows + ' ghost rows cleaned • Pending: 0)')) +
+                  '</span></div>';
+              }
+              return '<div class="tt-banner tt-banner-err" style="font-size:12.5px;background:#FFFBEB;border-color:#F59E0B;color:#92400E;"><span>⚠️ ' +
+                (isGu
+                  ? ('લોકલ રિસ્ટોર થયું (' + r.actualTotalRows + ' રેકોર્ડ), પરંતુ ક્લાઉડ સિંક બાકી છે (બાકી સિંક: ' + livePending + '). ઇન્ટરનેટ ચાલુ રાખી ઉપરનું "🔄 ક્લાઉડ સિંક તપાસો" બટન દબાવો.')
+                  : ('Restored locally (' + r.actualTotalRows + ' rows), but cloud sync is incomplete (Pending: ' + livePending + '). Reconnect and tap "Sync Cloud Now" above.')) +
+                '</span></div>';
+            })() +
           '</div>' +
         '</div>' +
 
@@ -444,11 +471,11 @@
                   }).join('') +
                 '</tbody></table></div>' +
               '</div>')
-            : '<div class="field-hint">' + (isGu ? 'પરિણામ (Blank/0/AB/0.5/ગ્રેડ/રેન્ક), GR તારીજ, ટાઇમટેબલ, ઓટો-પ્રોક્સી, હિસાબ (8) અને હાજરી (8) ના તમામ કોર ગણતરી ટેસ્ટ અલગ મેમરીમાં ચકાસો — તમારા અસલ ડેટામાં કોઈ ફેરફાર થતો નથી.' : 'Run 10 RAM-isolated checks across Result, GR Tarij, Timetable, Auto-Proxy, Finance (8 tests) & Ops (8 tests) without touching school data.') + '</div>';
+            : '<div class="field-hint">' + (isGu ? 'પરિણામ (Blank/0/AB/0.5/ગ્રેડ/રેન્ક), GR તારીજ, ટાઇમટેબલ, ઓટો-પ્રોક્સી, હિસાબ (8), હાજરી (8) અને નવા વર્ષ રોલઓવર ના તમામ 11 કોર ગણતરી ટેસ્ટ અલગ મેમરીમાં ચકાસો — તમારા અસલ ડેટામાં કોઈ ફેરફાર થતો નથી.' : 'Run 11 RAM-isolated checks across Result, GR Tarij, Timetable, Auto-Proxy, Finance (8), Ops (8) & Year-End Rollover without touching live school data.') + '</div>';
 
           return '<div class="card">' +
             '<div class="card-head">' +
-              '<div><h3 class="card-title"><span>🧪</span><span>' + (isGu ? 'કોર સિસ્ટમ ચોકસાઈ ટેસ્ટ (10 ઓટો-ટેસ્ટ)' : 'Core System Accuracy Self-Tests (10 Automated Checks)') + '</span></h3></div>' +
+              '<div><h3 class="card-title"><span>🧪</span><span>' + (isGu ? 'કોર સિસ્ટમ ચોકસાઈ ટેસ્ટ (11 ઓટો-ટેસ્ટ)' : 'Core System Accuracy Self-Tests (11 Automated Checks)') + '</span></h3></div>' +
               '<button type="button" id="btn-run-core-selftest" class="btn btn-teal btn-sm">▶ ' + (isGu ? 'ઓટો-ટેસ્ટ ચલાવો' : 'Run All Tests') + '</button>' +
             '</div>' +
             '<div class="card-pad">' + diagBody + '</div>' +
@@ -709,11 +736,63 @@
         if (sess && !global.SS_AUTH.isOfflineLocal()) {
           await global.SS_STORE.hydrateFromCloud(global.SS_AUTH.getClient(), sess.user.id, global.SS_AUTH.getCurrentUdise());
         }
+        if (lastRestoreResult && ok && global.SS_STORE.getPendingCount() === 0) {
+          lastRestoreResult = Object.assign({}, lastRestoreResult, { synced: true, pendingRemaining: 0 });
+        }
         global.SS_UI.showToast(ok && global.SS_STORE.getSyncStatus() === 'synced'
           ? (isGu ? 'ક્લાઉડ સિંક સફળતાપૂર્વક પૂર્ણ થયું!' : 'Cloud sync verified!')
           : (isGu ? 'ઓફલાઈન મોડ: ડેટા લોકલ કેશમાં સુરક્ષિત છે.' : 'Offline: data safely cached locally.'),
           ok ? 'success' : 'info');
         render(container);
+      });
+    }
+
+    // Shared-PC Safe Cache Wipe & Logout
+    const wipeLogoutBtn = document.getElementById('btn-shared-pc-logout');
+    if (wipeLogoutBtn) {
+      wipeLogoutBtn.addEventListener('click', async function () {
+        wipeLogoutBtn.disabled = true;
+        const curUdise = (global.SS_AUTH && typeof global.SS_AUTH.getCurrentUdise === 'function')
+          ? global.SS_AUTH.getCurrentUdise()
+          : (global.SS_STORE.getState() && global.SS_STORE.getState().udiseCode) || '';
+
+        if (navigator.onLine && global.SS_STORE.getPendingCount() > 0) {
+          await global.SS_STORE.flushPendingOps();
+        }
+        const remPending = global.SS_STORE.getPendingCount();
+
+        async function executeSharedPcLogout() {
+          try {
+            if (typeof global.SS_STORE.wipeLocalDeviceCache === 'function') {
+              await global.SS_STORE.wipeLocalDeviceCache(curUdise, { clearLastUdise: true });
+            }
+            if (global.SS_AUTH && typeof global.SS_AUTH.signOut === 'function') {
+              await global.SS_AUTH.signOut();
+            }
+            global.SS_STORE.clearMemoryOnLogout({ forceWipe: true, clearLastUdise: true });
+            global.SS_UI.showToast(
+              isGu ? '🧹 આ ડિવાઇસનો તમામ કેશ અને ફોટા સાફ કરીને લોગઆઉટ પૂર્ણ થયું!' : '🧹 Device cache & cached photos wiped. Logged out safely!',
+              'success'
+            );
+            setTimeout(function () { window.location.reload(); }, 450);
+          } catch (err) {
+            wipeLogoutBtn.disabled = false;
+            global.SS_UI.showToast(isGu ? 'લોગઆઉટ કરવામાં ખામી આવી.' : 'Logout error.', 'error');
+          }
+        }
+
+        if (remPending > 0) {
+          wipeLogoutBtn.disabled = false;
+          global.SS_UI.openConfirm(
+            isGu ? '⚠️ અન-સિંક ડેટા બાકી છે!' : '⚠️ Unsynced Offline Edits Pending!',
+            isGu
+              ? ('હજુ ' + remPending + ' ફેરફાર ક્લાઉડમાં અપલોડ થયા નથી. હમણાં કેશ સાફ કરશો તો તે ફેરફાર ભૂંસાઈ જશે. પહેલા ઇન્ટરનેટ ચાલુ કરી "ક્લાઉડ સિંક તપાસો" કરવું સારું રહેશે — છતાં કેશ સાફ કરીને લોગઆઉટ કરવું છે?')
+              : (remPending + ' change(s) have not uploaded to the cloud yet. Wiping cache now will discard them. Reconnect & Sync first, or confirm to force wipe and logout?'),
+            executeSharedPcLogout
+          );
+        } else {
+          await executeSharedPcLogout();
+        }
       });
     }
 
@@ -793,12 +872,22 @@
                   }
 
                   const out = await global.SS_STORE.restoreFromBackupPayload(parsed);
-                  global.SS_UI.showToast(
-                    isGu
-                      ? ('✅ બેકઅપ રિસ્ટોર પૂર્ણ! (' + (out.restoredRows || 0) + ' રેકોર્ડ રિસ્ટોર, ' + (out.deletedGhostRows || 0) + ' જૂના/વધારાના રેકોર્ડ સાફ)')
-                      : ('✅ Backup restored! (' + (out.restoredRows || 0) + ' restored, ' + (out.deletedGhostRows || 0) + ' ghost rows cleaned)'),
-                    'success'
-                  );
+                  lastRestoreResult = out;
+                  if (out.synced && out.integrityOk && out.pendingRemaining === 0) {
+                    global.SS_UI.showToast(
+                      isGu
+                        ? ('✅ બેકઅપ રિસ્ટોર અને ક્લાઉડ સિંક 100% ચકાસાયેલ! (' + (out.actualTotalRows || 0) + ' રેકોર્ડ, ' + (out.deletedGhostRows || 0) + ' વધારાના રેકોર્ડ સાફ)')
+                        : ('✅ Backup restored & cloud-verified! (' + (out.actualTotalRows || 0) + ' rows verified, ' + (out.deletedGhostRows || 0) + ' ghost rows cleaned)'),
+                      'success'
+                    );
+                  } else {
+                    global.SS_UI.showToast(
+                      isGu
+                        ? ('⚠️ લોકલ રિસ્ટોર પૂર્ણ, પણ ' + (out.pendingRemaining || 0) + ' રેકોર્ડ ક્લાઉડમાં સિંક થવા બાકી છે — ઇન્ટરનેટ ચાલુ કરી "ક્લાઉડ સિંક તપાસો" દબાવો.')
+                        : ('⚠️ Restored locally, but ' + (out.pendingRemaining || 0) + ' cloud write(s) still pending — reconnect and tap "Sync Cloud Now".'),
+                      'error'
+                    );
+                  }
                   render(container);
                 } catch (err) {
                   global.SS_UI.showToast(isGu ? ('રિસ્ટોર કરવામાં ખામી આવી: ' + (err.message || '')) : ('Restore failed: ' + (err.message || '')), 'error');
