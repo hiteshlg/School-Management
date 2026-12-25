@@ -69,6 +69,18 @@
     global.SS_UI.navigateTo('reports', true);
   }
 
+  function openForClass(tab, classId) {
+    viewMode = 'category';
+    activeTab = tab || 'timetable';
+    if (classId) {
+      ttClassId = classId;
+      resClassId = classId;
+      opsClassId = classId;
+      exClassFilter = classId;
+    }
+    global.SS_UI.navigateTo('reports', true);
+  }
+
   async function loadBranding(st) {
     const school = (st && st.school) || {};
     const logoUrl = school.logo_path ? await global.SS_PHOTOS.getAssetDataUrl(school.logo_path) : '';
@@ -1557,5 +1569,5 @@
     });
   }
 
-  global.SS_MOD_REPORTS = { render, openForStudent };
+  global.SS_MOD_REPORTS = { render, openForStudent, openForClass };
 })(window);

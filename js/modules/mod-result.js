@@ -810,5 +810,17 @@
     });
   }
 
-  global.SS_MOD_RESULT = { render };
+  function openForClass(classId, tab) {
+    if (classId) selectedClassId = classId;
+    if (tab && ['entry', 'ledger', 'compare', 'diag', 'category'].indexOf(tab) !== -1) {
+      activeSubTab = tab;
+    } else {
+      activeSubTab = 'ledger';
+    }
+    if (global.SS_UI && typeof global.SS_UI.navigateTo === 'function') {
+      global.SS_UI.navigateTo('result', true);
+    }
+  }
+
+  global.SS_MOD_RESULT = { render, openForClass };
 })(window);

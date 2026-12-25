@@ -241,7 +241,7 @@
             '</div>' +
             (snap
               ? ('<div class="hero-pills-row">' +
-                  '<button type="button" class="hero-chip" data-nav="attendance" style="cursor:pointer;background:rgba(22,163,74,0.34);">✅ ' + esc(attPillText) + '</button>' +
+                  '<button type="button" class="hero-chip" data-cm-act="jump-att-daily" style="cursor:pointer;background:rgba(22,163,74,0.34);">✅ ' + esc(attPillText) + '</button>' +
                   '<span class="hero-chip">' + esc(rollStatus) + '</span>' +
                   '<span class="hero-chip">👨‍🏫 ' + esc(snap.teacher ? pickBi(snap.teacher.name_en, snap.teacher.name_gu) : (gu ? 'વર્ગ શિક્ષક બાકી' : 'No Class Teacher')) + '</span>' +
                   '<button type="button" class="hero-chip" data-cm-act="open-perf" style="cursor:pointer;background:rgba(245,158,11,0.34);">⭐ ' + (gu ? 'વર્ગ ગ્રેડિંગ નોંધો' : 'Rate Class') + '</button>' +
@@ -253,7 +253,7 @@
         (snap
           ? ('<div class="grid-kpi">' +
               '<div class="kpi-card accent-navy"><div class="kpi-top"><span class="kpi-label">' + (gu ? 'ચાલુ વિદ્યાર્થી' : 'Class Strength') + '</span><span class="kpi-emoji-badge kpi-bg-navy">👥</span></div><div class="kpi-value fin-num">' + snap.students.length + '</div><div class="kpi-sub">' + (gu ? 'કુમાર: ' : 'Boys: ') + snap.boys + ' • ' + (gu ? 'કન્યા: ' : 'Girls: ') + snap.girls + '</div></div>' +
-              '<button type="button" class="kpi-card accent-teal" data-nav="attendance"><div class="kpi-top"><span class="kpi-label">' + (gu ? 'ચાલુ માસ હાજરી %' : 'Month Att. %') + '</span><span class="kpi-emoji-badge kpi-bg-teal">✅</span></div><div class="kpi-value fin-num">' + (snap.monthAtt && snap.monthAtt.classAvgPct !== null ? (snap.monthAtt.classAvgPct + '%') : '—') + '</div><div class="kpi-sub">' + (gu ? 'નોંધાયેલ દિવસ: ' : 'Marked Days: ') + (snap.monthAtt ? snap.monthAtt.markedWorkingDays : 0) + '</div></button>' +
+              '<button type="button" class="kpi-card accent-teal" data-cm-act="jump-att-monthly"><div class="kpi-top"><span class="kpi-label">' + (gu ? 'ચાલુ માસ હાજરી %' : 'Month Att. %') + '</span><span class="kpi-emoji-badge kpi-bg-teal">✅</span></div><div class="kpi-value fin-num">' + (snap.monthAtt && snap.monthAtt.classAvgPct !== null ? (snap.monthAtt.classAvgPct + '%') : '—') + '</div><div class="kpi-sub">' + (gu ? 'નોંધાયેલ દિવસ: ' : 'Marked Days: ') + (snap.monthAtt ? snap.monthAtt.markedWorkingDays : 0) + '</div></button>' +
               '<button type="button" class="kpi-card accent-blue" data-cm-act="tab" data-val="performance"><div class="kpi-top"><span class="kpi-label">' + (gu ? 'એકંદર વર્ગ ગ્રેડ' : 'Overall Class Grade') + '</span><span class="kpi-emoji-badge kpi-bg-blue">⭐</span></div><div class="kpi-value fin-num">' + esc(perf ? perf.overallGrade : '—') + '</div><div class="kpi-sub">' + (perf && perf.overallPct !== null ? (perf.overallPct + '% • ' + (gu ? 'પરિણામ + શિસ્ત' : 'Result + Rubric')) : (gu ? 'મૂલ્યાંકન બાકી' : 'Not rated yet')) + '</div></button>' +
               '<button type="button" class="kpi-card accent-amber" data-cm-act="tab" data-val="tasks"><div class="kpi-top"><span class="kpi-label">' + (gu ? 'બાકી વર્ગ કાર્યો' : 'Open Tasks') + '</span><span class="kpi-emoji-badge kpi-bg-amber">☑️</span></div><div class="kpi-value fin-num">' + snap.openTasks.length + '</div><div class="kpi-sub">' + (gu ? 'ક્લાસ લોગ: ' : 'Total Notes: ') + snap.notes.length + '</div></button>' +
             '</div>')
@@ -343,7 +343,7 @@
       return '<div class="card"><div class="card-pad"><div class="empty-inline-box"><div style="font-size:28px;">📅</div><strong>' +
         (gu ? 'આ ધોરણનું સમયપત્રક હજુ જનરેટ થયેલ નથી' : 'Timetable not generated for this class yet') +
         '</strong><span class="field-hint">' + (gu ? 'સ્ટાફ અને વિષયના ટાઇમટેબલ વિભાગમાં સમયપત્રક બનાવતા જ અહીં આપમેળે દેખાશે.' : 'Generate the timetable in Staff & Subject and it will appear here automatically.') + '</span>' +
-        '<button type="button" class="btn btn-primary btn-sm" data-nav="staff">📅 ' + (gu ? 'ટાઇમટેબલ બનાવો' : 'Open Timetable Generator') + '</button></div></div></div>';
+        '<button type="button" class="btn btn-primary btn-sm" data-cm-act="jump-tt-edit">📅 ' + (gu ? 'ટાઇમટેબલ બનાવો' : 'Open Timetable Generator') + '</button></div></div></div>';
     }
 
     const ctx = tt.buildContext(st);
@@ -393,8 +393,8 @@
         '<div class="card-head">' +
           '<div><h3 class="card-title"><span>📅</span><span>' + esc(classNameOf(cls, gu)) + ' — ' + (gu ? 'સાપ્તાહિક વર્ગ સમયપત્રક' : 'Class Weekly Timetable') + '</span></h3></div>' +
           '<div class="btn-row">' +
-            '<button type="button" class="btn btn-outline btn-sm" data-nav="staff">✏️ ' + (gu ? 'સમયપત્રક સુધારો' : 'Edit in Timetable') + '</button>' +
-            '<button type="button" class="btn btn-primary btn-sm" data-nav="reports">📄 ' + (gu ? 'PDF (રિપોર્ટ્સ)' : 'PDF in Reports') + '</button>' +
+            '<button type="button" class="btn btn-outline btn-sm" data-cm-act="jump-tt-edit">✏️ ' + (gu ? 'સમયપત્રક સુધારો' : 'Edit in Timetable') + '</button>' +
+            '<button type="button" class="btn btn-primary btn-sm" data-cm-act="jump-tt-pdf">📄 ' + (gu ? 'PDF (રિપોર્ટ્સ)' : 'PDF in Reports') + '</button>' +
           '</div>' +
         '</div>' +
         '<div class="tt-connected-wrap">' +
@@ -468,7 +468,7 @@
             '<div class="card-head">' +
               '<div><h3 class="card-title"><span>🏆</span><span>' + (gu ? 'શૈક્ષણિક પરિણામ અને એકંદર ગ્રેડ' : 'Result Performance & Overall Grade') + '</span></h3></div>' +
               '<div class="btn-row">' +
-                '<button type="button" class="btn btn-soft btn-sm" data-nav="result">' + (gu ? 'પરિણામ ખોલો' : 'Result') + '</button>' +
+                '<button type="button" class="btn btn-soft btn-sm" data-cm-act="jump-result">' + (gu ? 'પરિણામ ખોલો' : 'Result') + '</button>' +
                 '<button type="button" class="btn btn-primary btn-sm" data-cm-act="pdf-perf">📄 PDF</button>' +
               '</div>' +
             '</div>' +
@@ -843,6 +843,41 @@
         }
         if (global.SS_UI && typeof global.SS_UI.navigateTo === 'function') {
           global.SS_UI.navigateTo('gr', true);
+        }
+      }
+      else if (act === 'jump-att-daily') {
+        if (global.SS_MOD_ATTENDANCE && typeof global.SS_MOD_ATTENDANCE.openForClass === 'function') {
+          global.SS_MOD_ATTENDANCE.openForClass(selectedClassId, 'daily');
+        } else if (global.SS_UI) {
+          global.SS_UI.navigateTo('attendance', true);
+        }
+      }
+      else if (act === 'jump-att-monthly') {
+        if (global.SS_MOD_ATTENDANCE && typeof global.SS_MOD_ATTENDANCE.openForClass === 'function') {
+          global.SS_MOD_ATTENDANCE.openForClass(selectedClassId, 'monthly');
+        } else if (global.SS_UI) {
+          global.SS_UI.navigateTo('attendance', true);
+        }
+      }
+      else if (act === 'jump-result') {
+        if (global.SS_MOD_RESULT && typeof global.SS_MOD_RESULT.openForClass === 'function') {
+          global.SS_MOD_RESULT.openForClass(selectedClassId, 'ledger');
+        } else if (global.SS_UI) {
+          global.SS_UI.navigateTo('result', true);
+        }
+      }
+      else if (act === 'jump-tt-edit') {
+        if (global.SS_MOD_STAFF && typeof global.SS_MOD_STAFF.openTimetableForClass === 'function') {
+          global.SS_MOD_STAFF.openTimetableForClass(selectedClassId);
+        } else if (global.SS_UI) {
+          global.SS_UI.navigateTo('staff', true);
+        }
+      }
+      else if (act === 'jump-tt-pdf') {
+        if (global.SS_MOD_REPORTS && typeof global.SS_MOD_REPORTS.openForClass === 'function') {
+          global.SS_MOD_REPORTS.openForClass('timetable', selectedClassId);
+        } else if (global.SS_UI) {
+          global.SS_UI.navigateTo('reports', true);
         }
       }
       else if (act === 'del-note') {

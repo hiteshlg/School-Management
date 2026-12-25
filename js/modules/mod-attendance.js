@@ -947,5 +947,17 @@
     });
   }
 
-  global.SS_MOD_ATTENDANCE = { render: render };
+  function openForClass(classId, tab) {
+    if (classId) selectedClassId = classId;
+    if (tab && ['daily', 'monthly', 'alerts', 'staff', 'holidays'].indexOf(tab) !== -1) {
+      activeTab = tab;
+    } else {
+      activeTab = 'daily';
+    }
+    if (global.SS_UI && typeof global.SS_UI.navigateTo === 'function') {
+      global.SS_UI.navigateTo('attendance', true);
+    }
+  }
+
+  global.SS_MOD_ATTENDANCE = { render: render, openForClass: openForClass };
 })(window);

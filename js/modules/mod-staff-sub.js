@@ -2739,5 +2739,14 @@
 
   }
 
-  global.SS_MOD_STAFF = { render, resolveExamRule };
+  function openTimetableForClass(classId) {
+    activeSubTab = 'timetable';
+    ttSubMode = 'grid';
+    ttViewClassId = classId || 'all';
+    if (global.SS_UI && typeof global.SS_UI.navigateTo === 'function') {
+      global.SS_UI.navigateTo('staff', true);
+    }
+  }
+
+  global.SS_MOD_STAFF = { render, resolveExamRule, openTimetableForClass };
 })(window);
