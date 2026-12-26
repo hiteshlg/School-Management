@@ -18,14 +18,14 @@
   ];
 
   const FORM_SECTIONS = [
-    { id: 1, gu: '1. મૂળભૂત વિગત',       en: '1. Basic Details',     mandatory: ['full_name_gu', 'full_name_en', 'standard', 'division', 'gender', 'father_name'] },
-    { id: 2, gu: '2. GR અને જન્મ વિગત',    en: '2. GR & Birth',        mandatory: ['gr_no', 'dob', 'admission_date', 'admitted_std'] },
-    { id: 3, gu: '3. ઓળખ નંબર',           en: '3. Official IDs',      mandatory: [] },
-    { id: 4, gu: '4. પરિવાર',             en: '4. Family',            mandatory: [] },
-    { id: 5, gu: '5. સંપર્ક અને સરનામું',  en: '5. Contact & Address', mandatory: ['contact_no', 'address'] },
-    { id: 6, gu: '6. જાતિ અને આરોગ્ય',     en: '6. Caste & Health',    mandatory: ['category', 'caste', 'religion'] },
-    { id: 7, gu: '7. બેંક અને રેશન',       en: '7. Bank & Ration',     mandatory: [] },
-    { id: 8, gu: '8. બોર્ડ વિગત',         en: '8. Board Details',     mandatory: [] }
+    { id: 1, gu: '1. મૂળભૂત વિગત',       en: '1. Basic Details',     mandatory: ['full_name_gu', 'full_name_en', 'standard', 'division', 'gender', 'father_name'], optional: [] },
+    { id: 2, gu: '2. GR અને જન્મ વિગત',    en: '2. GR & Birth',        mandatory: ['gr_no', 'dob', 'admission_date', 'admitted_std'], optional: [] },
+    { id: 3, gu: '3. ઓળખ નંબર',           en: '3. Official IDs',      mandatory: [], optional: ['aadhaar_no', 'child_uid', 'apaar_id', 'pen_id', 'id_card_name', 'id_card_dob'] },
+    { id: 4, gu: '4. પરિવાર',             en: '4. Family',            mandatory: [], optional: ['father_first_name', 'grandfather_name', 'father_occupation', 'mother_full_name', 'mother_occupation'] },
+    { id: 5, gu: '5. સંપર્ક અને સરનામું',  en: '5. Contact & Address', mandatory: ['contact_no', 'address'], optional: [] },
+    { id: 6, gu: '6. જાતિ અને આરોગ્ય',     en: '6. Caste & Health',    mandatory: ['category', 'caste', 'religion'], optional: [] },
+    { id: 7, gu: '7. બેંક અને રેશન',       en: '7. Bank & Ration',     mandatory: [], optional: ['bank_name', 'bank_branch', 'ifsc_code', 'account_holder_name', 'account_no', 'ration_card_no', 'bpl_status'] },
+    { id: 8, gu: '8. બોર્ડ વિગત',         en: '8. Board Details',     mandatory: [], optional: ['board_seat_no', 'board_reg_no', 'prev_year_attendance', 'prev_year_pct', 'ncc_nss', 'free_bicycle'] }
   ];
 
   const ACADEMIC_MONTHS = [
@@ -134,6 +134,14 @@
     return fallback ? fallback.id : null;
   }
 
+  function isOptionalFieldFilled(key, val) {
+    const s = val == null ? '' : String(val).trim();
+    if (!s) return false;
+    if ((key === 'bpl_status' || key === 'ncc_nss') && s === 'None') return false;
+    if (key === 'free_bicycle' && s === 'No') return false;
+    return true;
+  }
+
   function getMandatoryCompletion(stu) {
     const missingFields = [];
     MANDATORY_FIELDS.forEach(function (k) {
@@ -145,7 +153,17 @@
         const v = stu && stu[k];
         return !v || String(v).trim() === '';
       }).length;
-      return { id: sec.id, pending: pending, complete: sec.mandatory.length > 0 ? pending === 0 : false };
+      let complete = false;
+      let filledOptional = 0;
+      if (sec.mandatory.length > 0) {
+        complete = pending === 0;
+      } else if (Array.isArray(sec.optional) && sec.optional.length > 0) {
+        filledOptional = sec.optional.filter(function (k) {
+          return isOptionalFieldFilled(k, stu && stu[k]);
+        }).length;
+        complete = filledOptional > 0;
+      }
+      return { id: sec.id, pending: pending, filledOptional: filledOptional, complete: complete };
     });
     return {
       completedCount: MANDATORY_FIELDS.length - missingFields.length,
