@@ -528,6 +528,13 @@
   /* ---------- PUBLIC MUTATION HELPERS ---------- */
   function updateSchool(patch) {
     if (!state) return;
+    if (patch && patch.remark_templates && state.school && state.school.remark_templates && state.school.remark_templates._leave_ledger && !patch.remark_templates._leave_ledger) {
+      patch = Object.assign({}, patch, {
+        remark_templates: Object.assign({}, patch.remark_templates, {
+          _leave_ledger: state.school.remark_templates._leave_ledger
+        })
+      });
+    }
     Object.assign(state.school, patch);
     enqueueOp({ type: 'school' });
     emitChange();
