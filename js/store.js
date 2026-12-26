@@ -528,12 +528,14 @@
   /* ---------- PUBLIC MUTATION HELPERS ---------- */
   function updateSchool(patch) {
     if (!state) return;
-    if (patch && patch.remark_templates && state.school && state.school.remark_templates && state.school.remark_templates._leave_ledger && !patch.remark_templates._leave_ledger) {
-      patch = Object.assign({}, patch, {
-        remark_templates: Object.assign({}, patch.remark_templates, {
-          _leave_ledger: state.school.remark_templates._leave_ledger
-        })
+    if (patch && patch.remark_templates && state.school && state.school.remark_templates) {
+      const mergedRt = Object.assign({}, patch.remark_templates);
+      ['_leave_ledger', '_staff_joining'].forEach(function (k) {
+        if (state.school.remark_templates[k] && !mergedRt[k]) {
+          mergedRt[k] = state.school.remark_templates[k];
+        }
       });
+      patch = Object.assign({}, patch, { remark_templates: mergedRt });
     }
     Object.assign(state.school, patch);
     enqueueOp({ type: 'school' });
