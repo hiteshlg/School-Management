@@ -46,6 +46,7 @@
   let proxyLoadedDate = '';
   let proxyReturnRoute = '';
   let leaveStaffFilter = 'ALL';
+  let leaveSubMode = 'applications'; // 'applications' | 'ledger'
   let trainStaffFilter = 'ALL';
 
   /* ---------- HELPER: RESOLVE CLASS x SUBJECT x EXAM EFFECTIVE RULES ---------- */
@@ -339,6 +340,7 @@
           const dispName = pickBi(tr.name_en, tr.name_gu);
           const initials = (tr.name_en || tr.name_gu || 'T').trim().split(/\s+/).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('') || 'T';
           const coBal = computeCompOffStats(st, tr.id).balance;
+          const clSum = global.SS_LEAVE_LEDGER ? global.SS_LEAVE_LEDGER.getClSummary(st, tr.id) : { used: computeClUsed(st, tr.id), total: Number(tr.cl_quota || 12) };
 
           return '<tr>' +
             '<td>' +
@@ -386,7 +388,7 @@
                   '<span class="badge ' + (prof.isComplete ? 'badge-success' : 'badge-warn') + '" style="font-size:10.5px;">' + (prof.isComplete ? ('✓ ' + (isGu ? 'પૂર્ણ' : 'Complete')) : ('● ' + prof.done + '/' + prof.total)) + '</span>' +
                 '</div>' +
                 '<div style="font-size:11px;color:' + (over ? 'var(--danger-700)' : 'var(--text-muted)') + ';font-weight:600;">' +
-                  (isGu ? 'તાસ: ' : 'Load: ') + assigned + '/' + limit + ' • CL: ' + computeClUsed(st, tr.id) + '/' + (tr.cl_quota || 12) + (coBal > 0 ? (' • CO: ' + coBal) : '') +
+                  (isGu ? 'તાસ: ' : 'Load: ') + assigned + '/' + limit + ' • CL: ' + clSum.used + '/' + clSum.total + (coBal > 0 ? (' • CO: ' + coBal) : '') +
                 '</div>' +
               '</div>' +
             '</td>' +
@@ -648,6 +650,7 @@
               '<div class="field-group"><label class="field-label">' + (isGu ? 'સાપ્તાહિક તાસ મર્યાદા' : 'Weekly Period Limit') + '</label><input type="number" id="sm-limit" min="1" max="48" class="input-control text-center fin-num" value="' + esc(draft.weekly_period_limit) + '" /></div>' +
               '<div class="field-group"><label class="field-label">' + (isGu ? 'વાર્ષિક CL ક્વોટા' : 'Annual CL Quota') + '</label><input type="number" id="sm-cl" min="0" max="30" step="0.5" class="input-control text-center fin-num" value="' + esc(draft.cl_quota) + '" /></div>' +
             '</div>' +
+            (existing && global.SS_LEAVE_LEDGER ? global.SS_LEAVE_LEDGER.renderProfileSummaryStrip(st, existing, isGu) : '') +
           '</div>';
       } else {
         const acadOpts = ['', 'Graduate (B.A. / B.Sc. / B.Com.)', 'Post Graduate (M.A. / M.Sc. / M.Com.)', 'M.Phil.', 'Ph.D.', 'Diploma / 12th', 'Other'];
@@ -763,6 +766,18 @@
               document.getElementById('sm-retire').value = ret;
               global.SS_UI.showToast(isGu ? ('નિવૃત્તિ તારીખ ગણાઈ: ' + fmtShortDate(ret)) : ('Retirement set: ' + fmtShortDate(ret)), 'success');
             }
+          });
+        }
+        const openLedBtn = document.querySelector('[data-open-ledger-staff]');
+        if (openLedBtn) {
+          openLedBtn.addEventListener('click', function () {
+            const targetSid = openLedBtn.getAttribute('data-open-ledger-staff') || 'ALL';
+            global.SS_UI.closeModal();
+            viewMode = 'section';
+            activeSubTab = 'leaves';
+            leaveSubMode = 'ledger';
+            leaveStaffFilter = targetSid;
+            render(rootContainer);
           });
         }
       }
@@ -1564,6 +1579,7 @@
 
   /* ---------- v2.1 HELPERS: CL BALANCE, LEAVES, TRAININGS & AUTO-PROXY ---------- */
   function computeClUsed(st, staffId) {
+    if (global.SS_LEAVE_LEDGER) return global.SS_LEAVE_LEDGER.getClSummary(st, staffId).used;
     const ay = (st.school && st.school.academic_year) || '2026-27';
     let total = 0;
     (st.staff_leaves || []).forEach(function (lv) {
@@ -1575,6 +1591,7 @@
   }
 
   function computeCompOffStats(st, staffId) {
+    if (global.SS_LEAVE_LEDGER) return global.SS_LEAVE_LEDGER.getCompOffSummary(st, staffId);
     const ay = (st.school && st.school.academic_year) || '2026-27';
     let earned = 0;
     let used = 0;
@@ -1646,6 +1663,19 @@
     const staffMap = {};
     (st.staff || []).forEach(function (t) { staffMap[t.id] = t; });
 
+    const switcherBar =
+      '<div class="card"><div class="card-pad" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
+        '<div class="btn-row">' +
+          '<button type="button" class="filter-chip ' + (leaveSubMode === 'applications' ? 'active' : '') + '" data-lv-submode="applications">📝 ' + (isGu ? 'રજા અરજી અને વળતર' : 'Leave Applications & CO') + '</button>' +
+          '<button type="button" class="filter-chip ' + (leaveSubMode === 'ledger' ? 'active' : '') + '" data-lv-submode="ledger">📒 ' + (isGu ? 'રજા ખાતું, બેલેન્સ & જમા' : 'Leave Ledger, Opening & Credits') + '</button>' +
+        '</div>' +
+        (global.SS_LEAVE_LEDGER ? ('<span class="badge badge-teal">' + esc(global.SS_LEAVE_LEDGER.getTimelineBadgeText(st, isGu)) + '</span>') : '') +
+      '</div></div>';
+
+    if (leaveSubMode === 'ledger' && global.SS_LEAVE_LEDGER) {
+      return '<div class="stack-lg">' + switcherBar + global.SS_LEAVE_LEDGER.renderLedgerHtml(st, isGu, esc, leaveStaffFilter) + '</div>';
+    }
+
     const list = (st.staff_leaves || []).filter(function (lv) {
       return leaveStaffFilter === 'ALL' || lv.staff_id === leaveStaffFilter;
     }).sort(function (a, b) {
@@ -1659,12 +1689,10 @@
     });
 
     const clSummaryChips = staff.map(function (t) {
-      const used = computeClUsed(st, t.id);
-      const q = Number(t.cl_quota || 12);
-      const rem = Math.max(0, Math.round((q - used) * 10) / 10);
+      const clS = global.SS_LEAVE_LEDGER ? global.SS_LEAVE_LEDGER.getClSummary(st, t.id) : { used: computeClUsed(st, t.id), total: Number(t.cl_quota || 12), balance: Math.max(0, Math.round((Number(t.cl_quota || 12) - computeClUsed(st, t.id)) * 10) / 10) };
       const co = computeCompOffStats(st, t.id);
-      return '<span class="badge ' + (rem <= 2 ? 'badge-warn' : 'badge-navy') + '">' +
-        esc(pickBi(t.name_en, t.name_gu)) + ': CL ' + used + '/' + q +
+      return '<span class="badge ' + (clS.balance <= 2 ? 'badge-warn' : 'badge-navy') + '">' +
+        esc(pickBi(t.name_en, t.name_gu)) + ': CL ' + clS.used + '/' + clS.total +
         ' • ' + (isGu ? 'વળતર: ' : 'CO: ') + co.balance + '/' + co.earned +
       '</span>';
     }).join('');
@@ -1708,6 +1736,7 @@
 
     return (
       '<div class="stack-lg">' +
+        switcherBar +
         '<div class="card">' +
           '<div class="card-head">' +
             '<div><h3 class="card-title"><span>📝</span><span>' + (isGu ? 'સ્ટાફ રજા અરજી, CL અને વળતર રજા રજીસ્ટર' : 'Staff Leave Applications, CL & Comp-Off Register') + '</span></h3>' +
@@ -1848,12 +1877,15 @@
           '<option value="CL"' + (initType === 'CL' ? ' selected' : '') + '>CL — ' + (isGu ? 'પરચૂરણ રજા' : 'Casual Leave') + '</option>' +
           '<option value="CO"' + (initType === 'CO' ? ' selected' : '') + '>CO — ' + (isGu ? 'વળતર રજા (Comp-Off)' : 'Compensatory Off (વળતર રજા)') + '</option>' +
           '<option value="HPL">HPL — ' + (isGu ? 'અર્ધ પગારી રજા' : 'Half Pay Leave') + '</option>' +
-          '<option value="ML">ML — ' + (isGu ? 'મેડિકલ રજા' : 'Medical Leave') + '</option>' +
+          '<option value="ML">ML — ' + (isGu ? 'મેડિકલ / રૂપાંતરિત રજા' : 'Medical / Commuted Leave') + '</option>' +
           '<option value="EL">EL — ' + (isGu ? 'પ્રાપ્ત રજા' : 'Earned Leave') + '</option>' +
           '<option value="OD">OD — ' + (isGu ? 'ફરજ પર / તાલીમ' : 'On Duty') + '</option>' +
           '<option value="RH">RH — ' + (isGu ? 'મરજિયાત રજા' : 'Restricted Holiday') + '</option>' +
           '<option value="CCL">CCL — ' + (isGu ? 'બાળ સંભાળ રજા' : 'Child Care Leave') + '</option>' +
+          '<option value="MAT">MAT — ' + (isGu ? 'પ્રસૂતિ રજા (Maternity)' : 'Maternity Leave') + '</option>' +
+          '<option value="PAT">PAT — ' + (isGu ? 'પિતૃત્વ રજા (Paternity)' : 'Paternity Leave') + '</option>' +
           '<option value="LWP">LWP — ' + (isGu ? 'બિનપગારી રજા' : 'Leave Without Pay') + '</option>' +
+          '<option value="SPL">SPL — ' + (isGu ? 'ખાસ / અન્ય રજા' : 'Special / Other Leave') + '</option>' +
         '</select></div>' +
       '</div>' +
       '<div id="flv-bal-banner" class="sub-box" style="font-size:12.5px;font-weight:600;color:var(--navy-800);"></div>' +
@@ -1880,11 +1912,17 @@
     const updateBalBanner = function () {
       const sid = document.getElementById('flv-staff').value;
       const tp = document.getElementById('flv-type').value;
+      const reqDays = Number(document.getElementById('flv-days').value || 1);
+      const fromDt = document.getElementById('flv-from').value || today;
+      const bEl = document.getElementById('flv-bal-banner');
+      if (global.SS_LEAVE_LEDGER) {
+        bEl.innerHTML = global.SS_LEAVE_LEDGER.renderModalBalanceBanner(st, sid, tp, reqDays, fromDt, isGu);
+        return;
+      }
       const tr = staff.find(function (x) { return x.id === sid; });
       const clU = computeClUsed(st, sid);
       const clQ = Number((tr && tr.cl_quota) || 12);
       const co = computeCompOffStats(st, sid);
-      const bEl = document.getElementById('flv-bal-banner');
       if (tp === 'CO') {
         bEl.innerHTML = '🎁 ' + (isGu ? 'વળતર રજા (CO) સ્થિતિ — કુલ જમા: ' : 'Comp-Off Status — Earned: ') + '<strong>' + co.earned + '</strong> • ' +
           (isGu ? 'ભોગવેલ: ' : 'Used: ') + '<strong>' + co.used + '</strong> • ' +
@@ -1897,12 +1935,14 @@
     updateBalBanner();
     document.getElementById('flv-staff').addEventListener('change', updateBalBanner);
     document.getElementById('flv-type').addEventListener('change', updateBalBanner);
+    document.getElementById('flv-days').addEventListener('input', updateBalBanner);
 
     const recalcDays = function () {
       const fr = document.getElementById('flv-from').value;
       const to = document.getElementById('flv-to').value;
       const half = document.getElementById('flv-half').checked;
       document.getElementById('flv-days').value = calcWorkingDaysBetween(fr, to, half);
+      updateBalBanner();
     };
     document.getElementById('flv-from').addEventListener('change', function () {
       if (document.getElementById('flv-to').value < this.value) document.getElementById('flv-to').value = this.value;
@@ -2719,7 +2759,16 @@
       if (global.SS_EXCEL && global.SS_EXCEL.exportStaffMasterWorkbook) global.SS_EXCEL.exportStaffMasterWorkbook(st, isGu ? 'gu' : 'en');
     });
 
-    // Leaves & Comp-Off (વળતર રજા) Tab Events
+    // Leaves & Comp-Off (વળતર રજા) Tab Events + Leave Ledger Sub-Tab
+    container.querySelectorAll('[data-lv-submode]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        leaveSubMode = b.getAttribute('data-lv-submode') === 'ledger' ? 'ledger' : 'applications';
+        render(container);
+      });
+    });
+    if (activeSubTab === 'leaves' && leaveSubMode === 'ledger' && global.SS_LEAVE_LEDGER) {
+      global.SS_LEAVE_LEDGER.bindLedgerEvents(container, st, isGu, function () { render(container); }, function (nextFlt) { leaveStaffFilter = nextFlt; });
+    }
     const btnLvAdd = document.getElementById('btn-lv-add');
     if (btnLvAdd) btnLvAdd.addEventListener('click', function () { openLeaveModal(st, isGu, container); });
     ['btn-co-add', 'btn-co-add-2'].forEach(function (cid) {
