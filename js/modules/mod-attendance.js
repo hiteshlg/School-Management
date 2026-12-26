@@ -255,6 +255,67 @@
     return global.SS_EXAM_CALC ? global.SS_EXAM_CALC.classLabel(cls, gu) : ('Std ' + cls.standard + '-' + cls.division);
   }
 
+  function fmtAvg2(val) {
+    return (val !== null && val !== undefined && Number.isFinite(Number(val))) ? Number(val).toFixed(2) : '—';
+  }
+
+  function buildClassMonthlyAvgTilesHtml(st, ym, gu, activeClsId, showJumpToMonthly) {
+    const calc = global.SS_OPS_CALC;
+    if (!calc || typeof calc.computeAllClassesMonthlyAverage !== 'function') return '';
+    const allAvg = calc.computeAllClassesMonthlyAverage(st, ym);
+    if (!allAvg.classes || !allAvg.classes.length) return '';
+
+    const mLabel = calc.fmtYmLabel(ym, gu ? 'gu' : 'en');
+    const tiles = allAvg.classes.map(function (c) {
+      const isAct = c.cls.id === activeClsId;
+      const pctCls = c.classAvgPct === null ? 'badge-muted' : (c.classAvgPct >= 80 ? 'badge-success' : c.classAvgPct >= 65 ? 'badge-warn' : 'badge-danger');
+      const borderCol = isAct ? '#0F766E' : '#CBD5E1';
+      const bgCol = isAct ? '#F0FDFA' : '#FFFFFF';
+      return '<button type="button" data-att-act="' + (showJumpToMonthly ? 'sel-cls-open-monthly' : 'sel-cls') + '" data-id="' + esc(c.cls.id) + '" ' +
+        'style="text-align:left;padding:12px 14px;border-radius:14px;border:1.5px solid ' + borderCol + ';background:' + bgCol + ';cursor:pointer;display:flex;flex-direction:column;gap:5px;transition:all 0.15s ease;font-family:inherit;">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;">' +
+          '<strong style="font-size:13.5px;color:#1E3A5F;">🏫 ' + esc(classNameOf(c.cls, gu)) + '</strong>' +
+          '<span class="badge ' + pctCls + '" style="font-size:10.8px;">' + (c.classAvgPct !== null ? (c.classAvgPct + '%') : (gu ? 'બાકી' : 'No Data')) + '</span>' +
+        '</div>' +
+        '<div style="display:flex;align-items:baseline;gap:6px;">' +
+          '<span class="fin-num" style="font-size:21px;font-weight:700;color:#0F766E;line-height:1.15;">' + esc(fmtAvg2(c.avgAttendance)) + '</span>' +
+          '<span style="font-size:12px;color:#64748B;font-weight:600;">/ ' + c.totalStudents + ' ' + (gu ? 'વિદ્યાર્થી' : 'Students') + '</span>' +
+        '</div>' +
+        '<div style="font-size:11.2px;color:#334155;font-weight:600;">' +
+          (c.markedWorkingDays > 0
+            ? (c.totalPresentDays + ' ÷ ' + c.markedWorkingDays + ' ' + (gu ? 'કાર્ય દિવસ' : 'working days'))
+            : (gu ? 'આ મહિનાની હાજરી નોંધાયેલ નથી' : 'No attendance marked this month')) +
+        '</div>' +
+        '<div style="font-size:11px;color:#64748B;">' +
+          (gu ? ('કુમાર: ' + fmtAvg2(c.avgBoysAttendance) + ' • કન્યા: ' + fmtAvg2(c.avgGirlsAttendance))
+              : ('Boys: ' + fmtAvg2(c.avgBoysAttendance) + ' • Girls: ' + fmtAvg2(c.avgGirlsAttendance))) +
+        '</div>' +
+      '</button>';
+    }).join('');
+
+    return (
+      '<div class="card">' +
+        '<div class="card-head">' +
+          '<div>' +
+            '<h3 class="card-title"><span>📊</span><span>' + (gu ? 'મહિનાની સરેરાશ હાજરી (ધોરણવાર) — ' : 'Monthly Average Attendance (Class-Wise) — ') + esc(mLabel) + '</span></h3>' +
+            '<p class="card-subtitle">' + (gu ? 'સૂત્ર: મહિનાના કુલ હાજર વિદ્યાર્થી-દિવસ ÷ કુલ કાર્ય દિવસ' : 'Formula: Total Present Student-Days ÷ Total Working Days') + '</p>' +
+          '</div>' +
+          '<div class="btn-row">' +
+            (allAvg.classes.length > 1 && allAvg.schoolAvgAttendance !== null
+              ? ('<span class="badge badge-navy">' + (gu ? 'શાળા સરેરાશ: ' : 'School Avg: ') + esc(fmtAvg2(allAvg.schoolAvgAttendance)) + ' / ' + allAvg.schoolEnrolled + '</span>')
+              : '') +
+            (showJumpToMonthly
+              ? ('<button type="button" class="btn btn-soft btn-sm" data-att-act="tab" data-val="monthly">📅 ' + (gu ? 'માસિક રજીસ્ટર' : 'Monthly Register') + '</button>')
+              : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="card-pad">' +
+          '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:12px;">' + tiles + '</div>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
   /* ---------- MAIN RENDER ---------- */
   function render(container) {
     hostEl = container;
@@ -469,6 +530,7 @@
               '</div>')
             : '<div class="empty-inline-box"><div style="font-size:26px;">👨‍🎓</div><strong>' + (gu ? 'આ ધોરણમાં કોઈ ચાલુ વિદ્યાર્થી નથી' : 'No active students in this class') + '</strong></div>') +
         '</div></div>' +
+        buildClassMonthlyAvgTilesHtml(st, selectedDate.slice(0, 7), gu, cls.id, true) +
       '</div>'
     );
   }
@@ -514,24 +576,70 @@
       '</tr>';
     }).join('');
 
-    return (
-      '<div class="card">' +
-        '<div class="card-head">' +
-          '<div><h3 class="card-title"><span>📅</span><span>' + (gu ? 'માસિક હાજરી રજીસ્ટર — ' : 'Monthly Attendance Matrix — ') + esc(calc.fmtYmLabel(selectedYm, gu ? 'gu' : 'en')) + '</span></h3>' +
-          '<p class="card-subtitle">' + (gu ? 'માત્ર આજની તારીખમાં ફેરફાર શક્ય છે (પાછલી તારીખો Look-Only). સરેરાશ: ' : 'Only today is editable (past dates are look-only). Avg: ') + (mData.classAvgPct !== null ? (mData.classAvgPct + '%') : '—') + ' • ' + (gu ? 'નોંધાયેલ દિવસો: ' : 'Marked Days: ') + mData.markedWorkingDays + '</p></div>' +
-          '<div class="btn-row">' +
-            '<select id="att-month-cls" class="select-control" style="height:36px;width:auto;font-size:12.5px;padding:0 10px;">' +
-              classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === cls.id ? ' selected' : '') + '>' + esc(classNameOf(c, gu)) + '</option>'; }).join('') +
-            '</select>' +
-            '<input type="month" id="att-month-inp" class="input-control" style="height:36px;width:auto;font-size:12.5px;padding:0 10px;" value="' + esc(selectedYm) + '" max="' + esc(curYm) + '" />' +
-            '<button type="button" class="btn btn-primary btn-sm" data-att-act="pdf-monthly">📄 PDF</button>' +
-            '<button type="button" class="btn btn-teal btn-sm" data-att-act="xl-monthly">📊 Excel</button>' +
+    const dailyFootCells = days.map(function (dm) {
+      const dt = mData.dailyTotals[dm.iso];
+      if (!dm.isWorking) return '<td class="att-col-off"></td>';
+      return '<td style="text-align:center;font-weight:700;font-size:11px;color:var(--success-700);background:#F0FDF4;">' + (dt && dt.total > 0 ? dt.P : '') + '</td>';
+    }).join('');
+
+    const footTr =
+      '<tr style="background:#EEF4FA;font-weight:700;">' +
+        '<td class="att-sticky-col" style="background:#EEF4FA;color:var(--navy-800);font-weight:700;">' + (gu ? 'કુલ હાજર (P)' : 'Daily Present (P)') + '</td>' +
+        dailyFootCells +
+        '<td class="text-center" style="color:var(--success-700);font-weight:700;background:#DCFCE7;">' + mData.totalPresentDays + '</td>' +
+        '<td class="text-center" style="color:var(--danger-700);font-weight:700;background:#FFE4E6;">' + mData.totalAbsentDays + '</td>' +
+        '<td class="text-center" style="color:var(--warn-800);font-weight:700;background:#FEF3C7;">' + mData.totalLeaveDays + '</td>' +
+        '<td class="text-center" style="color:var(--navy-800);font-weight:700;">' + (mData.classAvgPct !== null ? (mData.classAvgPct + '%') : '—') + '</td>' +
+      '</tr>';
+
+    const monthlyAvgFooterBox =
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-top:14px;">' +
+        '<div class="sub-box" style="text-align:center;background:#F8FAFC;">' +
+          '<div style="font-size:11.5px;color:var(--text-muted);font-weight:700;">' + (gu ? 'કુલ કાર્ય દિવસ' : 'Total Working Days') + '</div>' +
+          '<div class="fin-num" style="font-size:20px;font-weight:700;color:var(--navy-800);margin-top:2px;">' + mData.markedWorkingDays + '</div>' +
+          '<div style="font-size:11px;color:var(--text-muted);">' + (gu ? ('નોંધાયેલ સંખ્યા: ' + mData.totalStudents + ' (' + mData.boysEnrolled + ' કુ. / ' + mData.girlsEnrolled + ' ક.)') : ('Enrolled: ' + mData.totalStudents + ' (' + mData.boysEnrolled + 'B / ' + mData.girlsEnrolled + 'G)')) + '</div>' +
+        '</div>' +
+        '<div class="sub-box" style="text-align:center;background:#F0FDF4;border:1px solid #BBF7D0;">' +
+          '<div style="font-size:11.5px;color:#15803D;font-weight:700;">' + (gu ? 'કુલ હાજર સંખ્યા (તારીખ ૧ થી છેલ્લી)' : 'Total Present Student-Days') + '</div>' +
+          '<div class="fin-num" style="font-size:20px;font-weight:700;color:#15803D;margin-top:2px;">' + mData.totalPresentDays + '</div>' +
+          '<div style="font-size:11px;color:#334155;">' + (gu ? ('કુમાર: ' + mData.totalBoysPresentDays + ' • કન્યા: ' + mData.totalGirlsPresentDays) : ('Boys: ' + mData.totalBoysPresentDays + ' • Girls: ' + mData.totalGirlsPresentDays)) + '</div>' +
+        '</div>' +
+        '<div class="sub-box" style="text-align:center;background:#F0FDFA;border:1.5px solid #0F766E;">' +
+          '<div style="font-size:11.5px;color:#0F766E;font-weight:700;">' + (gu ? 'મહિનાની સરેરાશ હાજરી' : 'Monthly Avg Attendance') + '</div>' +
+          '<div class="fin-num" style="font-size:21px;font-weight:700;color:#0B5D57;margin-top:2px;">' + esc(fmtAvg2(mData.avgAttendance)) + '</div>' +
+          '<div style="font-size:11px;color:#0F766E;font-weight:600;">' +
+            (mData.markedWorkingDays > 0 ? (mData.totalPresentDays + ' ÷ ' + mData.markedWorkingDays + ' • ') : '') +
+            (gu ? ('કુ.: ' + fmtAvg2(mData.avgBoysAttendance) + ' / ક.: ' + fmtAvg2(mData.avgGirlsAttendance)) : ('B: ' + fmtAvg2(mData.avgBoysAttendance) + ' / G: ' + fmtAvg2(mData.avgGirlsAttendance))) +
           '</div>' +
         '</div>' +
-        '<div class="card-pad">' +
-          (mData.rows.length
-            ? ('<div class="table-wrap"><table class="att-matrix-table"><thead><tr><th class="att-sticky-col">' + (gu ? 'રોલ / વિદ્યાર્થી' : 'Roll / Student') + '</th>' + headCols + '<th>P</th><th>A</th><th>L</th><th>%</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>')
-            : '<div class="empty-inline-box"><div style="font-size:26px;">👨‍🎓</div><strong>' + (gu ? 'કોઈ ચાલુ વિદ્યાર્થી નથી' : 'No active students') + '</strong></div>') +
+        '<div class="sub-box" style="text-align:center;background:#EFF6FF;border:1px solid #BFDBFE;">' +
+          '<div style="font-size:11.5px;color:#1D4ED8;font-weight:700;">' + (gu ? 'સરેરાશ હાજરી ટકાવારી (%)' : 'Average Attendance %') + '</div>' +
+          '<div class="fin-num" style="font-size:20px;font-weight:700;color:var(--navy-800);margin-top:2px;">' + (mData.classAvgPct !== null ? (mData.classAvgPct + '%') : '—') + '</div>' +
+          '<div style="font-size:11px;color:var(--text-muted);">' + (gu ? ('ગેરહાજર: ' + mData.totalAbsentDays + ' • રજા: ' + mData.totalLeaveDays) : ('Absent: ' + mData.totalAbsentDays + ' • Leave: ' + mData.totalLeaveDays)) + '</div>' +
+        '</div>' +
+      '</div>';
+
+    return (
+      '<div class="stack-md">' +
+        buildClassMonthlyAvgTilesHtml(st, selectedYm, gu, cls.id, false) +
+        '<div class="card">' +
+          '<div class="card-head">' +
+            '<div><h3 class="card-title"><span>📅</span><span>' + (gu ? 'માસિક હાજરી રજીસ્ટર — ' : 'Monthly Attendance Matrix — ') + esc(calc.fmtYmLabel(selectedYm, gu ? 'gu' : 'en')) + '</span></h3>' +
+            '<p class="card-subtitle">' + (gu ? 'મહિનાની સરેરાશ હાજરી: ' : 'Monthly Avg Attendance: ') + '<strong>' + esc(fmtAvg2(mData.avgAttendance)) + '</strong>' + (mData.classAvgPct !== null ? (' (' + mData.classAvgPct + '%)') : '') + ' • ' + (gu ? 'કુલ કાર્ય દિવસ: ' : 'Working Days: ') + mData.markedWorkingDays + '</p></div>' +
+            '<div class="btn-row">' +
+              '<select id="att-month-cls" class="select-control" style="height:36px;width:auto;font-size:12.5px;padding:0 10px;">' +
+                classes.map(function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === cls.id ? ' selected' : '') + '>' + esc(classNameOf(c, gu)) + '</option>'; }).join('') +
+              '</select>' +
+              '<input type="month" id="att-month-inp" class="input-control" style="height:36px;width:auto;font-size:12.5px;padding:0 10px;" value="' + esc(selectedYm) + '" max="' + esc(curYm) + '" />' +
+              '<button type="button" class="btn btn-primary btn-sm" data-att-act="pdf-monthly">📄 PDF</button>' +
+              '<button type="button" class="btn btn-teal btn-sm" data-att-act="xl-monthly">📊 Excel</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="card-pad">' +
+            (mData.rows.length
+              ? ('<div class="table-wrap"><table class="att-matrix-table"><thead><tr><th class="att-sticky-col">' + (gu ? 'રોલ / વિદ્યાર્થી' : 'Roll / Student') + '</th>' + headCols + '<th>P</th><th>A</th><th>L</th><th>%</th></tr></thead><tbody>' + rowsHtml + '</tbody><tfoot>' + footTr + '</tfoot></table></div>' + monthlyAvgFooterBox)
+              : '<div class="empty-inline-box"><div style="font-size:26px;">👨‍🎓</div><strong>' + (gu ? 'કોઈ ચાલુ વિદ્યાર્થી નથી' : 'No active students') + '</strong></div>') +
+          '</div>' +
         '</div>' +
       '</div>'
     );
@@ -906,6 +1014,7 @@
         refresh();
       }
       else if (act === 'sel-cls') { selectedClassId = id; refresh(); }
+      else if (act === 'sel-cls-open-monthly') { selectedClassId = id; selectedYm = selectedDate.slice(0, 7); activeTab = 'monthly'; refresh(); }
       else if (act === 'staff-mode') { staffViewMode = val; refresh(); }
       else if (act === 'mark-stu') {
         const es = getDateEditState(st, selectedDate);
