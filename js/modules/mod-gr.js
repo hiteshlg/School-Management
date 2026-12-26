@@ -469,7 +469,7 @@
         : (stObj && stObj.complete ? '<span class="badge badge-success">✓ ' + (isGu ? 'પૂર્ણ' : 'Done') + '</span>' : '');
       return '<div class="card" id="gr-sec-' + id + '">' +
         '<button type="button" class="gr-acc-btn" data-toggle-sec="' + id + '">' +
-          '<span style="display:flex;align-items:center;gap:8px;"><strong>' + esc(title) + '</strong>' + pill + '</span>' +
+          '<span style="display:flex;align-items:center;gap:8px;"><strong>' + esc(title) + '</strong><span data-sec-badge="' + id + '">' + pill + '</span></span>' +
           '<span>' + (open ? '▲' : '▼') + '</span>' +
         '</button>' +
         (open ? '<div class="card-pad" style="border-top:1px solid var(--border-soft);">' + contentHtml + '</div>' : '') +
@@ -501,11 +501,11 @@
         '<div class="card">' +
           '<div class="card-head" style="background:var(--navy-800);color:#FFF;">' +
             '<div><h3 style="margin:0;font-size:16.5px;">' + (formIsEdit ? (isGu ? '✏️ વિદ્યાર્થી વિગત સુધારો' : '✏️ Edit Student Record') : (isGu ? '➕ નવો વિદ્યાર્થી પ્રવેશ ફોર્મ' : '➕ New Student Admission Form')) + '</h3>' +
-              '<div style="font-size:12px;color:#CCFBF1;margin-top:2px;">GR: ' + esc(f.gr_no || '—') + ' &bull; ' + (isGu ? 'મુખ્ય વિગત: ' : 'Core Fields: ') + comp.completedCount + ' / ' + comp.totalCount + ' (' + pct + '%)</div></div>' +
+              '<div id="gr-form-core-meta" style="font-size:12px;color:#CCFBF1;margin-top:2px;">GR: ' + esc(f.gr_no || '—') + ' &bull; ' + (isGu ? 'મુખ્ય વિગત: ' : 'Core Fields: ') + comp.completedCount + ' / ' + comp.totalCount + ' (' + pct + '%)</div></div>' +
             '<button type="button" id="btn-gr-form-back" class="btn btn-sm" style="background:rgba(255,255,255,0.16);color:#FFF;">&larr; ' + (formReturnRoute === 'class_mgmt' ? (isGu ? 'ક્લાસ પર પાછા' : 'Back to Class') : (isGu ? 'રજિસ્ટર પર પાછા' : 'Back to Register')) + '</button>' +
           '</div>' +
           '<div class="card-pad stack-sm">' +
-            '<div class="progress-track"><div class="progress-fill" style="width:' + pct + '%;"></div></div>' +
+            '<div class="progress-track"><div id="gr-form-prog-fill" class="progress-fill" style="width:' + pct + '%;"></div></div>' +
             '<div class="btn-row">' +
               calc.FORM_SECTIONS.map(function (sec) {
                 const stO = comp.sectionStatus.find(function (x) { return x.id === sec.id; });
@@ -2670,6 +2670,32 @@
       });
     }
 
+    function syncFormCompletionUi() {
+      const comp = calc.getMandatoryCompletion(formDraft);
+      const pct = Math.round((comp.completedCount / comp.totalCount) * 100);
+      const metaEl = document.getElementById('gr-form-core-meta');
+      if (metaEl) {
+        metaEl.textContent = 'GR: ' + (formDraft.gr_no || '—') + ' • ' + (isGu ? 'મુખ્ય વિગત: ' : 'Core Fields: ') + comp.completedCount + ' / ' + comp.totalCount + ' (' + pct + '%)';
+      }
+      const fillEl = document.getElementById('gr-form-prog-fill');
+      if (fillEl) fillEl.style.width = pct + '%';
+
+      comp.sectionStatus.forEach(function (stO) {
+        const chip = container.querySelector('[data-jump-sec="' + stO.id + '"]');
+        if (chip) {
+          chip.classList.remove('warn', 'done');
+          if (stO.pending > 0) chip.classList.add('warn');
+          else if (stO.complete) chip.classList.add('done');
+        }
+        const bHost = container.querySelector('[data-sec-badge="' + stO.id + '"]');
+        if (bHost) {
+          bHost.innerHTML = stO.pending > 0
+            ? '<span class="badge badge-warn">' + stO.pending + ' ' + (isGu ? 'બાકી' : 'Pending') + '</span>'
+            : (stO.complete ? '<span class="badge badge-success">✓ ' + (isGu ? 'પૂર્ણ' : 'Done') + '</span>' : '');
+        }
+      });
+    }
+
     // Live sync form fields into formDraft
     container.querySelectorAll('.gr-f-inp').forEach(function (el) {
       const evType = el.tagName === 'SELECT' || el.type === 'date' ? 'change' : 'input';
@@ -2684,6 +2710,7 @@
           el.value = val;
         }
         formDraft[key] = val;
+        syncFormCompletionUi();
         if (key === 'standard') {
           if (val === '9' || val === '10') formDraft.stream = '';
           if (!formIsEdit) formDraft.admitted_std = val;
