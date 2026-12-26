@@ -9,7 +9,7 @@
    ========================================================================== */
 'use strict';
 
-const APP_CACHE    = 'ss-suite-app-v2.8.7';
+const APP_CACHE    = 'ss-suite-app-v2.8.8';
 const FONT_CACHE   = 'ss-suite-fonts-v1';
 const VENDOR_CACHE = 'ss-suite-vendor-v1';
 
@@ -47,6 +47,7 @@ const CORE_ASSETS = [
   './js/modules/mod-home.js',
   './js/modules/mod-attendance.js',
   './js/modules/mod-class-mgmt.js',
+  './js/modules/mod-leave-ledger-helper.js',
   './js/modules/mod-staff-sub.js',
   './js/modules/mod-gr.js',
   './js/modules/mod-exam.js',
