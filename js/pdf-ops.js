@@ -79,7 +79,8 @@
 
     const days = monthData.days;
     const dayColW = (70 / days.length).toFixed(3);
-    const chunks = paginate(monthData.rows, 20);
+    const chunks = paginate(monthData.rows, 18);
+    const fmtAvg2 = function (v) { return (v !== null && v !== undefined && Number.isFinite(Number(v))) ? Number(v).toFixed(2) : '—'; };
 
     const pages = chunks.map(function (chunk, idx) {
       const headDays = days.map(function (dm) {
@@ -111,15 +112,55 @@
         '</tr>';
       }).join('') : '<tr><td colspan="' + (days.length + 6) + '">' + cell(isGu ? 'આ ધોરણમાં કોઈ ચાલુ વિદ્યાર્થી નથી.' : 'No active students.', '', 'min-height:30px;color:#64748B;') + '</tr>';
 
-      const footRow = (idx === chunks.length - 1) ? (
+      const isLastPage = idx === chunks.length - 1;
+      const totPVal = monthData.totalPresentDays != null ? monthData.totalPresentDays : 0;
+      const totAVal = monthData.totalAbsentDays != null ? monthData.totalAbsentDays : 0;
+      const totLVal = monthData.totalLeaveDays != null ? monthData.totalLeaveDays : 0;
+      const totBPVal = monthData.totalBoysPresentDays != null ? monthData.totalBoysPresentDays : 0;
+      const totGPVal = monthData.totalGirlsPresentDays != null ? monthData.totalGirlsPresentDays : 0;
+      const mWorkDays = monthData.markedWorkingDays || 0;
+      const avgVal = monthData.avgAttendance != null ? monthData.avgAttendance : (mWorkDays > 0 ? Math.round((totPVal / mWorkDays) * 100) / 100 : null);
+      const avgBVal = monthData.avgBoysAttendance != null ? monthData.avgBoysAttendance : (mWorkDays > 0 ? Math.round((totBPVal / mWorkDays) * 100) / 100 : null);
+      const avgGVal = monthData.avgGirlsAttendance != null ? monthData.avgGirlsAttendance : (mWorkDays > 0 ? Math.round((totGPVal / mWorkDays) * 100) / 100 : null);
+      const totStu = monthData.totalStudents != null ? monthData.totalStudents : monthData.rows.length;
+
+      const footRow = isLastPage ? (
         '<tr style="background:#F0F5FB;font-weight:700;">' +
           '<td colspan="2">' + cell(isGu ? 'કુલ હાજર (P)' : 'Daily Present (P)', 'pdf-cell-left', 'font-size:8px;font-weight:700;padding:2px 4px;min-height:20px;color:#1E3A5F;') + '</td>' +
           days.map(function (dm) {
             const dt = monthData.dailyTotals[dm.iso];
             return '<td>' + cell(dm.isWorking && dt.total > 0 ? String(dt.P) : '', '', 'font-size:7.2px;font-weight:700;color:#15803D;padding:1px 0;min-height:20px;') + '</td>';
           }).join('') +
-          '<td colspan="4">' + cell(monthData.classAvgPct !== null ? ((isGu ? 'સરેરાશ: ' : 'Avg: ') + monthData.classAvgPct + '%') : '—', '', 'font-size:7.8px;font-weight:700;color:#1E3A5F;min-height:20px;') + '</td>' +
+          '<td style="background:#DCFCE7;">' + cell(String(totPVal), '', 'font-size:7.4px;font-weight:700;color:#15803D;padding:1px 0;min-height:20px;') + '</td>' +
+          '<td style="background:#FFE4E6;">' + cell(String(totAVal), '', 'font-size:7.4px;font-weight:700;color:#BE123C;padding:1px 0;min-height:20px;') + '</td>' +
+          '<td style="background:#FEF3C7;">' + cell(String(totLVal), '', 'font-size:7.4px;font-weight:700;color:#92400E;padding:1px 0;min-height:20px;') + '</td>' +
+          '<td style="background:#EEF4FA;">' + cell(monthData.classAvgPct !== null ? (monthData.classAvgPct + '%') : '—', '', 'font-size:7.2px;font-weight:700;color:#1E3A5F;padding:1px 0;min-height:20px;') + '</td>' +
         '</tr>'
+      ) : '';
+
+      const avgSummaryBox = isLastPage ? (
+        '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:7px;">' +
+          '<div style="border:1px solid #CBD5E1;border-radius:7px;padding:5px 8px;background:#F8FAFC;text-align:center;">' +
+            '<div style="font-size:7.8px;color:#475569;font-weight:700;">' + (isGu ? 'કુલ કાર્ય દિવસ' : 'Total Working Days') + '</div>' +
+            '<div style="font-size:12.5px;font-weight:700;color:#1E3A5F;line-height:1.2;">' + mWorkDays + '</div>' +
+            '<div style="font-size:7.4px;color:#64748B;">' + (isGu ? 'નોંધાયેલ સંખ્યા: ' : 'Enrolled: ') + totStu + ' (' + (monthData.boysEnrolled || 0) + (isGu ? ' કુ. / ' : 'B / ') + (monthData.girlsEnrolled || 0) + (isGu ? ' ક.' : 'G') + ')</div>' +
+          '</div>' +
+          '<div style="border:1px solid #BBF7D0;border-radius:7px;padding:5px 8px;background:#F0FDF4;text-align:center;">' +
+            '<div style="font-size:7.8px;color:#15803D;font-weight:700;">' + (isGu ? 'કુલ હાજર સંખ્યા (સરવાળો)' : 'Total Present Student-Days') + '</div>' +
+            '<div style="font-size:12.5px;font-weight:700;color:#15803D;line-height:1.2;">' + totPVal + '</div>' +
+            '<div style="font-size:7.4px;color:#475569;">' + (isGu ? ('કુમાર: ' + totBPVal + ' • કન્યા: ' + totGPVal) : ('Boys: ' + totBPVal + ' • Girls: ' + totGPVal)) + '</div>' +
+          '</div>' +
+          '<div style="border:1.5px solid #0F766E;border-radius:7px;padding:5px 8px;background:#F0FDFA;text-align:center;">' +
+            '<div style="font-size:7.8px;color:#0F766E;font-weight:700;">' + (isGu ? 'મહિનાની સરેરાશ હાજરી (કુલ ÷ કાર્ય દિવસ)' : 'Monthly Avg Attendance (Total ÷ Days)') + '</div>' +
+            '<div style="font-size:13px;font-weight:700;color:#0B5D57;line-height:1.2;">' + esc(fmtAvg2(avgVal)) + (mWorkDays > 0 ? (' <span style="font-size:8px;font-weight:600;color:#475569;">(' + totPVal + ' ÷ ' + mWorkDays + ')</span>') : '') + '</div>' +
+            '<div style="font-size:7.4px;color:#0F766E;font-weight:600;">' + (isGu ? ('કુમાર: ' + fmtAvg2(avgBVal) + ' • કન્યા: ' + fmtAvg2(avgGVal)) : ('Boys: ' + fmtAvg2(avgBVal) + ' • Girls: ' + fmtAvg2(avgGVal))) + '</div>' +
+          '</div>' +
+          '<div style="border:1px solid #BFDBFE;border-radius:7px;padding:5px 8px;background:#EFF6FF;text-align:center;">' +
+            '<div style="font-size:7.8px;color:#1D4ED8;font-weight:700;">' + (isGu ? 'સરેરાશ હાજરી ટકાવારી (%)' : 'Average Attendance %') + '</div>' +
+            '<div style="font-size:12.5px;font-weight:700;color:#1E3A5F;line-height:1.2;">' + (monthData.classAvgPct !== null ? (monthData.classAvgPct + '%') : '—') + '</div>' +
+            '<div style="font-size:7.4px;color:#64748B;">' + (isGu ? ('ગેરહાજર: ' + totAVal + ' • રજા: ' + totLVal) : ('Absent: ' + totAVal + ' • Leave: ' + totLVal)) + '</div>' +
+          '</div>' +
+        '</div>'
       ) : '';
 
       return {
@@ -139,7 +180,8 @@
               '</tr></thead>' +
               '<tbody>' + bodyRows + footRow + '</tbody>' +
             '</table>' +
-            '<div style="font-size:8.5px;color:#64748B;margin-top:5px;">' + (isGu ? 'સંકેત: P = હાજર • A = ગેરહાજર • L = રજા • S = રવિવાર • H = જાહેર રજા/વેકેશન • E = પરીક્ષા દિવસ' : 'Legend: P = Present • A = Absent • L = Leave • S = Sunday • H = Holiday • E = Exam Day') + '</div>' +
+            avgSummaryBox +
+            '<div style="font-size:8.2px;color:#64748B;margin-top:5px;">' + (isGu ? 'સંકેત: P = હાજર • A = ગેરહાજર • L = રજા • S = રવિવાર • H = જાહેર રજા/વેકેશન • E = પરીક્ષા દિવસ' : 'Legend: P = Present • A = Absent • L = Leave • S = Sunday • H = Holiday • E = Exam Day') + '</div>' +
           '</div>' +
           sigFooterHtml(school, lang, signUrl, isGu ? 'વર્ગ શિક્ષક સહી' : 'Class Teacher Sign', (isGu ? 'પેજ ' : 'Page ') + (idx + 1) + ' / ' + chunks.length) +
         '</div></div>'

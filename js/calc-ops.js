@@ -152,6 +152,8 @@
     const days = getMonthDays(ym);
     const hMap = getHolidayMap(st.att_holidays);
     const students = cls ? getClassStudents(st, cls) : [];
+    const boysEnrolled = students.filter(function (s) { return s.gender === 'Boy'; }).length;
+    const girlsEnrolled = students.filter(function (s) { return s.gender === 'Girl'; }).length;
     const recsByDate = {};
     (st.att_student_daily || []).forEach(function (row) {
       if (cls && row.class_id === cls.id && String(row.att_date || '').startsWith(ym)) {
@@ -162,19 +164,20 @@
     const dayMeta = days.map(function (d) {
       const ds = getDayStatus(d.iso, hMap);
       const recRow = recsByDate[d.iso] || null;
-      const hasMarks = Boolean(recRow && recRow.records && Object.keys(recRow.records).length > 0);
+      const hasMarks = Boolean(ds.isWorking && recRow && recRow.records && Object.keys(recRow.records).length > 0);
       return Object.assign({}, d, ds, { hasMarks: hasMarks, recRow: recRow });
     });
 
     const scheduledWorkingDays = dayMeta.filter(function (d) { return d.isWorking; }).length;
-    const markedDaysList = dayMeta.filter(function (d) { return d.hasMarks; });
 
     const dailyTotals = {};
-    let sumMarkedPres = 0, sumMarkedTotal = 0;
+    let sumMarkedPres = 0, sumMarkedAbsent = 0, sumMarkedLeave = 0, sumMarkedTotal = 0;
+    let sumBoysPres = 0, sumGirlsPres = 0;
+    let markedWorkingDays = 0;
 
     dayMeta.forEach(function (dm) {
       let p = 0, a = 0, l = 0, bP = 0, gP = 0;
-      if (dm.recRow && dm.recRow.records) {
+      if (dm.isWorking && dm.recRow && dm.recRow.records) {
         students.forEach(function (stu) {
           const val = dm.recRow.records[stu.id];
           if (val === 'P') {
@@ -185,10 +188,16 @@
           else if (val === 'L') l++;
         });
       }
-      dailyTotals[dm.iso] = { P: p, A: a, L: l, boysP: bP, girlsP: gP, total: p + a + l };
-      if (p + a + l > 0) {
+      const tot = p + a + l;
+      dailyTotals[dm.iso] = { P: p, A: a, L: l, boysP: bP, girlsP: gP, total: tot };
+      if (dm.isWorking && tot > 0) {
+        markedWorkingDays++;
         sumMarkedPres += p;
-        sumMarkedTotal += (p + a + l);
+        sumMarkedAbsent += a;
+        sumMarkedLeave += l;
+        sumBoysPres += bP;
+        sumGirlsPres += gP;
+        sumMarkedTotal += tot;
       }
     });
 
@@ -196,7 +205,7 @@
       let P = 0, A = 0, L = 0;
       const byDay = {};
       dayMeta.forEach(function (dm) {
-        const val = dm.recRow && dm.recRow.records ? (dm.recRow.records[stu.id] || '') : '';
+        const val = (dm.isWorking && dm.recRow && dm.recRow.records) ? (dm.recRow.records[stu.id] || '') : '';
         byDay[dm.day] = val;
         if (val === 'P') P++;
         else if (val === 'A') A++;
@@ -208,15 +217,66 @@
     });
 
     const classAvgPct = sumMarkedTotal > 0 ? Math.round((sumMarkedPres / sumMarkedTotal) * 1000) / 10 : null;
+    const avgAttendance = markedWorkingDays > 0 ? Math.round((sumMarkedPres / markedWorkingDays) * 100) / 100 : null;
+    const avgBoysAttendance = markedWorkingDays > 0 ? Math.round((sumBoysPres / markedWorkingDays) * 100) / 100 : null;
+    const avgGirlsAttendance = markedWorkingDays > 0 ? Math.round((sumGirlsPres / markedWorkingDays) * 100) / 100 : null;
 
     return {
       ym: ym,
       days: dayMeta,
       scheduledWorkingDays: scheduledWorkingDays,
-      markedWorkingDays: markedDaysList.length,
+      markedWorkingDays: markedWorkingDays,
+      totalStudents: students.length,
+      boysEnrolled: boysEnrolled,
+      girlsEnrolled: girlsEnrolled,
+      totalPresentDays: sumMarkedPres,
+      totalAbsentDays: sumMarkedAbsent,
+      totalLeaveDays: sumMarkedLeave,
+      totalBoysPresentDays: sumBoysPres,
+      totalGirlsPresentDays: sumGirlsPres,
+      avgAttendance: avgAttendance,
+      avgBoysAttendance: avgBoysAttendance,
+      avgGirlsAttendance: avgGirlsAttendance,
       rows: rows,
       dailyTotals: dailyTotals,
       classAvgPct: classAvgPct
+    };
+  }
+
+  function computeAllClassesMonthlyAverage(st, ym) {
+    const classes = (st && st.classes) || [];
+    let schoolEnrolled = 0;
+    let schoolAvgSum = 0;
+    let hasAnyAvg = false;
+
+    const list = classes.map(function (cls) {
+      const m = computeClassMonthlyAttendance(st, cls, ym);
+      schoolEnrolled += m.totalStudents;
+      if (m.avgAttendance !== null) {
+        schoolAvgSum += m.avgAttendance;
+        hasAnyAvg = true;
+      }
+      return {
+        cls: cls,
+        totalStudents: m.totalStudents,
+        boysEnrolled: m.boysEnrolled,
+        girlsEnrolled: m.girlsEnrolled,
+        markedWorkingDays: m.markedWorkingDays,
+        totalPresentDays: m.totalPresentDays,
+        totalBoysPresentDays: m.totalBoysPresentDays,
+        totalGirlsPresentDays: m.totalGirlsPresentDays,
+        avgAttendance: m.avgAttendance,
+        avgBoysAttendance: m.avgBoysAttendance,
+        avgGirlsAttendance: m.avgGirlsAttendance,
+        classAvgPct: m.classAvgPct
+      };
+    });
+
+    return {
+      ym: ym,
+      classes: list,
+      schoolEnrolled: schoolEnrolled,
+      schoolAvgAttendance: hasAnyAvg ? Math.round(schoolAvgSum * 100) / 100 : null
     };
   }
 
@@ -934,6 +994,7 @@
     getDayStatus,
     getClassStudents,
     computeClassMonthlyAttendance,
+    computeAllClassesMonthlyAverage,
     computeStudentAttendanceRange,
     computeSchoolDailySummary,
     buildResultMetaAttendancePatch,
