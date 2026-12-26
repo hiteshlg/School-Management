@@ -30,15 +30,18 @@
     return p[2] + '/' + p[1] + '/' + p[0];
   }
 
-  function bankAccOf(s) { return (s && (s.bank_account_no || s.bank_acc_no || s.bank_ac_no || s.bank_account)) || ''; }
-  function bankIfscOf(s) { return (s && (s.bank_ifsc || s.ifsc_code || s.ifsc)) || ''; }
+  function bankAccOf(s) { return (s && (s.account_no || s.bank_account_no || s.bank_acc_no || s.bank_ac_no || s.bank_account)) || ''; }
+  function bankIfscOf(s) { return (s && (s.ifsc_code || s.bank_ifsc || s.ifsc)) || ''; }
   function bankNameOf(s) { return (s && (s.bank_name || s.bank_branch)) || ''; }
   function bplOf(s) {
     if (!s) return '';
-    if (s.ration_card_type) return String(s.ration_card_type);
-    if (s.bpl_status) return String(s.bpl_status);
-    if (s.is_bpl) return 'BPL';
-    return '';
+    const parts = [];
+    const st = String(s.bpl_status || s.ration_card_type || '').trim();
+    if (st && st !== 'None') parts.push(st);
+    else if (s.is_bpl) parts.push('BPL');
+    const rc = String(s.ration_card_no || '').trim();
+    if (rc) parts.push(rc);
+    return parts.join(' • ');
   }
 
   /* ---------- UDISE+ NUMERIC CODE MAPPINGS ---------- */
@@ -67,7 +70,11 @@
     if (!String(s.photo_path || '').trim()) missing.push(gu ? 'ફોટો' : 'Photo');
     if (!String(s.contact_no || s.mother_mobile || '').trim()) missing.push(gu ? 'મોબાઈલ' : 'Mobile');
     if (!String(s.dob || '').trim()) missing.push('DOB');
-    if (!String(bankAccOf(s)).trim() || !String(bankIfscOf(s)).trim()) missing.push(gu ? 'બેંક/IFSC' : 'Bank/IFSC');
+    const hasAcc = Boolean(String(bankAccOf(s)).trim());
+    const hasIfsc = Boolean(String(bankIfscOf(s)).trim());
+    if (!hasAcc && !hasIfsc) missing.push(gu ? 'બેંક/IFSC' : 'Bank/IFSC');
+    else if (!hasAcc) missing.push(gu ? 'બેંક ખાતા નં.' : 'Bank A/C');
+    else if (!hasIfsc) missing.push('IFSC');
     return missing;
   }
 
@@ -107,7 +114,12 @@
     { id: 'bank_ifsc',  gu: 'IFSC કોડ',      en: 'IFSC Code',     val: function (s) { return bankIfscOf(s); } },
     { id: 'blood_grp',  gu: 'બ્લડ ગ્રુપ',    en: 'Blood Group',   val: function (s) { return s.blood_group || ''; } },
     { id: 'bpl',        gu: 'BPL / રેશન',   en: 'BPL / Ration',  val: function (s) { return bplOf(s); } },
-    { id: 'address',    gu: 'ગામ / સરનામું', en: 'Village / Addr',val: function (s) { return [s.village, s.address].filter(Boolean).join(', '); } }
+    { id: 'address',    gu: 'ગામ / સરનામું', en: 'Village / Addr',val: function (s) {
+      const a = String(s.address || '').trim();
+      const v = String(s.village_city || s.village || '').trim();
+      if (a && v && a.toLowerCase().indexOf(v.toLowerCase()) !== -1) return a;
+      return [a, v].filter(Boolean).join(', ');
+    } }
   ];
 
   const COL_PRESETS = [
