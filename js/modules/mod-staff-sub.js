@@ -397,13 +397,14 @@
               '<button type="button" class="btn btn-soft btn-sm" style="margin-top:4px;padding:3px 8px;font-size:11px;" data-staff-sign="' + esc(tr.id) + '">✍️ ' + (isGu ? 'સહી' : 'Sign') + '</button>' +
             '</td>' +
             '<td class="text-right" style="white-space:nowrap;">' +
+              '<button type="button" class="btn ' + (global.SS_STAFF_JOINING && global.SS_STAFF_JOINING.hasJoiningRecord(st, tr.id) ? 'btn-teal' : 'btn-soft') + ' btn-sm" data-join-staff="' + esc(tr.id) + '" title="' + (isGu ? 'હાજર પત્રકો (પત્રક 1–7)' : 'Joining Papers (Patrak 1–7)') + '">📋</button> ' +
               '<button type="button" class="btn btn-outline btn-sm" data-edit-staff="' + esc(tr.id) + '" title="' + (isGu ? 'પ્રોફાઈલ સુધારો' : 'Edit Profile') + '">✏️</button> ' +
               '<button type="button" class="btn btn-danger-soft btn-sm" data-del-staff="' + esc(tr.id) + '" title="' + (isGu ? 'દૂર કરો' : 'Delete') + '">🗑️</button>' +
             '</td>' +
           '</tr>';
         }).join('') +
         '</tbody></table></div>'
-      : '<div class="empty-inline-box"><div style="font-size:32px;">👨‍🏫</div><div style="font-weight:700;color:var(--navy-800);">' + (isGu ? 'હજુ કોઈ શિક્ષક ઉમેરેલ નથી' : 'No staff members added yet') + '</div><div style="font-size:12.5px;color:var(--text-muted);">' + (isGu ? 'નવા શિક્ષક ઉમેરો — હોદ્દો, સરકારી ID (HRPN/CTS/PAN), નિમણૂક તારીખો અને શૈક્ષણિક લાયકાત એક જ જગ્યાએ સચવાશે.' : 'Add staff members with Designation, Govt IDs (HRPN/CTS/PAN), Service Dates & Qualifications.') + '</div><button type="button" id="btn-open-add-staff-empty" class="btn btn-teal btn-sm" style="margin-top:8px;">➕ ' + (isGu ? 'પ્રથમ શિક્ષક ઉમેરો' : 'Add First Staff Member') + '</button></div>';
+      : '<div class="empty-inline-box"><div style="font-size:32px;">👨‍🏫</div><div style="font-weight:700;color:var(--navy-800);">' + (isGu ? 'હજુ કોઈ શિક્ષક ઉમેરેલ નથી' : 'No staff members added yet') + '</div><div style="font-size:12.5px;color:var(--text-muted);">' + (isGu ? 'નવા શિક્ષક ઉમેરો — હોદ્દો, સરકારી ID (HRPN/CTS/PAN), નિમણૂક તારીખો અને શૈક્ષણિક લાયકાત એક જ જગ્યાએ સચવાશે.' : 'Add staff members with Designation, Govt IDs (HRPN/CTS/PAN), Service Dates & Qualifications.') + '</div><div class="btn-row" style="justify-content:center;margin-top:8px;"><button type="button" id="btn-open-join-staff-empty" class="btn btn-primary btn-sm">📋 ' + (isGu ? 'શિક્ષકને હાજર કરો (પત્રકો)' : 'Join Teacher (Papers)') + '</button><button type="button" id="btn-open-add-staff-empty" class="btn btn-teal btn-sm">➕ ' + (isGu ? 'પ્રથમ શિક્ષક ઉમેરો' : 'Add First Staff Member') + '</button></div></div>';
 
     return (
       '<div class="stack-lg">' +
@@ -419,8 +420,9 @@
             '<div><h3 class="card-title"><span>👨‍🏫</span><span>' + (isGu ? 'શાળા સ્ટાફ રજિસ્ટર અને સર્વિસ પ્રોફાઈલ' : 'Staff Directory & Service Profiles') + ' (' + staff.length + ')</span></h3>' +
             '<p class="card-subtitle">' + (isGu ? 'દરેક શિક્ષકની સંપૂર્ણ વિગત (વ્યક્તિગત & ID, નોકરી/નિમણૂક, લાયકાત) સુધારવા ✏️ પર ક્લિક કરો.' : 'Click Add Staff or ✏️ to manage Personal & Govt IDs, Service Dates, and Qualifications.') + '</p></div>' +
             '<div class="btn-row">' +
+              '<button type="button" id="btn-open-join-staff" class="btn btn-primary btn-sm">📋 ' + (isGu ? 'શિક્ષકને હાજર કરો' : 'Join Teacher') + '</button>' +
               '<button type="button" id="btn-open-add-staff" class="btn btn-teal btn-sm">➕ ' + (isGu ? 'નવા શિક્ષક ઉમેરો' : 'Add Staff') + '</button>' +
-              '<button type="button" id="btn-stf-dir-pdf" class="btn btn-primary btn-sm">📄 ' + (isGu ? 'સર્વિસ પત્રક PDF' : 'Service PDF') + '</button>' +
+              '<button type="button" id="btn-stf-dir-pdf" class="btn btn-soft btn-sm">📄 ' + (isGu ? 'સર્વિસ પત્રક PDF' : 'Service PDF') + '</button>' +
               '<button type="button" id="btn-stf-dir-xl" class="btn btn-outline btn-sm">📊 Excel</button>' +
             '</div>' +
           '</div>' +
@@ -2224,7 +2226,18 @@
       });
     }
 
-    /* --- STAFF EVENTS (3-TAB SERVICE MODAL + SIGN UPLOAD + DELETE) --- */
+    /* --- STAFF EVENTS (3-TAB SERVICE MODAL + JOINING PACK + SIGN UPLOAD + DELETE) --- */
+    ['btn-open-join-staff', 'btn-open-join-staff-empty'].forEach(function (bid) {
+      const el = document.getElementById(bid);
+      if (el) el.addEventListener('click', function () {
+        if (global.SS_STAFF_JOINING) global.SS_STAFF_JOINING.openJoiningModal(st, '', container, function () { render(container); });
+      });
+    });
+    container.querySelectorAll('[data-join-staff]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (global.SS_STAFF_JOINING) global.SS_STAFF_JOINING.openJoiningModal(st, b.getAttribute('data-join-staff'), container, function () { render(container); });
+      });
+    });
     ['btn-open-add-staff', 'btn-open-add-staff-empty'].forEach(function (bid) {
       const el = document.getElementById(bid);
       if (el) el.addEventListener('click', function () { openStaffModal(st, '', isGu, container); });
