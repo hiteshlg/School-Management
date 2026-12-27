@@ -177,20 +177,22 @@
     const bodyLine = isCompact ? '1.46' : '1.62';
     const sheetPad = isCompact ? '18px 24px' : '22px 28px';
 
-    const rightLogoSlot = logoUrl
-      ? '<img src="' + logoUrl + '" style="width:52px;height:52px;object-fit:contain;border:1px solid #CBD5E1;border-radius:8px;padding:2px;flex-shrink:0;" />'
-      : '<div style="width:52px;flex-shrink:0;"></div>';
+    const iconH = (subTitle && addrLine) ? '64px' : (subTitle || addrLine) ? '56px' : '46px';
+    const leftLogoSlot = logoUrl
+      ? '<img src="' + logoUrl + '" style="height:' + iconH + ';width:' + iconH + ';object-fit:contain;flex-shrink:0;" />'
+      : '<div style="width:44px;flex-shrink:0;"></div>';
+    const rightIconSlot = '<img src="' + saraswatiUrl + '" style="height:' + iconH + ';width:auto;max-width:' + iconH + ';object-fit:contain;flex-shrink:0;" />';
     const letterhead =
       '<div style="border-bottom:2px solid #1E3A5F;padding-bottom:8px;margin-bottom:' + (isCompact ? '10px' : '14px') + ';">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">' +
-          '<img src="' + saraswatiUrl + '" style="width:52px;height:52px;object-fit:contain;flex-shrink:0;" />' +
-          '<div style="flex:1;text-align:center;">' +
-            '<div style="font-size:16.5px;font-weight:700;color:#1E3A5F;line-height:1.25;">' + escHtml(sName) + '</div>' +
+        '<div style="display:flex;align-items:flex-start;justify-content:center;gap:18px;">' +
+          leftLogoSlot +
+          '<div style="flex:0 1 auto;text-align:center;">' +
+            '<div style="font-size:16.5px;font-weight:700;color:#1E3A5F;line-height:1.18;">' + escHtml(sName) + '</div>' +
             (subTitle ? '<div style="font-size:10px;font-weight:600;color:#0F766E;margin-top:1px;">' + escHtml(subTitle) + '</div>' : '') +
             (addrLine ? '<div style="font-size:10.2px;color:#334155;margin-top:2px;">સરનામું : ' + escHtml(addrLine) + '</div>' : '') +
             '<div style="font-size:9.3px;color:#475569;margin-top:2px;">' + escHtml(contactParts) + '</div>' +
           '</div>' +
-          rightLogoSlot +
+          rightIconSlot +
         '</div>' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;padding-top:6px;border-top:1px dashed #94A3B8;font-size:10.8px;color:#0F172A;">' +
           '<div>જાવક નં. : ' + blankLine(isBlank ? '' : draft.outward_no, 125) + '</div>' +

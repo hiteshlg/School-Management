@@ -1069,20 +1069,22 @@
       d.school_phone ? ('ફોન નં. : ' + d.school_phone) : 'ફોન નં. : _____________',
       d.school_email ? ('ઈમેલ : ' + d.school_email) : ''
     ].filter(Boolean).join(' &nbsp;|&nbsp; ');
-    const rightLogoSlot = logoUrl
-      ? '<img src="' + logoUrl + '" style="width:48px;height:48px;object-fit:contain;border:1px solid #CBD5E1;border-radius:8px;padding:2px;flex-shrink:0;" />'
-      : '<div style="width:48px;flex-shrink:0;"></div>';
+    const iconH = addrLine ? '54px' : '44px';
+    const leftLogoSlot = logoUrl
+      ? '<img src="' + logoUrl + '" style="height:' + iconH + ';width:' + iconH + ';object-fit:contain;flex-shrink:0;" />'
+      : '<div style="width:40px;flex-shrink:0;"></div>';
+    const rightIconSlot = '<img src="' + cachedSaraswatiUrl + '" style="height:' + iconH + ';width:auto;max-width:' + iconH + ';object-fit:contain;flex-shrink:0;" />';
 
     return (
       '<div style="border-bottom:2px solid #1E3A5F;padding-bottom:7px;margin-bottom:10px;">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">' +
-          '<img src="' + cachedSaraswatiUrl + '" style="width:48px;height:48px;object-fit:contain;flex-shrink:0;" />' +
-          '<div style="flex:1;text-align:center;">' +
-            '<div style="font-size:15.5px;font-weight:700;color:#1E3A5F;line-height:1.25;">' + escHtml(sName) + '</div>' +
+        '<div style="display:flex;align-items:flex-start;justify-content:center;gap:16px;">' +
+          leftLogoSlot +
+          '<div style="flex:0 1 auto;text-align:center;">' +
+            '<div style="font-size:15.5px;font-weight:700;color:#1E3A5F;line-height:1.18;">' + escHtml(sName) + '</div>' +
             (addrLine ? '<div style="font-size:10px;color:#334155;margin-top:2px;">સરનામું : ' + escHtml(addrLine) + '</div>' : '') +
             '<div style="font-size:9.3px;color:#475569;margin-top:2px;">' + escHtml(contactParts) + '</div>' +
           '</div>' +
-          rightLogoSlot +
+          rightIconSlot +
         '</div>' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:7px;padding-top:5px;border-top:1px dashed #CBD5E1;font-size:10.5px;color:#1E293B;">' +
           '<div>જાવક નં. : ' + blankLine(outwardNo, 115) + '</div>' +
