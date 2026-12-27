@@ -9,7 +9,7 @@
    ========================================================================== */
 'use strict';
 
-const APP_CACHE    = 'ss-suite-app-v2.8.10';
+const APP_CACHE    = 'ss-suite-app-v2.8.11';
 const FONT_CACHE   = 'ss-suite-fonts-v1';
 const VENDOR_CACHE = 'ss-suite-vendor-v1';
 
@@ -59,6 +59,7 @@ const CORE_ASSETS = [
   './js/modules/mod-wish-honour.js',
   './js/modules/mod-tour.js',
   './js/modules/mod-omr.js',
+  './js/modules/mod-letter-pad-helper.js',
   './js/modules/mod-principal.js',
   './js/modules/mod-analytics-helper.js',
   './js/modules/mod-reports.js',
