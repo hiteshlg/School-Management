@@ -9,7 +9,7 @@
    ========================================================================== */
 'use strict';
 
-const APP_CACHE    = 'ss-suite-app-v2.8.11';
+const APP_CACHE    = 'ss-suite-app-v2.8.12';
 const FONT_CACHE   = 'ss-suite-fonts-v1';
 const VENDOR_CACHE = 'ss-suite-vendor-v1';
 
@@ -66,7 +66,8 @@ const CORE_ASSETS = [
   './js/modules/mod-setting.js',
   './js/modules/mod-manual.js',
   './js/ui-shell.js',
-  './assets/icon-192.png'
+  './assets/icon-192.png',
+  './assets/saraswati.png'
 ];
 
 const VENDOR_ORIGINS = [
