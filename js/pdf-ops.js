@@ -11,21 +11,48 @@
     return '<div class="pdf-cell ' + (alignCls || '') + '" style="' + (extraStyle || '') + '">' + inner + '</div>';
   }
 
+  let cachedSaraswatiDataUrl = null;
+  async function getSaraswatiDataUrl() {
+    if (cachedSaraswatiDataUrl) return cachedSaraswatiDataUrl;
+    try {
+      const res = await fetch('./assets/saraswati.png');
+      if (res && res.ok) {
+        const blob = await res.blob();
+        const dataUrl = await new Promise(function (resolve) {
+          const r = new FileReader();
+          r.onload = function () { resolve(r.result || './assets/saraswati.png'); };
+          r.onerror = function () { resolve('./assets/saraswati.png'); };
+          r.readAsDataURL(blob);
+        });
+        cachedSaraswatiDataUrl = dataUrl;
+        return dataUrl;
+      }
+    } catch (e) { /* offline fallback */ }
+    return './assets/saraswati.png';
+  }
+
   async function loadBranding(school) {
     const logoUrl = (school && school.logo_path && global.SS_PHOTOS)
       ? await global.SS_PHOTOS.getAssetDataUrl(school.logo_path) : '';
     const signUrl = (school && school.principal_sign_path && global.SS_PHOTOS)
       ? await global.SS_PHOTOS.getAssetDataUrl(school.principal_sign_path) : '';
-    return { logoUrl: logoUrl, signUrl: signUrl };
+    const saraswatiUrl = await getSaraswatiDataUrl();
+    return { logoUrl: logoUrl, signUrl: signUrl, saraswatiUrl: saraswatiUrl };
   }
 
-  function docHeaderHtml(school, lang, subtitle, subMeta, logoUrl, compact) {
+  function docHeaderHtml(school, lang, subtitle, subMeta, logoUrl, compact, saraswatiUrl) {
     const { esc, pickBi } = global.SS_I18N;
     const isGu = lang === 'gu';
     const name = pickBi(school.school_name_en, school.school_name_gu, isGu ? 'શાળાનું નામ' : 'School Name');
     const addr = pickBi(school.address_en, school.address_gu, pickBi(school.subtitle_en, school.subtitle_gu, ''));
-    return '<div style="display:flex;align-items:center;justify-content:center;gap:12px;border-bottom:2px solid #1E3A5F;padding-bottom:' + (compact ? '6px' : '9px') + ';margin-bottom:' + (compact ? '7px' : '10px') + ';">' +
-      (logoUrl ? '<img src="' + logoUrl + '" style="width:' + (compact ? '42px' : '52px') + ';height:' + (compact ? '42px' : '52px') + ';object-fit:contain;border:1px solid #CBD5E1;border-radius:8px;padding:2px;" />' : '') +
+    const sz = compact ? '44px' : '54px';
+    const sImg = saraswatiUrl || cachedSaraswatiDataUrl || './assets/saraswati.png';
+    const leftSlot = '<img src="' + sImg + '" style="width:' + sz + ';height:' + sz + ';object-fit:contain;flex-shrink:0;" />';
+    const rightSlot = logoUrl
+      ? '<img src="' + logoUrl + '" style="width:' + sz + ';height:' + sz + ';object-fit:contain;border:1px solid #CBD5E1;border-radius:8px;padding:2px;flex-shrink:0;" />'
+      : '<div style="width:' + sz + ';flex-shrink:0;"></div>';
+    return '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:2px solid #1E3A5F;padding-bottom:' + (compact ? '6px' : '9px') + ';margin-bottom:' + (compact ? '7px' : '10px') + ';">' +
+      leftSlot +
       '<div style="flex:1;text-align:center;">' +
         '<div style="font-size:' + (compact ? '14px' : '16px') + ';font-weight:700;color:#1E3A5F;line-height:1.22;">' + esc(name) + '</div>' +
         (addr ? '<div style="font-size:9.5px;color:#475569;margin-top:1px;">' + esc(addr) + '</div>' : '') +
@@ -33,6 +60,7 @@
           (subMeta ? (' &bull; ' + esc(subMeta)) : '') + '</div>' +
         '<div style="margin-top:4px;display:inline-flex;align-items:center;justify-content:center;padding:3px 13px;border-radius:999px;background:#1E3A5F;color:#FFFFFF;font-size:10.2px;font-weight:700;">' + esc(subtitle) + '</div>' +
       '</div>' +
+      rightSlot +
     '</div>';
   }
 
@@ -807,6 +835,7 @@
   }
 
   global.SS_OPS_PDF = {
+    getSaraswatiDataUrl,
     exportMonthlyAttendancePdf,
     exportAbsenteeListPdf,
     exportStaffMusterPdf,

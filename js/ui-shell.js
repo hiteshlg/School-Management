@@ -30,10 +30,17 @@
     setting: { icon: '⚙️',  key: 'navSetting' }
   };
 
+  const DEFAULT_MENU_ORDER = [
+    'home', 'attendance', 'class_mgmt', 'staff', 'gr', 'exam', 'result',
+    'finance', 'committees', 'activities', 'wish', 'tour', 'omr',
+    'principal', 'reports', 'setting'
+  ];
+
   const EXTRA_I18N = {
     gu: {
       navTour: 'શાળા પ્રવાસ',
       navWish: 'શુભેચ્છા અને સન્માન',
+      btnReorderMenu: 'મેનુ ક્રમ ગોઠવો',
       authGuideDivider: 'માર્ગદર્શિકા',
       btnOpenManual: 'સિસ્ટમ ઉપયોગ માર્ગદર્શિકા (User Manual — GU / EN)',
       manualCaption: 'લોગિન, પ્રથમ સેટઅપ અને તમામ વિભાગોની સ્ટેપ-બાય-સ્ટેપ ગુજરાતી અને અંગ્રેજી માર્ગદર્શિકા અહીં વાંચો.'
@@ -41,6 +48,7 @@
     en: {
       navTour: 'School Tours',
       navWish: 'Wish & Honour',
+      btnReorderMenu: 'Arrange Menu',
       authGuideDivider: 'USER GUIDE',
       btnOpenManual: 'System User Manual (Bilingual GU / EN)',
       manualCaption: 'Read the step-by-step Gujarati & English guide for UDISE sign-up, initial setup, and all modules.'
@@ -202,6 +210,161 @@
     });
   }
 
+  /* ---------- SAFE REARRANGEABLE SIDE MENU (DESKTOP SIDEBAR + MOBILE DRAWER) ---------- */
+  function menuOrderStorageKey() {
+    const u = (global.SS_AUTH && typeof global.SS_AUTH.getCurrentUdise === 'function' && global.SS_AUTH.getCurrentUdise())
+      || (global.SS_STORE && global.SS_STORE.getState() && global.SS_STORE.getState().udiseCode)
+      || 'local';
+    return (CFG.STORAGE_PREFIX || 'ss_suite_') + u + '_nav_order_v1';
+  }
+
+  function normalizeMenuOrder(rawList) {
+    const seen = new Set();
+    const out = [];
+    if (Array.isArray(rawList)) {
+      rawList.forEach(function (r) {
+        const k = String(r || '').trim();
+        if (DEFAULT_MENU_ORDER.indexOf(k) !== -1 && !seen.has(k)) {
+          seen.add(k);
+          out.push(k);
+        }
+      });
+    }
+    DEFAULT_MENU_ORDER.forEach(function (k) {
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(k);
+      }
+    });
+    return out;
+  }
+
+  function getSavedMenuOrder() {
+    const st = global.SS_STORE && global.SS_STORE.getState();
+    const cloudOrder = st && st.school && st.school.remark_templates && st.school.remark_templates._sidebar_order;
+    if (Array.isArray(cloudOrder) && cloudOrder.length > 0) {
+      return normalizeMenuOrder(cloudOrder);
+    }
+    try {
+      const localRaw = localStorage.getItem(menuOrderStorageKey());
+      if (localRaw) {
+        const parsed = JSON.parse(localRaw);
+        if (Array.isArray(parsed) && parsed.length > 0) return normalizeMenuOrder(parsed);
+      }
+    } catch (e) { /* ignore */ }
+    return DEFAULT_MENU_ORDER.slice();
+  }
+
+  function saveMenuOrder(orderArr) {
+    const clean = normalizeMenuOrder(orderArr);
+    try { localStorage.setItem(menuOrderStorageKey(), JSON.stringify(clean)); } catch (e) { /* ignore */ }
+    const st = global.SS_STORE && global.SS_STORE.getState();
+    if (st && st.school && global.SS_STORE && typeof global.SS_STORE.updateSchool === 'function') {
+      const curRt = (st.school.remark_templates && typeof st.school.remark_templates === 'object')
+        ? st.school.remark_templates
+        : { en: {}, gu: {} };
+      global.SS_STORE.updateSchool({
+        remark_templates: Object.assign({}, curRt, { _sidebar_order: clean })
+      });
+    }
+    applyMenuOrder(clean);
+  }
+
+  function applyMenuOrder(orderOverride) {
+    const order = normalizeMenuOrder(orderOverride || getSavedMenuOrder());
+    const navs = document.querySelectorAll('.desktop-sidebar .sidebar-nav, #mobile-drawer .sidebar-nav');
+    navs.forEach(function (navEl) {
+      const btnMap = {};
+      navEl.querySelectorAll(':scope > button.nav-item[data-nav]').forEach(function (b) {
+        btnMap[b.getAttribute('data-nav')] = b;
+      });
+      navEl.querySelectorAll(':scope > div').forEach(function (d) { d.style.display = 'none'; });
+      order.forEach(function (routeKey) {
+        if (btnMap[routeKey]) navEl.appendChild(btnMap[routeKey]);
+      });
+    });
+  }
+
+  function openMenuReorderModal() {
+    closeMobileDrawer();
+    const isGu = global.SS_I18N.getLang() === 'gu';
+    const esc = global.SS_I18N.esc;
+    let draftOrder = getSavedMenuOrder();
+
+    function renderList() {
+      const rowsHtml = draftOrder.map(function (routeKey, idx) {
+        const meta = ROUTE_META[routeKey] || { icon: '•', key: routeKey };
+        const isFirst = idx === 0;
+        const isLast = idx === draftOrder.length - 1;
+        return '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid #E2E8F0;border-radius:10px;background:#FFFFFF;">' +
+          '<div style="display:flex;align-items:center;gap:10px;min-width:0;">' +
+            '<span style="width:24px;height:24px;border-radius:999px;background:#EEF4FA;color:#1E3A5F;font-size:11.5px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">' + (idx + 1) + '</span>' +
+            '<span style="font-size:16px;flex-shrink:0;">' + meta.icon + '</span>' +
+            '<strong style="font-size:13.5px;color:#1E3A5F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + esc(trKey(meta.key)) + '</strong>' +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">' +
+            '<button type="button" class="btn btn-outline btn-sm" data-mr-move="up" data-idx="' + idx + '" style="min-width:34px;padding:4px 8px;"' + (isFirst ? ' disabled' : '') + '>▲</button>' +
+            '<button type="button" class="btn btn-outline btn-sm" data-mr-move="down" data-idx="' + idx + '" style="min-width:34px;padding:4px 8px;"' + (isLast ? ' disabled' : '') + '>▼</button>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+
+      const bodyHtml =
+        '<div class="stack-sm">' +
+          '<p class="field-hint" style="margin:0;">' +
+            (isGu
+              ? '▲ / ▼ બટનથી તમારા રોજિંદા ઉપયોગ મુજબ સાઇડ મેનુ (PC અને મોબાઇલ ડ્રોઅર) નો ક્રમ ગોઠવો. નીચેનો 5-ટેબ મોબાઇલ બાર યથાવત રહેશે.'
+              : 'Use ▲ / ▼ to arrange the Desktop Sidebar & Mobile Drawer menu order. The fixed 5-tab mobile bottom bar stays unchanged.') +
+          '</p>' +
+          '<div style="display:flex;flex-direction:column;gap:6px;max-height:54vh;overflow:auto;padding-right:2px;">' + rowsHtml + '</div>' +
+        '</div>';
+
+      const footHtml =
+        '<button type="button" id="btn-mr-reset" class="btn btn-soft btn-sm" style="margin-right:auto;">↺ ' + (isGu ? 'ડિફોલ્ટ ક્રમ' : 'Reset Default') + '</button>' +
+        '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (isGu ? 'રદ કરો' : 'Cancel') + '</button>' +
+        '<button type="button" id="btn-mr-save" class="btn btn-teal btn-sm">💾 ' + (isGu ? 'ક્રમ સેવ કરો' : 'Save Order') + '</button>';
+
+      openModal(isGu ? '↕️ સાઇડ મેનુ ક્રમ ગોઠવો' : '↕️ Arrange Side Menu Order', bodyHtml, footHtml);
+
+      document.querySelectorAll('[data-mr-move]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const i = Number(btn.getAttribute('data-idx'));
+          const dir = btn.getAttribute('data-mr-move');
+          if (dir === 'up' && i > 0) {
+            const tmp = draftOrder[i - 1];
+            draftOrder[i - 1] = draftOrder[i];
+            draftOrder[i] = tmp;
+            renderList();
+          } else if (dir === 'down' && i < draftOrder.length - 1) {
+            const tmp = draftOrder[i + 1];
+            draftOrder[i + 1] = draftOrder[i];
+            draftOrder[i] = tmp;
+            renderList();
+          }
+        });
+      });
+
+      const resetBtn = document.getElementById('btn-mr-reset');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', function () {
+          draftOrder = DEFAULT_MENU_ORDER.slice();
+          renderList();
+        });
+      }
+
+      const saveBtn = document.getElementById('btn-mr-save');
+      if (saveBtn) {
+        saveBtn.addEventListener('click', function () {
+          saveMenuOrder(draftOrder);
+          closeModal();
+          showToast(isGu ? '✅ સાઇડ મેનુ ક્રમ સેવ અને સિંક થયો!' : '✅ Side menu order saved & synced!', 'success');
+        });
+      }
+    }
+
+    renderList();
+  }
+
   /* ---------- AUTH GATE SCREEN ---------- */
   function showAuthScreen() {
     document.getElementById('auth-screen').classList.remove('hidden');
@@ -222,6 +385,7 @@
     document.getElementById('auth-screen').classList.add('hidden');
     document.getElementById('app-shell').classList.remove('hidden');
     syncLanguageUI();
+    applyMenuOrder();
     navigateTo(parseHashRoute(), false);
   }
 
@@ -471,6 +635,7 @@
         const action = actBtn.getAttribute('data-action');
         if (action === 'open-drawer') openMobileDrawer();
         else if (action === 'close-drawer') closeMobileDrawer();
+        else if (action === 'reorder-menu') openMenuReorderModal();
         else if (action === 'sync-now') triggerManualCloudSync();
         else if (action === 'open-manual') {
           if (global.SS_MOD_MANUAL && typeof global.SS_MOD_MANUAL.openModalManual === 'function') {
@@ -586,7 +751,7 @@
       if (global.SS_AUTH.getSession()) navigateTo(parseHashRoute(), false);
     });
 
-    global.SS_STORE.subscribe(function () { updateHeaderMeta(); });
+    global.SS_STORE.subscribe(function () { updateHeaderMeta(); applyMenuOrder(); });
   }
 
   async function boot() {
@@ -616,6 +781,8 @@
     openModal,
     closeModal,
     requestPinUnlock,
-    getEmblemSVG
+    getEmblemSVG,
+    openMenuReorderModal,
+    applyMenuOrder
   };
 })(window);

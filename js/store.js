@@ -530,7 +530,7 @@
     if (!state) return;
     if (patch && patch.remark_templates && state.school && state.school.remark_templates) {
       const mergedRt = Object.assign({}, patch.remark_templates);
-      ['_leave_ledger', '_staff_joining'].forEach(function (k) {
+      ['_leave_ledger', '_staff_joining', '_sidebar_order'].forEach(function (k) {
         if (state.school.remark_templates[k] && !mergedRt[k]) {
           mergedRt[k] = state.school.remark_templates[k];
         }
