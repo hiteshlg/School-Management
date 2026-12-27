@@ -140,6 +140,8 @@
       const sc = st.school || {};
       const logoUrl = (sc.logo_path && global.SS_PHOTOS) ? await global.SS_PHOTOS.getAssetDataUrl(sc.logo_path) : '';
       const signUrl = (sc.principal_sign_path && global.SS_PHOTOS) ? await global.SS_PHOTOS.getAssetDataUrl(sc.principal_sign_path) : '';
+      const saraswatiUrl = (global.SS_OPS_PDF && typeof global.SS_OPS_PDF.getSaraswatiDataUrl === 'function')
+        ? await global.SS_OPS_PDF.getSaraswatiDataUrl() : './assets/saraswati.png';
       const sName = pickBi(sc.school_name_en, sc.school_name_gu, gu ? 'શાળાનું નામ' : 'School Name');
       const addr = pickBi(sc.address_en, sc.address_gu, pickBi(sc.subtitle_en, sc.subtitle_gu, ''));
       const pDesig = gu ? (sc.principal_desig_gu || 'આચાર્યશ્રી') : (sc.principal_desig_en || 'Principal');
@@ -147,14 +149,15 @@
 
       const pageHtml = '<div class="pdf-page"><div class="pdf-sheet" style="padding:22px 26px;display:flex;flex-direction:column;justify-content:space-between;">' +
         '<div>' +
-          '<div style="display:flex;align-items:center;gap:14px;border-bottom:2px solid #1E3A5F;padding-bottom:10px;margin-bottom:14px;">' +
-            (logoUrl ? '<img src="' + logoUrl + '" style="width:50px;height:50px;object-fit:contain;" />' : '') +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:14px;border-bottom:2px solid #1E3A5F;padding-bottom:10px;margin-bottom:14px;">' +
+            '<img src="' + saraswatiUrl + '" style="width:52px;height:52px;object-fit:contain;flex-shrink:0;" />' +
             '<div style="flex:1;text-align:center;">' +
               '<div style="font-size:16px;font-weight:700;color:#1E3A5F;">' + esc(sName) + '</div>' +
               (addr ? '<div style="font-size:10px;color:#475569;">' + esc(addr) + '</div>' : '') +
               '<div style="font-size:10px;color:#334155;">UDISE: ' + esc(sc.udise_code || '—') + ' &bull; ' + (gu ? 'શૈક્ષણિક વર્ષ: ' : 'AY: ') + esc(sc.academic_year || '2026-27') + '</div>' +
               '<div style="margin-top:6px;display:inline-flex;padding:4px 16px;border-radius:999px;background:#1E3A5F;color:#FFFFFF;font-size:11px;font-weight:700;">' + esc(title) + '</div>' +
             '</div>' +
+            (logoUrl ? '<img src="' + logoUrl + '" style="width:52px;height:52px;object-fit:contain;border:1px solid #CBD5E1;border-radius:8px;padding:2px;flex-shrink:0;" />' : '<div style="width:52px;flex-shrink:0;"></div>') +
           '</div>' +
           '<div style="display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#334155;margin-bottom:14px;">' +
             '<span>' + (gu ? 'જાવક નં.: ' : 'Outward Ref: ') + esc(outNo || '—') + '</span>' +

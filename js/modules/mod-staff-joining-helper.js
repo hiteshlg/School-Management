@@ -1055,6 +1055,7 @@
   /* ========================================================================
      GUJARATI A4 PDF BUILDERS (પત્રક 1 થી 7 — ZERO APP CREDITS)
      ======================================================================== */
+  let cachedSaraswatiUrl = './assets/saraswati.png';
   function buildLetterheadHtml(school, d, logoUrl, outwardNo, dateIso) {
     const sName = school.school_name_gu || school.school_name_en || 'શાળાનું નામ';
     const addrParts = [
@@ -1068,16 +1069,20 @@
       d.school_phone ? ('ફોન નં. : ' + d.school_phone) : 'ફોન નં. : _____________',
       d.school_email ? ('ઈમેલ : ' + d.school_email) : ''
     ].filter(Boolean).join(' &nbsp;|&nbsp; ');
+    const rightLogoSlot = logoUrl
+      ? '<img src="' + logoUrl + '" style="width:48px;height:48px;object-fit:contain;border:1px solid #CBD5E1;border-radius:8px;padding:2px;flex-shrink:0;" />'
+      : '<div style="width:48px;flex-shrink:0;"></div>';
 
     return (
       '<div style="border-bottom:2px solid #1E3A5F;padding-bottom:7px;margin-bottom:10px;">' +
-        '<div style="display:flex;align-items:center;justify-content:center;gap:12px;">' +
-          (logoUrl ? '<img src="' + logoUrl + '" style="width:46px;height:46px;object-fit:contain;border:1px solid #CBD5E1;border-radius:8px;padding:2px;" />' : '') +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">' +
+          '<img src="' + cachedSaraswatiUrl + '" style="width:48px;height:48px;object-fit:contain;flex-shrink:0;" />' +
           '<div style="flex:1;text-align:center;">' +
             '<div style="font-size:15.5px;font-weight:700;color:#1E3A5F;line-height:1.25;">' + escHtml(sName) + '</div>' +
             (addrLine ? '<div style="font-size:10px;color:#334155;margin-top:2px;">સરનામું : ' + escHtml(addrLine) + '</div>' : '') +
             '<div style="font-size:9.3px;color:#475569;margin-top:2px;">' + escHtml(contactParts) + '</div>' +
           '</div>' +
+          rightLogoSlot +
         '</div>' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:7px;padding-top:5px;border-top:1px dashed #CBD5E1;font-size:10.5px;color:#1E293B;">' +
           '<div>જાવક નં. : ' + blankLine(outwardNo, 115) + '</div>' +
@@ -1569,6 +1574,9 @@
   async function loadSchoolImages(school) {
     const logoUrl = (school && school.logo_path && global.SS_PHOTOS) ? await global.SS_PHOTOS.getAssetDataUrl(school.logo_path) : '';
     const signUrl = (school && school.principal_sign_path && global.SS_PHOTOS) ? await global.SS_PHOTOS.getAssetDataUrl(school.principal_sign_path) : '';
+    if (global.SS_OPS_PDF && typeof global.SS_OPS_PDF.getSaraswatiDataUrl === 'function') {
+      cachedSaraswatiUrl = await global.SS_OPS_PDF.getSaraswatiDataUrl();
+    }
     return { logoUrl: logoUrl, signUrl: signUrl };
   }
 

@@ -83,7 +83,10 @@
           '<div class="card">' +
             '<div class="card-head">' +
               '<div><h3 class="card-title"><span>⚙️</span><span>' + (isGu ? 'સેટિંગ વિભાગ પસંદ કરો' : 'Select Settings Section') + '</span></h3></div>' +
-              '<span class="badge badge-teal">' + esc(s.academic_year || '2026-27') + '</span>' +
+              '<div class="btn-row">' +
+                '<button type="button" class="btn btn-soft btn-sm" data-action="reorder-menu">↕️ ' + (isGu ? 'સાઇડ મેનુ ક્રમ ગોઠવો' : 'Arrange Side Menu') + '</button>' +
+                '<span class="badge badge-teal">' + esc(s.academic_year || '2026-27') + '</span>' +
+              '</div>' +
             '</div>' +
             '<div class="card-pad"><div class="ss-hub-grid">' + tilesHtml + '</div></div>' +
           '</div>' +
