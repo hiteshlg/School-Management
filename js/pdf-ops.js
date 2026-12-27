@@ -45,22 +45,22 @@
     const isGu = lang === 'gu';
     const name = pickBi(school.school_name_en, school.school_name_gu, isGu ? 'શાળાનું નામ' : 'School Name');
     const addr = pickBi(school.address_en, school.address_gu, pickBi(school.subtitle_en, school.subtitle_gu, ''));
-    const sz = compact ? '44px' : '54px';
+    const iconH = compact ? (addr ? '58px' : '50px') : (addr ? '68px' : '58px');
     const sImg = saraswatiUrl || cachedSaraswatiDataUrl || './assets/saraswati.png';
-    const leftSlot = '<img src="' + sImg + '" style="width:' + sz + ';height:' + sz + ';object-fit:contain;flex-shrink:0;" />';
-    const rightSlot = logoUrl
-      ? '<img src="' + logoUrl + '" style="width:' + sz + ';height:' + sz + ';object-fit:contain;border:1px solid #CBD5E1;border-radius:8px;padding:2px;flex-shrink:0;" />'
-      : '<div style="width:' + sz + ';flex-shrink:0;"></div>';
-    return '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:2px solid #1E3A5F;padding-bottom:' + (compact ? '6px' : '9px') + ';margin-bottom:' + (compact ? '7px' : '10px') + ';">' +
-      leftSlot +
-      '<div style="flex:1;text-align:center;">' +
-        '<div style="font-size:' + (compact ? '14px' : '16px') + ';font-weight:700;color:#1E3A5F;line-height:1.22;">' + esc(name) + '</div>' +
+    const leftLogoSlot = logoUrl
+      ? '<img src="' + logoUrl + '" style="height:' + iconH + ';width:' + iconH + ';object-fit:contain;flex-shrink:0;" />'
+      : '<div style="width:' + (compact ? '42px' : '48px') + ';flex-shrink:0;"></div>';
+    const rightIconSlot = '<img src="' + sImg + '" style="height:' + iconH + ';width:auto;max-width:' + iconH + ';object-fit:contain;flex-shrink:0;" />';
+    return '<div style="display:flex;align-items:flex-start;justify-content:center;gap:' + (compact ? '16px' : '18px') + ';border-bottom:2px solid #1E3A5F;padding-bottom:' + (compact ? '6px' : '9px') + ';margin-bottom:' + (compact ? '7px' : '10px') + ';">' +
+      leftLogoSlot +
+      '<div style="flex:0 1 auto;text-align:center;">' +
+        '<div style="font-size:' + (compact ? '14px' : '16px') + ';font-weight:700;color:#1E3A5F;line-height:1.18;">' + esc(name) + '</div>' +
         (addr ? '<div style="font-size:9.5px;color:#475569;margin-top:1px;">' + esc(addr) + '</div>' : '') +
         '<div style="font-size:9.2px;font-weight:600;color:#334155;margin-top:2px;">UDISE: ' + esc(school.udise_code || '—') +
           (subMeta ? (' &bull; ' + esc(subMeta)) : '') + '</div>' +
         '<div style="margin-top:4px;display:inline-flex;align-items:center;justify-content:center;padding:3px 13px;border-radius:999px;background:#1E3A5F;color:#FFFFFF;font-size:10.2px;font-weight:700;">' + esc(subtitle) + '</div>' +
       '</div>' +
-      rightSlot +
+      rightIconSlot +
     '</div>';
   }
 
