@@ -60,6 +60,51 @@
     return pref + String(maxN + 1).padStart(3, '0');
   }
 
+  function nextOutwardNo(stOrCirculars, ayOverride) {
+    const isState = stOrCirculars && !Array.isArray(stOrCirculars) && typeof stOrCirculars === 'object';
+    const st = isState ? stOrCirculars : null;
+    const circulars = isState ? (st.prn_circulars || []) : (Array.isArray(stOrCirculars) ? stOrCirculars : []);
+    const ay = String(ayOverride || (st && st.school && st.school.academic_year) || '2026-27').trim();
+    const escAy = ay.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const reAy = new RegExp('(?:^|/)' + escAy + '/(\\d+)\\s*$', 'i');
+    let maxN = 0;
+
+    function scanRef(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return;
+      const m = s.match(reAy);
+      if (m) {
+        const num = parseInt(m[1], 10);
+        if (Number.isFinite(num) && num > maxN) maxN = num;
+      }
+    }
+
+    circulars.forEach(function (c) {
+      if (c && c.direction === 'OUTWARD') scanRef(c.ref_no);
+    });
+
+    if (st && st.school && st.school.remark_templates && st.school.remark_templates._staff_joining) {
+      const sj = st.school.remark_templates._staff_joining;
+      if (Array.isArray(sj.letters)) {
+        sj.letters.forEach(function (lt) { if (lt) scanRef(lt.outward_no); });
+      }
+      if (sj.records && typeof sj.records === 'object') {
+        Object.keys(sj.records).forEach(function (k) {
+          const r = sj.records[k];
+          if (!r) return;
+          scanRef(r.p2_outward_no);
+          scanRef(r.p3_outward_no);
+          scanRef(r.p4_outward_no);
+          if (Array.isArray(r.verify_letters)) {
+            r.verify_letters.forEach(function (vl) { if (vl) scanRef(vl.outward_no); });
+          }
+        });
+      }
+    }
+
+    return ay + '/' + String(maxN + 1).padStart(2, '0');
+  }
+
   function fmtDate(iso) {
     if (!iso) return '—';
     const p = String(iso).slice(0, 10).split('-');
@@ -1003,6 +1048,7 @@
     buildRollAutoPlan,
     currentTimeHHMM,
     nextNoticeNo,
+    nextOutwardNo,
     scoreToClassGrade,
     computeRubricEntry,
     computeClassPerformanceSummary,
