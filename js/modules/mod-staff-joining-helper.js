@@ -175,7 +175,8 @@
           phone: '',
           email: ''
         },
-        records: {}
+        records: {},
+        letters: []
       };
     }
     return {
@@ -189,7 +190,8 @@
         phone: '',
         email: ''
       }, raw.school_meta || {}),
-      records: (raw.records && typeof raw.records === 'object') ? raw.records : {}
+      records: (raw.records && typeof raw.records === 'object') ? raw.records : {},
+      letters: Array.isArray(raw.letters) ? raw.letters : []
     };
   }
 
@@ -198,14 +200,45 @@
     const curRt = (st.school.remark_templates && typeof st.school.remark_templates === 'object')
       ? st.school.remark_templates
       : { en: {}, gu: {} };
+    const existingLetters = (curRt._staff_joining && Array.isArray(curRt._staff_joining.letters)) ? curRt._staff_joining.letters : [];
     const nextRt = Object.assign({}, curRt, {
       _staff_joining: {
         version: 1,
         school_meta: nextObj.school_meta || {},
-        records: nextObj.records || {}
+        records: nextObj.records || {},
+        letters: Array.isArray(nextObj.letters) ? nextObj.letters : existingLetters
       }
     });
     global.SS_STORE.updateSchool({ remark_templates: nextRt });
+  }
+
+  function getAutoOutwardNo(st) {
+    const ay = (st && st.school && st.school.academic_year) || '2026-27';
+    if (global.SS_OPS_CALC && typeof global.SS_OPS_CALC.nextOutwardNo === 'function') {
+      return global.SS_OPS_CALC.nextOutwardNo(st, ay);
+    }
+    return ay + '/01';
+  }
+
+  function logOutwardIfPresent(st, refNo, dateIso, office, subject) {
+    const cleanRef = String(refNo || '').trim();
+    if (!cleanRef || !st || !global.SS_STORE) return;
+    const exists = (st.prn_circulars || []).some(function (c) {
+      return c && c.direction === 'OUTWARD' && String(c.ref_no || '').trim() === cleanRef;
+    });
+    if (exists) return;
+    global.SS_STORE.upsertRow('prn_circulars', {
+      academic_year: (st.school && st.school.academic_year) || '2026-27',
+      direction: 'OUTWARD',
+      ref_no: cleanRef,
+      letter_date: dateIso || todayIso(),
+      party_office: office || 'DEO કચેરી',
+      subject: subject || 'શિક્ષક હાજર પત્રક',
+      action_summary: 'શિક્ષક હાજર પત્રક PDF દ્વારા જારી',
+      due_date: null,
+      status: 'FILED',
+      drive_url: ''
+    });
   }
 
   function hasJoiningRecord(st, staffId) {
@@ -666,11 +699,11 @@
               '<div class="form-grid-2">' +
                 '<div class="field-group"><label class="field-label">પત્રક-1: શાળા આવક નં.</label><input type="text" id="sj-inno" class="input-control" value="' + esc(draft.inward_no) + '" placeholder="વૈકલ્પિક" /></div>' +
                 '<div class="field-group"><label class="field-label">પત્રક-1: આવક તારીખ</label><input type="date" id="sj-indate" class="input-control" value="' + esc(draft.inward_date) + '" /></div>' +
-                '<div class="field-group"><label class="field-label">પત્રક-2 (હાજર અહેવાલ): જાવક નં.</label><input type="text" id="sj-p2no" class="input-control" value="' + esc(draft.p2_outward_no) + '" placeholder="વૈકલ્પિક" /></div>' +
+                '<div class="field-group"><label class="field-label">પત્રક-2 (હાજર અહેવાલ): જાવક નં.</label><div style="display:flex;gap:4px;"><input type="text" id="sj-p2no" class="input-control fin-num" value="' + esc(draft.p2_outward_no) + '" placeholder="2026-27/01" /><button type="button" class="btn btn-soft btn-sm" data-sj-auto-out="sj-p2no" title="ઓટો જાવક નં.">⚡</button></div></div>' +
                 '<div class="field-group"><label class="field-label">પત્રક-2: તારીખ</label><input type="date" id="sj-p2dt" class="input-control" value="' + esc(draft.p2_date) + '" /></div>' +
-                '<div class="field-group"><label class="field-label">પત્રક-3 (DEO પગાર ફાઈલ): જાવક નં.</label><input type="text" id="sj-p3no" class="input-control" value="' + esc(draft.p3_outward_no) + '" placeholder="વૈકલ્પિક" /></div>' +
+                '<div class="field-group"><label class="field-label">પત્રક-3 (DEO પગાર ફાઈલ): જાવક નં.</label><div style="display:flex;gap:4px;"><input type="text" id="sj-p3no" class="input-control fin-num" value="' + esc(draft.p3_outward_no) + '" placeholder="2026-27/02" /><button type="button" class="btn btn-soft btn-sm" data-sj-auto-out="sj-p3no" title="ઓટો જાવક નં.">⚡</button></div></div>' +
                 '<div class="field-group"><label class="field-label">પત્રક-3: તારીખ</label><input type="date" id="sj-p3dt" class="input-control" value="' + esc(draft.p3_date) + '" /></div>' +
-                '<div class="field-group"><label class="field-label">પત્રક-4 (સિવિલ સર્જન પત્ર): જાવક નં.</label><input type="text" id="sj-p4no" class="input-control" value="' + esc(draft.p4_outward_no) + '" placeholder="વૈકલ્પિક" /></div>' +
+                '<div class="field-group"><label class="field-label">પત્રક-4 (સિવિલ સર્જન પત્ર): જાવક નં.</label><div style="display:flex;gap:4px;"><input type="text" id="sj-p4no" class="input-control fin-num" value="' + esc(draft.p4_outward_no) + '" placeholder="2026-27/03" /><button type="button" class="btn btn-soft btn-sm" data-sj-auto-out="sj-p4no" title="ઓટો જાવક નં.">⚡</button></div></div>' +
                 '<div class="field-group"><label class="field-label">પત્રક-4: તારીખ</label><input type="date" id="sj-p4dt" class="input-control" value="' + esc(draft.p4_date) + '" /></div>' +
               '</div>' +
             '</div>' +
@@ -765,7 +798,7 @@
                 '<div class="field-group"><label class="field-label">પાસ વર્ષ / માસ</label><input type="text" id="sj-v-yr" class="input-control" value="' + esc(draft.v_pass_year) + '" placeholder="દા.ત., માર્ચ-2022" /></div>' +
               '</div>' +
               '<div class="form-grid-3">' +
-                '<div class="field-group"><label class="field-label">પત્રક-7: જાવક નં.</label><input type="text" id="sj-v-out" class="input-control" value="' + esc(draft.v_outward_no) + '" placeholder="વૈકલ્પિક" /></div>' +
+                '<div class="field-group"><label class="field-label">પત્રક-7: જાવક નં.</label><div style="display:flex;gap:4px;"><input type="text" id="sj-v-out" class="input-control fin-num" value="' + esc(draft.v_outward_no) + '" placeholder="2026-27/04" /><button type="button" class="btn btn-soft btn-sm" data-sj-auto-out="sj-v-out" title="ઓટો જાવક નં.">⚡</button></div></div>' +
                 '<div class="field-group"><label class="field-label">પત્ર તારીખ</label><input type="date" id="sj-v-dt" class="input-control" value="' + esc(draft.v_date) + '" /></div>' +
                 '<div class="field-group"><label class="field-label">વધારાની નોંધ / બિડાણ</label><input type="text" id="sj-v-note" class="input-control" value="' + esc(draft.v_extra_note) + '" placeholder="વૈકલ્પિક" /></div>' +
               '</div>' +
@@ -830,6 +863,38 @@
           renderModal();
         });
       }
+
+      // Auto Outward Number (YYYY-YY/01) buttons for Patrak 2, 3, 4 & 7
+      document.querySelectorAll('[data-sj-auto-out]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const targetId = btn.getAttribute('data-sj-auto-out');
+          const inp = document.getElementById(targetId);
+          if (!inp) return;
+          syncDraftFromDom();
+          // Also inspect unsaved sibling inputs so clicking ⚡ on P2, P3, P4 sequentially increments cleanly
+          const curSt = global.SS_STORE.getState();
+          const ay = (curSt && curSt.school && curSt.school.academic_year) || '2026-27';
+          const baseNext = getAutoOutwardNo(curSt);
+          let maxN = Math.max(0, (parseInt(String(baseNext).split('/').pop(), 10) || 1) - 1);
+          [draft.p2_outward_no, draft.p3_outward_no, draft.p4_outward_no, draft.v_outward_no].forEach(function (v) {
+            const s = String(v || '').trim();
+            if (s.indexOf(ay + '/') === 0) {
+              const num = parseInt(s.slice((ay + '/').length), 10);
+              if (Number.isFinite(num) && num > maxN) maxN = num;
+            }
+          });
+          (draft.verify_letters || []).forEach(function (vl) {
+            const s = String((vl && vl.outward_no) || '').trim();
+            if (s.indexOf(ay + '/') === 0) {
+              const num = parseInt(s.slice((ay + '/').length), 10);
+              if (Number.isFinite(num) && num > maxN) maxN = num;
+            }
+          });
+          const nextRef = ay + '/' + String(maxN + 1).padStart(2, '0');
+          inp.value = nextRef;
+          syncDraftFromDom();
+        });
+      });
 
       // Tab 2 hooks
       const jtypeSel = document.getElementById('sj-jtype');
@@ -1519,12 +1584,21 @@
     let label = 'પત્રક-' + patrakNo;
 
     if (patrakNo === '1') html = buildPatrak1Html(school, d, imgs.signUrl);
-    else if (patrakNo === '2') html = buildPatrak2Html(school, d, imgs.logoUrl, imgs.signUrl);
-    else if (patrakNo === '3') html = buildPatrak3Html(school, d, imgs.logoUrl, imgs.signUrl);
-    else if (patrakNo === '4') html = buildPatrak4Html(school, d, imgs.logoUrl, imgs.signUrl);
-    else if (patrakNo === '5') html = buildPatrak5Html(school, d, imgs.signUrl);
+    else if (patrakNo === '2') {
+      logOutwardIfPresent(st, d.p2_outward_no, d.p2_date, 'DEO કચેરી' + (d.district ? (', ' + d.district) : ''), fullTeacherName(d) + ' — હાજર અહેવાલ (પત્રક-2)');
+      html = buildPatrak2Html(school, d, imgs.logoUrl, imgs.signUrl);
+    } else if (patrakNo === '3') {
+      logOutwardIfPresent(st, d.p3_outward_no, d.p3_date, 'DEO કચેરી' + (d.district ? (', ' + d.district) : ''), fullTeacherName(d) + ' — DEO જાણ & પગાર સમાવેશ (પત્રક-3)');
+      html = buildPatrak3Html(school, d, imgs.logoUrl, imgs.signUrl);
+    } else if (patrakNo === '4') {
+      logOutwardIfPresent(st, d.p4_outward_no, d.p4_date, 'સિવિલ સર્જનશ્રી' + (d.district ? (', ' + d.district) : ''), fullTeacherName(d) + ' — ફિટનેસ તપાસ પત્ર (પત્રક-4)');
+      html = buildPatrak4Html(school, d, imgs.logoUrl, imgs.signUrl);
+    } else if (patrakNo === '5') html = buildPatrak5Html(school, d, imgs.signUrl);
     else if (patrakNo === '6') html = buildPatrak6Html(school, d, imgs.signUrl);
-    else html = buildPatrak7Html(school, d, imgs.logoUrl, imgs.signUrl, letterObj);
+    else {
+      if (letterObj) logOutwardIfPresent(st, letterObj.outward_no, letterObj.letter_date, letterObj.to_office || 'ચકાસણી કચેરી', fullTeacherName(d) + ' — ' + (letterObj.doc_name || 'દસ્તાવેજ ખરાઈ') + ' (પત્રક-7)');
+      html = buildPatrak7Html(school, d, imgs.logoUrl, imgs.signUrl, letterObj);
+    }
 
     const fname = global.SS_PDF.cleanFilename('Patrak_' + patrakNo + '_' + tName) + '.pdf';
     await global.SS_PDF.renderPagesToPdf([{ label: label, html: html }], fname, { orientation: 'portrait' });

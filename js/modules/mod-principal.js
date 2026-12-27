@@ -60,7 +60,10 @@
   function pickBi(en, gu, fb) { return global.SS_I18N.pickBi(en, gu, fb); }
 
   function nextCircularRefNo(circulars, direction, ay) {
-    const pref = (direction === 'OUTWARD' ? 'OUT' : 'IN') + '/' + (ay || '2026-27') + '/';
+    if (direction === 'OUTWARD' && global.SS_OPS_CALC && typeof global.SS_OPS_CALC.nextOutwardNo === 'function') {
+      return global.SS_OPS_CALC.nextOutwardNo(global.SS_STORE ? global.SS_STORE.getState() : circulars, ay);
+    }
+    const pref = 'IN/' + (ay || '2026-27') + '/';
     let maxN = 0;
     (circulars || []).forEach(function (c) {
       if (c.direction !== direction) return;
@@ -228,8 +231,9 @@
             '<div class="card-head">' +
               '<div><h3 class="card-title"><span>📚</span><span>' + (gu ? 'આચાર્ય વહીવટી વિભાગો (' + tabs.length + ')' : 'Principal Office Sections (' + tabs.length + ')') + '</span></h3></div>' +
               '<div class="btn-row">' +
+                '<button type="button" class="btn btn-primary btn-sm" data-prn-act="open-letter">✉️ ' + (gu ? '+ પત્ર વ્યવહાર કરો' : '+ Compose Letter') + '</button>' +
                 '<button type="button" class="btn btn-teal btn-sm" data-prn-act="open-notice">📢 ' + (gu ? 'નોટિસ' : 'Notice') + '</button>' +
-                '<button type="button" class="btn btn-outline btn-sm" data-prn-act="open-circ">📨 ' + (gu ? 'પત્ર' : 'Letter') + '</button>' +
+                '<button type="button" class="btn btn-outline btn-sm" data-prn-act="open-circ">📨 ' + (gu ? 'આવક-જાવક' : 'Register') + '</button>' +
                 '<button type="button" class="btn btn-soft btn-sm" data-prn-act="open-visitor">🧾 ' + (gu ? 'મુલાકાતી' : 'Visitor') + '</button>' +
               '</div>' +
             '</div>' +
@@ -412,12 +416,15 @@
 
     const rows = list.map(function (c) {
       const stCls = c.status === 'FILED' ? 'badge-success' : c.status === 'REPLIED' ? 'badge-teal' : 'badge-warn';
+      const savedLt = (c.direction === 'OUTWARD' && global.SS_LETTER_PAD) ? global.SS_LETTER_PAD.findLetterForCircular(st, c.id, c.ref_no) : null;
       return '<tr>' +
         '<td><span class="badge ' + (c.direction === 'INWARD' ? 'badge-navy' : 'badge-teal') + '">' + (c.direction === 'INWARD' ? (gu ? 'આવક' : 'IN') : (gu ? 'જાવક' : 'OUT')) + '</span></td>' +
         '<td><strong>' + esc(c.ref_no || '—') + '</strong><div class="field-hint">' + esc(calc.fmtDate(c.letter_date)) + '</div></td>' +
         '<td><strong>' + esc(c.subject) + '</strong><div class="field-hint">' + esc(c.party_office || '') + (c.due_date ? (' • ⏰ ' + esc(calc.fmtDate(c.due_date))) : '') + '</div></td>' +
         '<td><span class="badge ' + stCls + '">' + esc(c.status) + '</span></td>' +
         '<td><div class="btn-row">' +
+          (savedLt ? '<button type="button" class="btn btn-primary btn-sm" data-prn-act="edit-letter" data-id="' + esc(savedLt.id) + '" title="' + (gu ? 'પત્ર સુધારો / PDF' : 'Edit / Print Letter') + '">✉️ ' + (gu ? 'પત્ર' : 'Letter') + '</button>' : '') +
+          (savedLt ? '<button type="button" class="btn btn-outline btn-sm" data-prn-act="clone-letter" data-id="' + esc(savedLt.id) + '" title="' + (gu ? 'આ પત્ર પરથી નવો પત્ર' : 'Clone as New Letter') + '">📋</button>' : '') +
           (c.drive_url ? '<a href="' + esc(c.drive_url) + '" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">🔗</a>' : '') +
           '<button type="button" class="btn btn-teal btn-sm" data-prn-act="atr-circ" data-id="' + esc(c.id) + '" title="' + (gu ? 'કાર્યવાહી અહેવાલ PDF' : 'Action Taken Report PDF') + '">📄 ATR</button>' +
           '<button type="button" class="btn btn-soft btn-sm" data-prn-act="cycle-circ" data-id="' + esc(c.id) + '">' + (gu ? 'સ્થિતિ' : 'Status') + '</button>' +
@@ -431,6 +438,7 @@
         '<div class="card-head">' +
           '<div><h3 class="card-title"><span>📨</span><span>' + (gu ? 'આવક–જાવક પત્રવ્યવહાર રજીસ્ટર' : 'Inward / Outward Letter Register') + '</span></h3></div>' +
           '<div class="btn-row">' +
+            '<button type="button" class="btn btn-teal btn-sm" data-prn-act="open-letter">✉️ ' + (gu ? '+ પત્ર વ્યવહાર કરો' : '+ Compose Letter') + '</button>' +
             '<button type="button" class="btn btn-soft btn-sm" data-prn-act="pdf-circ">📄 PDF</button>' +
             '<button type="button" class="btn btn-primary btn-sm" data-prn-act="open-circ">➕ ' + (gu ? 'નવો પત્ર નોંધો' : 'Add Letter') + '</button>' +
           '</div>' +
@@ -991,6 +999,15 @@
       }
       else if (act === 'reg-sub') { regSubTab = val; refresh(); }
       else if (act === 'filter-log') { logFilter = val; refresh(); }
+      else if (act === 'open-letter') {
+        if (global.SS_LETTER_PAD) global.SS_LETTER_PAD.openLetterModal(st, { onSaved: refresh });
+      }
+      else if (act === 'edit-letter') {
+        if (global.SS_LETTER_PAD) global.SS_LETTER_PAD.openLetterModal(st, { letterId: id, onSaved: refresh });
+      }
+      else if (act === 'clone-letter') {
+        if (global.SS_LETTER_PAD) global.SS_LETTER_PAD.openLetterModal(st, { letterId: id, clone: true, onSaved: refresh });
+      }
       else if (act === 'open-notice') { openNoticeModal(); }
       else if (act === 'open-visitor') { openVisitorModal(); }
       else if (act === 'open-move') { openMovementModal(); }
