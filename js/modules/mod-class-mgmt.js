@@ -148,6 +148,7 @@
                 '<h2 class="hero-banner-title"><span>🏫</span><span>' + (gu ? 'ક્લાસ મેનેજમેન્ટ (વર્ગ સંચાલન)' : 'Class & Division Management') + '</span></h2>' +
                 '<p class="hero-banner-sub">' + (gu ? 'કોઈપણ ધોરણ પર ક્લિક કરો — વિદ્યાર્થી યાદી, રોલ નંબર, સમયપત્રક, પરફોર્મન્સ, નોંધ અને પ્રમોશન અંદર ઉપલબ્ધ છે.' : 'Click any class below to open its Roster, Timetable, Performance, Logs, Tasks & Promotion workspace.') + '</p>' +
               '</div>' +
+              '<button type="button" class="btn btn-white-hero btn-sm" data-cm-act="open-hw-snippet" style="white-space:nowrap;flex-shrink:0;">📚 ' + (gu ? 'આજનું ગૃહકાર્ય (WhatsApp)' : 'WhatsApp Homework') + '</button>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -283,7 +284,7 @@
 
   /* ---------- SUB-TAB 1: ROSTER & INLINE ROLL NUMBER EDITOR ---------- */
   function buildRosterHtml(st, snap, gu) {
-    const staff = (st.staff || []).filter(function (t) { return t.is_active !== false; });
+    const staff = (st.staff || []).filter(function (t) { return t.is_active !== false && t.school_section !== 'Non-Teaching' && Number(t.weekly_period_limit) !== 0; });
     const cls = snap.cls;
 
     const dupWarn = !snap.rollCheck.isClean
@@ -552,6 +553,7 @@
         '<div class="card-head">' +
           '<div><h3 class="card-title"><span>📓</span><span>' + (gu ? 'હોમવર્ક, વર્તન અને વાલી સંપર્ક લોગબુક' : 'Homework, Behaviour & Parent Calls') + '</span></h3></div>' +
           '<div class="btn-row">' +
+            '<button type="button" class="btn btn-teal btn-sm" data-cm-act="open-hw-snippet">💬 ' + (gu ? 'આજનું ગૃહકાર્ય (WhatsApp)' : 'WhatsApp HW') + '</button>' +
             '<button type="button" class="btn btn-soft btn-sm" data-cm-act="pdf-logs">📄 PDF</button>' +
             '<button type="button" class="btn btn-primary btn-sm" data-cm-act="open-note" data-val="HOMEWORK">➕ ' + (gu ? 'નવી નોંધ ઉમેરો' : 'Add Entry') + '</button>' +
           '</div>' +
@@ -844,6 +846,9 @@
       else if (act === 'open-perf') { openPerfModal(); }
       else if (act === 'open-missing-docs' && snap && global.SS_ANALYTICS) {
         global.SS_ANALYTICS.openClassMissingDocsModal(st, selectedClassId, classNameOf(snap.cls, gu));
+      }
+      else if (act === 'open-hw-snippet') {
+        if (global.SS_HW_SNIPPET) global.SS_HW_SNIPPET.openHomeworkSnippetModal(st, { focusClassId: selectedClassId || '' });
       }
       else if (act === 'open-note') { openNoteModal(val || 'LOG', ''); }
       else if (act === 'open-note-stu') { openNoteModal('PARENT_CALL', id); }

@@ -177,16 +177,16 @@
     const bodyLine = isCompact ? '1.46' : '1.62';
     const sheetPad = isCompact ? '18px 24px' : '22px 28px';
 
-    const iconH = (subTitle && addrLine) ? '64px' : (subTitle || addrLine) ? '56px' : '46px';
+    const iconH = (subTitle && addrLine) ? '64px' : (subTitle || addrLine) ? '58px' : '48px';
     const leftLogoSlot = logoUrl
       ? '<img src="' + logoUrl + '" style="height:' + iconH + ';width:' + iconH + ';object-fit:contain;flex-shrink:0;" />'
-      : '<div style="width:44px;flex-shrink:0;"></div>';
+      : '<div style="width:' + iconH + ';flex-shrink:0;"></div>';
     const rightIconSlot = '<img src="' + saraswatiUrl + '" style="height:' + iconH + ';width:auto;max-width:' + iconH + ';object-fit:contain;flex-shrink:0;" />';
     const letterhead =
       '<div style="border-bottom:2px solid #1E3A5F;padding-bottom:8px;margin-bottom:' + (isCompact ? '10px' : '14px') + ';">' +
-        '<div style="display:flex;align-items:flex-start;justify-content:center;gap:18px;">' +
+        '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:24px;padding:0 24px;">' +
           leftLogoSlot +
-          '<div style="flex:0 1 auto;text-align:center;">' +
+          '<div style="flex:1;text-align:center;padding:0 10px;">' +
             '<div style="font-size:16.5px;font-weight:700;color:#1E3A5F;line-height:1.18;">' + escHtml(sName) + '</div>' +
             (subTitle ? '<div style="font-size:10px;font-weight:600;color:#0F766E;margin-top:1px;">' + escHtml(subTitle) + '</div>' : '') +
             (addrLine ? '<div style="font-size:10.2px;color:#334155;margin-top:2px;">સરનામું : ' + escHtml(addrLine) + '</div>' : '') +
@@ -243,7 +243,7 @@
         : '';
 
       innerBody =
-        '<div style="flex:1;">' +
+        '<div>' +
           // Box 1 & 2: To + Salutation + Address
           '<div style="margin-bottom:' + (isCompact ? '9px' : '12px') + ';">' +
             '<div><strong>પ્રતિ,</strong></div>' +
@@ -280,7 +280,10 @@
         copyHtml;
     }
 
-    const html = '<div class="pdf-page"><div class="pdf-sheet" style="padding:' + sheetPad + ';font-size:' + bodyFont + ';line-height:' + bodyLine + ';color:#0F172A;display:flex;flex-direction:column;justify-content:space-between;">' +
+    const sheetFlow = isBlank
+      ? 'display:flex;flex-direction:column;justify-content:space-between;'
+      : 'display:flex;flex-direction:column;justify-content:flex-start;';
+    const html = '<div class="pdf-page"><div class="pdf-sheet" style="padding:' + sheetPad + ';font-size:' + bodyFont + ';line-height:' + bodyLine + ';color:#0F172A;' + sheetFlow + '">' +
       letterhead + innerBody +
     '</div></div>';
 

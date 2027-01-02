@@ -1069,17 +1069,17 @@
       d.school_phone ? ('ફોન નં. : ' + d.school_phone) : 'ફોન નં. : _____________',
       d.school_email ? ('ઈમેલ : ' + d.school_email) : ''
     ].filter(Boolean).join(' &nbsp;|&nbsp; ');
-    const iconH = addrLine ? '54px' : '44px';
+    const iconH = addrLine ? '56px' : '46px';
     const leftLogoSlot = logoUrl
       ? '<img src="' + logoUrl + '" style="height:' + iconH + ';width:' + iconH + ';object-fit:contain;flex-shrink:0;" />'
-      : '<div style="width:40px;flex-shrink:0;"></div>';
+      : '<div style="width:' + iconH + ';flex-shrink:0;"></div>';
     const rightIconSlot = '<img src="' + cachedSaraswatiUrl + '" style="height:' + iconH + ';width:auto;max-width:' + iconH + ';object-fit:contain;flex-shrink:0;" />';
 
     return (
       '<div style="border-bottom:2px solid #1E3A5F;padding-bottom:7px;margin-bottom:10px;">' +
-        '<div style="display:flex;align-items:flex-start;justify-content:center;gap:16px;">' +
+        '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:22px;padding:0 22px;">' +
           leftLogoSlot +
-          '<div style="flex:0 1 auto;text-align:center;">' +
+          '<div style="flex:1;text-align:center;padding:0 10px;">' +
             '<div style="font-size:15.5px;font-weight:700;color:#1E3A5F;line-height:1.18;">' + escHtml(sName) + '</div>' +
             (addrLine ? '<div style="font-size:10px;color:#334155;margin-top:2px;">સરનામું : ' + escHtml(addrLine) + '</div>' : '') +
             '<div style="font-size:9.3px;color:#475569;margin-top:2px;">' + escHtml(contactParts) + '</div>' +
@@ -1097,7 +1097,7 @@
   function buildPatrakBanner(numText, titleText, subText) {
     return (
       '<div style="text-align:center;margin-bottom:10px;">' +
-        '<div style="display:inline-block;padding:2px 14px;border-radius:999px;background:#1E3A5F;color:#FFFFFF;font-size:10.5px;font-weight:700;margin-bottom:4px;">' + escHtml(numText) + '</div>' +
+        '<div style="display:inline-flex;align-items:center;justify-content:center;padding:3px 14px;border-radius:999px;background:#1E3A5F;color:#FFFFFF;font-size:10.5px;font-weight:700;line-height:1.2;margin-bottom:4px;">' + escHtml(numText) + '</div>' +
         '<div style="font-size:14px;font-weight:700;color:#1E3A5F;line-height:1.3;">' + escHtml(titleText) + '</div>' +
         (subText ? '<div style="font-size:9.8px;color:#475569;margin-top:1px;">' + escHtml(subText) + '</div>' : '') +
       '</div>'

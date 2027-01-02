@@ -139,6 +139,9 @@
       packetMeta: {
         outwardNo: '',
         outwardDate: todayIso(),
+        schoolType: 'સરકારી',
+        principalMobile: '',
+        deoRefNo: (tPdf && tPdf.DEFAULT_DEO_REF) || 'જિ.શિ.અ. કચેરીના પત્રક્રમાંક: મા.વિ.૩-૪/પ્રવાસ/૨૦૨૪-૨૫/૨૭૦૮૮, તા.૦૯/૧૧/૨૦૨૪',
         govBodyType: 'smc',
         smcResNo: '૦૧',
         smcResDate: todayIso(),
@@ -1339,8 +1342,17 @@
           '</div>' +
           '<div class="card-pad stack-md">' +
             '<div class="form-grid-4">' +
-              '<div class="field-group"><label class="field-label">' + (gu ? 'જાવક નંબર' : 'Outward No.') + '</label><input type="text" id="pm-outno" class="input-control" value="' + esc(pm.outwardNo || '') + '" placeholder="દા.ત. ૨૦૨૬/૧૨" /></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'જાવક નંબર (Auto)' : 'Outward No. (Auto)') + '</label>' +
+                '<div style="display:flex;gap:4px;"><input type="text" id="pm-outno" class="input-control fin-num" value="' + esc(pm.outwardNo || '') + '" placeholder="2026-27/01" /><button type="button" class="btn btn-soft btn-sm" data-tr-act="auto-outward" title="' + (gu ? 'ઓટો જાવક નં. લાવો' : 'Auto Outward No.') + '">⚡</button></div></div>' +
               '<div class="field-group"><label class="field-label">' + (gu ? 'જાવક તારીખ' : 'Outward Date') + '</label><input type="date" id="pm-outdt" class="input-control" value="' + esc(pm.outwardDate || todayIso()) + '" /></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'શાળાનો પ્રકાર' : 'School Type') + '</label><select id="pm-stype" class="select-control">' +
+                '<option value="સરકારી"' + (!pm.schoolType || pm.schoolType === 'સરકારી' ? ' selected' : '') + '>સરકારી</option>' +
+                '<option value="ગ્રાન્ટેડ"' + (pm.schoolType === 'ગ્રાન્ટેડ' ? ' selected' : '') + '>ગ્રાન્ટેડ</option>' +
+                '<option value="સ્વનિર્ભર"' + (pm.schoolType === 'સ્વનિર્ભર' ? ' selected' : '') + '>સ્વનિર્ભર</option>' +
+              '</select></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'આચાર્ય મોબાઈલ નં.' : 'Principal Mobile') + '</label><input type="tel" id="pm-pmob" maxlength="10" class="input-control fin-num" value="' + esc(pm.principalMobile || '') + '" placeholder="10-digit mobile" /></div>' +
+            '</div>' +
+            '<div class="form-grid-3">' +
               '<div class="field-group"><label class="field-label">' + (gu ? 'સમિતિ પ્રકાર' : 'Governing Body') + '</label><select id="pm-gov" class="select-control">' +
                 '<option value="smc"' + (pm.govBodyType === 'smc' ? ' selected' : '') + '>SMC (શાળા વ્યવસ્થાપન સમિતિ)</option>' +
                 '<option value="smdc"' + (pm.govBodyType === 'smdc' ? ' selected' : '') + '>SMDC (માધ્યમિક/ઉ.મા.)</option>' +
@@ -1351,6 +1363,7 @@
                   '<input type="text" id="pm-resno" class="input-control text-center" value="' + esc(pm.smcResNo || '૦૧') + '" />' +
                   '<input type="date" id="pm-resdt" class="input-control" value="' + esc(pm.smcResDate || todayIso()) + '" />' +
                 '</div></div>' +
+              '<div class="field-group"><label class="field-label">' + (gu ? 'DEO સંદર્ભ પત્રક્રમાંક' : 'DEO Circular Ref No.') + '</label><input type="text" id="pm-deoref" class="input-control" value="' + esc(pm.deoRefNo || (global.SS_TOUR_PDF && global.SS_TOUR_PDF.DEFAULT_DEO_REF) || '') + '" /></div>' +
             '</div>' +
             '<div class="form-grid-3">' +
               '<div class="field-group"><label class="field-label">' + (gu ? 'મંજૂરી કચેરી સરનામું (DEO / કમિશ્નર)' : 'DEO / Approving Office') + '</label><textarea id="pm-deo" rows="3" class="textarea-control">' + esc(pm.deoAddressee || '') + '</textarea></div>' +
@@ -1373,10 +1386,11 @@
 
         '<div class="card">' +
           '<div class="card-head">' +
-            '<div><h3 class="card-title"><span>📄</span><span>' + (gu ? '૧૯-મુદ્દા સત્તાવાર મંજૂરી ફાઈલ PDF (તા.૨૪/૧૦/૨૦૨૪)' : 'Official 19-Point DEO Approval Pack PDF') + '</span></h3>' +
-            '<p class="card-subtitle">' + (gu ? 'તમામ સત્તાવાર પ્રમાણપત્રો અલગ A4 પેજ પર અને પરિશિષ્ટ-૧ માં ઓટો પેજ નંબર સાથે તૈયાર થશે.' : 'Each official certificate prints on a separate A4 page with auto page numbering in Parishisht-1.') + '</p></div>' +
+            '<div><h3 class="card-title"><span>📄</span><span>' + (gu ? 'સત્તાવાર 8-પેજ DEO પ્રવાસ દરખાસ્ત ફાઈલ + વધારાના પત્રકો PDF' : 'Official 8-Page DEO Tour Approval Pack + Extras PDF') + '</span></h3>' +
+            '<p class="card-subtitle">' + (gu ? 'દરખાસ્ત, ૧૪-મુદ્દા પરિશિષ્ટ-૧, વિદ્યાર્થી-સ્ટાફ યાદી અને ૪ અલગ પ્રમાણપત્રો — ઉપરાંત SMC ઠરાવ, રૂટ, પોલીસ/RTO અને 2-Up સંમતિ પત્રકો.' : 'Official 8-page DEO file with 14-point proposal, Parishisht-1, student/staff lists & 4 separate certificates, plus all extra forms.') + '</p></div>' +
             '<div class="btn-row">' +
-              '<button type="button" class="btn btn-teal btn-sm" data-tr-act="dl-approval-pack">📄 ' + (gu ? 'સંપૂર્ણ મંજૂરી ફાઈલ PDF' : 'Download Full Pack PDF') + '</button>' +
+              '<button type="button" class="btn btn-primary btn-sm" data-tr-act="dl-deo-8page">📄 ' + (gu ? 'સત્તાવાર 8-પેજ DEO ફાઈલ PDF' : '8-Page DEO Pack PDF') + '</button>' +
+              '<button type="button" class="btn btn-teal btn-sm" data-tr-act="dl-approval-pack">📦 ' + (gu ? 'પસંદ કરેલ સંપૂર્ણ ફાઈલ PDF' : 'Selected Full Pack PDF') + '</button>' +
               '<button type="button" class="btn btn-outline btn-sm" data-tr-act="dl-single-doc" data-val="parent_consent">📋 ' + (gu ? '2-Up વાલી સંમતિ' : '2-Up Consents') + '</button>' +
               '<button type="button" class="btn btn-outline btn-sm" data-tr-act="dl-single-doc" data-val="ticket_age_list">🎟️ ' + (gu ? 'ઉંમર યાદી' : 'Age List') + '</button>' +
             '</div>' +
@@ -2439,6 +2453,9 @@
     tour.tour_data.packetMeta = Object.assign({}, pm, {
       outwardNo: v('pm-outno', pm.outwardNo || '').trim(),
       outwardDate: v('pm-outdt', pm.outwardDate || todayIso()),
+      schoolType: v('pm-stype', pm.schoolType || 'સરકારી'),
+      principalMobile: v('pm-pmob', pm.principalMobile || '').replace(/\D/g, '').slice(0, 10),
+      deoRefNo: v('pm-deoref', pm.deoRefNo || '').trim(),
       govBodyType: v('pm-gov', pm.govBodyType || 'smc'),
       smcResNo: v('pm-resno', pm.smcResNo || '૦૧').trim(),
       smcResDate: v('pm-resdt', pm.smcResDate || todayIso()),
@@ -2749,12 +2766,65 @@
         saveTour(tour);
         global.SS_UI.showToast(gu ? 'DEO પત્રવ્યવહાર વિગતો સેવ થઈ!' : 'Office metadata saved!', 'success');
       }
+      else if (act === 'auto-outward') {
+        const nextRef = (global.SS_OPS_CALC && typeof global.SS_OPS_CALC.nextOutwardNo === 'function')
+          ? global.SS_OPS_CALC.nextOutwardNo(st)
+          : (((st.school && st.school.academic_year) || '2026-27') + '/01');
+        const inp = document.getElementById('pm-outno');
+        if (inp) inp.value = nextRef;
+        syncPacketMetaFromDom(tour);
+        saveTour(tour);
+        global.SS_UI.showToast((gu ? 'જાવક નં. સેટ થયો: ' : 'Outward No. set: ') + nextRef, 'info');
+      }
+      else if (act === 'dl-deo-8page') {
+        syncPacketMetaFromDom(tour);
+        saveTour(tour);
+        const pmOut = tour.tour_data.packetMeta && tour.tour_data.packetMeta.outwardNo;
+        if (pmOut) {
+          const existsOut = (st.prn_circulars || []).some(function (c) { return c && c.direction === 'OUTWARD' && String(c.ref_no || '').trim() === pmOut; });
+          if (!existsOut) {
+            global.SS_STORE.upsertRow('prn_circulars', {
+              academic_year: (st.school && st.school.academic_year) || '2026-27',
+              direction: 'OUTWARD',
+              ref_no: pmOut,
+              letter_date: (tour.tour_data.packetMeta && tour.tour_data.packetMeta.outwardDate) || todayIso(),
+              party_office: 'DEO કચેરી' + (tour.district ? (', ' + tour.district) : ''),
+              subject: 'શૈક્ષણિક પ્રવાસ મંજુરી દરખાસ્ત — ' + (tour.tour_title || ''),
+              action_summary: 'શાળા પ્રવાસ 8-પેજ DEO દરખાસ્ત PDF જારી',
+              due_date: null,
+              status: 'FILED',
+              drive_url: ''
+            });
+          }
+        }
+        const res = resolveTourRoster(tour, st);
+        const ids8 = (global.SS_TOUR_PDF && global.SS_TOUR_PDF.DEO_8PAGE_IDS) || ['forwarding_letter', 'parishisht_1', 'student_list', 'teacher_duties', 'cert_parent_consent', 'cert_gr_compliance', 'cert_fire_safety', 'cert_id_cards'];
+        await global.SS_TOUR_PDF.exportApprovalPackPdf(tour, res, ids8, st);
+      }
       else if (act === 'dl-approval-pack') {
         syncPacketMetaFromDom(tour);
         saveTour(tour);
         const docIds = Array.from(container.querySelectorAll('.tr-doc-chk:checked')).map(function (c) { return c.value; });
         if (!docIds.length) { global.SS_UI.showToast(gu ? 'ઓછામાં ઓછું 1 પત્રક પસંદ કરો.' : 'Select at least 1 document.', 'error'); return; }
         selectedDocIds = docIds;
+        const pmOut = tour.tour_data.packetMeta && tour.tour_data.packetMeta.outwardNo;
+        if (pmOut) {
+          const existsOut = (st.prn_circulars || []).some(function (c) { return c && c.direction === 'OUTWARD' && String(c.ref_no || '').trim() === pmOut; });
+          if (!existsOut) {
+            global.SS_STORE.upsertRow('prn_circulars', {
+              academic_year: (st.school && st.school.academic_year) || '2026-27',
+              direction: 'OUTWARD',
+              ref_no: pmOut,
+              letter_date: (tour.tour_data.packetMeta && tour.tour_data.packetMeta.outwardDate) || todayIso(),
+              party_office: 'DEO કચેરી' + (tour.district ? (', ' + tour.district) : ''),
+              subject: 'શૈક્ષણિક પ્રવાસ મંજુરી દરખાસ્ત — ' + (tour.tour_title || ''),
+              action_summary: 'શાળા પ્રવાસ મંજૂરી દરખાસ્ત PDF જારી',
+              due_date: null,
+              status: 'FILED',
+              drive_url: ''
+            });
+          }
+        }
         const res = resolveTourRoster(tour, st);
         await global.SS_TOUR_PDF.exportApprovalPackPdf(tour, res, docIds, st);
       }

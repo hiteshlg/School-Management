@@ -48,6 +48,7 @@
   let leaveStaffFilter = 'ALL';
   let leaveSubMode = 'applications'; // 'applications' | 'ledger'
   let trainStaffFilter = 'ALL';
+  let staffCategoryFilter = 'ALL'; // 'ALL' | 'TEACHING' | 'NON_TEACHING'
 
   /* ---------- HELPER: RESOLVE CLASS x SUBJECT x EXAM EFFECTIVE RULES ---------- */
   function resolveExamRule(cls, sub, mapping, examKey) {
@@ -209,6 +210,30 @@
     { key: 'INCHARGE_PRINCIPAL', gu: 'ઇનચાર્જ આચાર્ય',   en: 'Incharge Principal' }
   ];
 
+  const NON_TEACHING_DESIG_PRESETS = [
+    { key: 'JR_CLERK',   gu: 'જુનિયર ક્લાર્ક',        en: 'Junior Clerk' },
+    { key: 'SR_CLERK',   gu: 'સિનિયર ક્લાર્ક',        en: 'Senior Clerk' },
+    { key: 'LAB_ASST',   gu: 'પ્રયોગશાળા મદદનીશ',     en: 'Lab Assistant' },
+    { key: 'PEON',       gu: 'પટાવાળા (વર્ગ-૪)',      en: 'Peon (Class-4)' },
+    { key: 'WATCHMAN',   gu: 'ચોકીદાર',               en: 'Watchman' },
+    { key: 'SWEEPER',    gu: 'સફાઈ કામદાર',           en: 'Safai Kamdar' },
+    { key: 'COMP_OP',    gu: 'કોમ્પ્યુટર ઓપરેટર',      en: 'Computer Operator' }
+  ];
+
+  function isNonTeachingStaff(tr) {
+    return Boolean(tr && (tr.school_section === 'Non-Teaching' || Number(tr.weekly_period_limit) === 0));
+  }
+
+  function matchNonTeachingKey(guTxt, enTxt) {
+    const g = String(guTxt || '').trim().toLowerCase();
+    const e = String(enTxt || '').trim().toLowerCase();
+    for (let i = 0; i < NON_TEACHING_DESIG_PRESETS.length; i++) {
+      const p = NON_TEACHING_DESIG_PRESETS[i];
+      if ((g && g === p.gu.toLowerCase()) || (e && e === p.en.toLowerCase())) return p.key;
+    }
+    return (g || e) ? 'OTHER' : 'JR_CLERK';
+  }
+
   const STAFF_NATURE_OPTS = [
     { v: 'Regular',      gu: 'કાયમી (Regular)',            en: 'Regular' },
     { v: 'Fixed Pay',    gu: 'ફિક્સ પે (Fixed Pay)',       en: 'Fixed Pay' },
@@ -267,6 +292,16 @@
   }
 
   function staffProfileCompleteness(tr) {
+    if (isNonTeachingStaff(tr)) {
+      const ntChecks = [
+        Boolean(tr.name_gu || tr.name_en),
+        Boolean(tr.designation_gu || tr.designation_en),
+        Boolean(tr.mobile && String(tr.mobile).length >= 10),
+        Boolean(tr.current_joining_date || tr.joining_date)
+      ];
+      const d = ntChecks.filter(Boolean).length;
+      return { done: d, total: ntChecks.length, isComplete: d === ntChecks.length };
+    }
     const checks = [
       Boolean(tr.name_gu || tr.name_en),
       Boolean(tr.designation_gu || tr.designation_en),
@@ -308,24 +343,40 @@
       }
     });
 
+    const teachingStaff = staff.filter(function (tr) { return !isNonTeachingStaff(tr); });
+    const nonTeachingStaff = staff.filter(function (tr) { return isNonTeachingStaff(tr); });
+    const filteredStaff = staffCategoryFilter === 'TEACHING'
+      ? teachingStaff
+      : staffCategoryFilter === 'NON_TEACHING'
+        ? nonTeachingStaff
+        : staff;
+
     const completeCnt = staff.filter(function (tr) { return staffProfileCompleteness(tr).isComplete; }).length;
-    const mappedCnt = staff.filter(function (tr) { return mappedStaffSet.has(tr.id); }).length;
+    const mappedCnt = teachingStaff.filter(function (tr) { return mappedStaffSet.has(tr.id); }).length;
     const depCnt = staff.filter(function (tr) { return tr.duty_status === 'DEPUTATION'; }).length;
 
-    const rowsHtml = staff.length
+    const filterBarHtml =
+      '<div class="btn-row" style="margin-bottom:12px;">' +
+        '<button type="button" class="filter-chip' + (staffCategoryFilter === 'ALL' ? ' active' : '') + '" data-stf-cat="ALL">' + (isGu ? 'બધા (' + staff.length + ')' : 'All (' + staff.length + ')') + '</button>' +
+        '<button type="button" class="filter-chip' + (staffCategoryFilter === 'TEACHING' ? ' active' : '') + '" data-stf-cat="TEACHING">👨‍🏫 ' + (isGu ? 'શૈક્ષણિક (' + teachingStaff.length + ')' : 'Teaching (' + teachingStaff.length + ')') + '</button>' +
+        '<button type="button" class="filter-chip' + (staffCategoryFilter === 'NON_TEACHING' ? ' active' : '') + '" data-stf-cat="NON_TEACHING">🛠️ ' + (isGu ? 'બિન-શૈક્ષણિક (' + nonTeachingStaff.length + ')' : 'Non-Teaching (' + nonTeachingStaff.length + ')') + '</button>' +
+      '</div>';
+
+    const rowsHtml = filteredStaff.length
       ? '<div class="table-wrap"><table class="data-table"><thead><tr>' +
-          '<th>' + (isGu ? 'શિક્ષક અને હોદ્દો' : 'Staff Member & Designation') + '</th>' +
+          '<th>' + (isGu ? 'કર્મચારી અને હોદ્દો' : 'Staff Member & Designation') + '</th>' +
           '<th>' + (isGu ? 'નિમણૂક અને સેવા વિગત' : 'Service & Appointment') + '</th>' +
-          '<th>' + (isGu ? 'સરકારી ID અને લાયકાત' : 'Govt IDs & Qualification') + '</th>' +
+          '<th>' + (isGu ? 'સરકારી ID / ફરજ વિગત' : 'Govt IDs / Details') + '</th>' +
           '<th class="text-center">' + (isGu ? 'સ્થિતિ & તાસ' : 'Status & Load') + '</th>' +
           '<th class="text-center">' + (isGu ? 'સહી' : 'Sign') + '</th>' +
           '<th class="text-right">' + (isGu ? 'ક્રિયા' : 'Actions') + '</th>' +
         '</tr></thead><tbody>' +
-        staff.map(function (tr) {
+        filteredStaff.map(function (tr) {
+          const isNT = isNonTeachingStaff(tr);
           const assigned = val.teacherCounts[tr.id] || 0;
           const limit = Number(tr.weekly_period_limit || 36);
-          const over = assigned > limit;
-          const ctClasses = (st.classes || []).filter(function (c) { return c.class_teacher_id === tr.id; });
+          const over = !isNT && assigned > limit;
+          const ctClasses = isNT ? [] : (st.classes || []).filter(function (c) { return c.class_teacher_id === tr.id; });
           const prof = staffProfileCompleteness(tr);
           const subCnt = mappedSubCount[tr.id] || 0;
           const nat = natureBadgeInfo(tr.appointment_nature || 'Regular', isGu);
@@ -345,11 +396,12 @@
           return '<tr>' +
             '<td>' +
               '<div style="display:flex;align-items:center;gap:10px;">' +
-                '<div id="staff-photo-box-' + esc(tr.id) + '" style="width:40px;height:40px;border-radius:50%;background:var(--navy-50);border:1.5px solid #CBD5E1;color:var(--navy-800);font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;">' + esc(initials) + '</div>' +
+                '<div id="staff-photo-box-' + esc(tr.id) + '" style="width:40px;height:40px;border-radius:50%;background:' + (isNT ? '#FFFBEB' : 'var(--navy-50)') + ';border:1.5px solid ' + (isNT ? '#FCD34D' : '#CBD5E1') + ';color:var(--navy-800);font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0;">' + esc(initials) + '</div>' +
                 '<div style="min-width:0;">' +
                   '<div style="font-weight:700;color:var(--navy-800);font-size:13.5px;">' + esc(dispName) + '</div>' +
                   '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;align-items:center;">' +
-                    '<span class="badge badge-navy" style="font-size:10.5px;">' + esc(pickBi(tr.designation_en, tr.designation_gu)) + '</span>' +
+                    '<span class="badge ' + (isNT ? 'badge-warn' : 'badge-navy') + '" style="font-size:10.5px;">' + esc(pickBi(tr.designation_en, tr.designation_gu)) + '</span>' +
+                    (isNT ? ('<span class="badge badge-muted" style="font-size:10px;">🛠️ ' + (isGu ? 'બિન-શૈક્ષણિક' : 'Non-Teaching') + '</span>') : '') +
                     ctClasses.map(function (c) { return '<span class="badge badge-teal" style="font-size:10px;">CT: ' + esc(classLabel(c, isGu)) + '</span>'; }).join('') +
                   '</div>' +
                   (tr.mobile ? ('<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">📞 ' + esc(tr.mobile) + '</div>') : '') +
@@ -359,7 +411,7 @@
             '<td>' +
               '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
                 '<span class="badge ' + nat.cls + '" style="font-size:10.5px;">' + esc(nat.label) + '</span>' +
-                '<span class="badge badge-muted" style="font-size:10.5px;">' + esc(tr.school_section || '9-10') + '</span>' +
+                (!isNT ? ('<span class="badge badge-muted" style="font-size:10.5px;">' + esc(tr.school_section || '9-10') + '</span>') : '') +
                 (tr.duty_status && tr.duty_status !== 'IN_SCHOOL' ? ('<span class="badge ' + duty.cls + '" style="font-size:10.5px;">' + esc(duty.label) + '</span>') : '') +
               '</div>' +
               (mainSub ? ('<div style="font-size:12px;font-weight:600;color:var(--text-main);margin-top:3px;">' + esc(mainSub) + '</div>') : '') +
@@ -369,26 +421,34 @@
               '</div>' +
             '</td>' +
             '<td>' +
-              '<div style="font-size:12px;color:var(--navy-800);font-weight:700;">' +
-                (tr.hrpn_no ? ('HRPN: ' + esc(tr.hrpn_no)) : ('<span style="color:var(--text-faint);font-weight:500;">HRPN: —</span>')) +
-              '</div>' +
-              (tr.cts_teacher_code || tr.pan_no || pran
-                ? ('<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">' +
-                    [tr.cts_teacher_code ? ('CTS: ' + tr.cts_teacher_code) : '', tr.pan_no ? ('PAN: ' + tr.pan_no) : '', pran ? ('PRAN/GPF: ' + pran) : ''].filter(Boolean).map(esc).join(' • ') +
-                  '</div>')
-                : '') +
-              (qualSummary || examTag
-                ? ('<div style="font-size:11.5px;color:var(--teal-700);font-weight:600;margin-top:3px;">' + esc([qualSummary, examTag].filter(Boolean).join(' • ')) + '</div>')
-                : '') +
+              (isNT
+                ? ('<div style="font-size:12px;color:var(--navy-800);font-weight:600;">' + esc(tr.pay_grade || (isGu ? 'બિન-શૈક્ષણિક સેવા' : 'Non-Teaching Duty')) + '</div>' +
+                   (tr.hrpn_no || tr.pan_no ? ('<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">' + [tr.hrpn_no ? ('HRPN: ' + tr.hrpn_no) : '', tr.pan_no ? ('PAN: ' + tr.pan_no) : ''].filter(Boolean).map(esc).join(' • ') + '</div>') : '') +
+                   (tr.address ? ('<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">' + esc(tr.address) + '</div>') : ''))
+                : ('<div style="font-size:12px;color:var(--navy-800);font-weight:700;">' +
+                    (tr.hrpn_no ? ('HRPN: ' + esc(tr.hrpn_no)) : ('<span style="color:var(--text-faint);font-weight:500;">HRPN: —</span>')) +
+                  '</div>' +
+                  (tr.cts_teacher_code || tr.pan_no || pran
+                    ? ('<div style="font-size:11px;color:var(--text-muted);margin-top:2px;">' +
+                        [tr.cts_teacher_code ? ('CTS: ' + tr.cts_teacher_code) : '', tr.pan_no ? ('PAN: ' + tr.pan_no) : '', pran ? ('PRAN/GPF: ' + pran) : ''].filter(Boolean).map(esc).join(' • ') +
+                      '</div>')
+                    : '') +
+                  (qualSummary || examTag
+                    ? ('<div style="font-size:11.5px;color:var(--teal-700);font-weight:600;margin-top:3px;">' + esc([qualSummary, examTag].filter(Boolean).join(' • ')) + '</div>')
+                    : ''))) +
             '</td>' +
             '<td class="text-center" style="min-width:136px;">' +
               '<div style="display:flex;flex-direction:column;align-items:center;gap:4px;">' +
                 '<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center;">' +
-                  '<span class="badge ' + (subCnt > 0 ? 'badge-success' : 'badge-danger') + '" style="font-size:10.5px;">' + (subCnt > 0 ? ('✓ ' + (isGu ? 'વિષય ' : 'Sub ') + subCnt) : ('● ' + (isGu ? 'વિષય બાકી' : 'Unmapped'))) + '</span>' +
+                  (isNT
+                    ? ('<span class="badge badge-teal" style="font-size:10.5px;">🛠️ ' + (isGu ? 'બિન-શૈક્ષણિક' : 'Non-Teaching') + '</span>')
+                    : ('<span class="badge ' + (subCnt > 0 ? 'badge-success' : 'badge-danger') + '" style="font-size:10.5px;">' + (subCnt > 0 ? ('✓ ' + (isGu ? 'વિષય ' : 'Sub ') + subCnt) : ('● ' + (isGu ? 'વિષય બાકી' : 'Unmapped'))) + '</span>')) +
                   '<span class="badge ' + (prof.isComplete ? 'badge-success' : 'badge-warn') + '" style="font-size:10.5px;">' + (prof.isComplete ? ('✓ ' + (isGu ? 'પૂર્ણ' : 'Complete')) : ('● ' + prof.done + '/' + prof.total)) + '</span>' +
                 '</div>' +
                 '<div style="font-size:11px;color:' + (over ? 'var(--danger-700)' : 'var(--text-muted)') + ';font-weight:600;">' +
-                  (isGu ? 'તાસ: ' : 'Load: ') + assigned + '/' + limit + ' • CL: ' + clSum.used + '/' + clSum.total + (coBal > 0 ? (' • CO: ' + coBal) : '') +
+                  (isNT
+                    ? ('CL: ' + clSum.used + '/' + clSum.total + (coBal > 0 ? (' • CO: ' + coBal) : ''))
+                    : ((isGu ? 'તાસ: ' : 'Load: ') + assigned + '/' + limit + ' • CL: ' + clSum.used + '/' + clSum.total + (coBal > 0 ? (' • CO: ' + coBal) : ''))) +
                 '</div>' +
               '</div>' +
             '</td>' +
@@ -397,40 +457,206 @@
               '<button type="button" class="btn btn-soft btn-sm" style="margin-top:4px;padding:3px 8px;font-size:11px;" data-staff-sign="' + esc(tr.id) + '">✍️ ' + (isGu ? 'સહી' : 'Sign') + '</button>' +
             '</td>' +
             '<td class="text-right" style="white-space:nowrap;">' +
-              '<button type="button" class="btn ' + (global.SS_STAFF_JOINING && global.SS_STAFF_JOINING.hasJoiningRecord(st, tr.id) ? 'btn-teal' : 'btn-soft') + ' btn-sm" data-join-staff="' + esc(tr.id) + '" title="' + (isGu ? 'હાજર પત્રકો (પત્રક 1–7)' : 'Joining Papers (Patrak 1–7)') + '">📋</button> ' +
+              (!isNT ? ('<button type="button" class="btn ' + (global.SS_STAFF_JOINING && global.SS_STAFF_JOINING.hasJoiningRecord(st, tr.id) ? 'btn-teal' : 'btn-soft') + ' btn-sm" data-join-staff="' + esc(tr.id) + '" title="' + (isGu ? 'હાજર પત્રકો (પત્રક 1–7)' : 'Joining Papers (Patrak 1–7)') + '">📋</button> ') : '') +
               '<button type="button" class="btn btn-outline btn-sm" data-edit-staff="' + esc(tr.id) + '" title="' + (isGu ? 'પ્રોફાઈલ સુધારો' : 'Edit Profile') + '">✏️</button> ' +
               '<button type="button" class="btn btn-danger-soft btn-sm" data-del-staff="' + esc(tr.id) + '" title="' + (isGu ? 'દૂર કરો' : 'Delete') + '">🗑️</button>' +
             '</td>' +
           '</tr>';
         }).join('') +
         '</tbody></table></div>'
-      : '<div class="empty-inline-box"><div style="font-size:32px;">👨‍🏫</div><div style="font-weight:700;color:var(--navy-800);">' + (isGu ? 'હજુ કોઈ શિક્ષક ઉમેરેલ નથી' : 'No staff members added yet') + '</div><div style="font-size:12.5px;color:var(--text-muted);">' + (isGu ? 'નવા શિક્ષક ઉમેરો — હોદ્દો, સરકારી ID (HRPN/CTS/PAN), નિમણૂક તારીખો અને શૈક્ષણિક લાયકાત એક જ જગ્યાએ સચવાશે.' : 'Add staff members with Designation, Govt IDs (HRPN/CTS/PAN), Service Dates & Qualifications.') + '</div><div class="btn-row" style="justify-content:center;margin-top:8px;"><button type="button" id="btn-open-join-staff-empty" class="btn btn-primary btn-sm">📋 ' + (isGu ? 'શિક્ષકને હાજર કરો (પત્રકો)' : 'Join Teacher (Papers)') + '</button><button type="button" id="btn-open-add-staff-empty" class="btn btn-teal btn-sm">➕ ' + (isGu ? 'પ્રથમ શિક્ષક ઉમેરો' : 'Add First Staff Member') + '</button></div></div>';
+      : '<div class="empty-inline-box"><div style="font-size:32px;">' + (staffCategoryFilter === 'NON_TEACHING' ? '🛠️' : '👨‍🏫') + '</div><div style="font-weight:700;color:var(--navy-800);">' +
+          (staffCategoryFilter === 'NON_TEACHING' ? (isGu ? 'હજુ કોઈ બિન-શૈક્ષણિક સ્ટાફ ઉમેરેલ નથી' : 'No non-teaching staff added yet') : (isGu ? 'હજુ કોઈ સ્ટાફ ઉમેરેલ નથી' : 'No staff members added yet')) +
+        '</div><div style="font-size:12.5px;color:var(--text-muted);">' +
+          (staffCategoryFilter === 'NON_TEACHING' ? (isGu ? 'ક્લાર્ક, પટાવાળા, ચોકીદાર, સફાઈ કામદાર કે કરાર આધારિત બિન-શૈક્ષણિક સ્ટાફ અહીંથી ઉમેરો.' : 'Add Permanent or Contract Clerks, Lab Assistants, Peons, Watchmen or Helpers here.') : (isGu ? 'નવા શિક્ષક અથવા બિન-શૈક્ષણિક સ્ટાફ ઉમેરો — ટાઇમટેબલ અને હાજરી રજીસ્ટરમાં આપમેળે અલગ ગોઠવાશે.' : 'Add Teaching or Non-Teaching staff members cleanly.')) +
+        '</div><div class="btn-row" style="justify-content:center;margin-top:8px;"><button type="button" id="btn-open-join-staff-empty" class="btn btn-primary btn-sm">📋 ' + (isGu ? 'શિક્ષકને હાજર કરો (પત્રકો)' : 'Join Teacher (Papers)') + '</button><button type="button" id="btn-open-add-staff-empty" class="btn btn-teal btn-sm">➕ ' + (isGu ? 'નવા શિક્ષક ઉમેરો' : 'Add Teacher') + '</button><button type="button" id="btn-open-add-nt-empty" class="btn btn-outline btn-sm">🛠️ ' + (isGu ? '+ બિન-શૈક્ષણિક સ્ટાફ' : '+ Non-Teaching Staff') + '</button></div></div>';
 
     return (
       '<div class="stack-lg">' +
         '<div class="grid-kpi">' +
-          '<div class="kpi-card accent-navy"><div class="kpi-top"><span class="kpi-label">' + (isGu ? 'કુલ સ્ટાફ સંખ્યા' : 'Total Staff') + '</span><span class="kpi-emoji-badge kpi-bg-navy">👨‍🏫</span></div><div class="kpi-value fin-num">' + staff.length + '</div><div class="kpi-sub">' + (depCnt ? ((isGu ? 'પ્રતિનિયુક્તિ / ચાર્જ: ' : 'Deputation/Charge: ') + depCnt) : (isGu ? 'શાળામાં કાર્યરત' : 'Active in school')) + '</div></div>' +
-          '<div class="kpi-card accent-teal"><div class="kpi-top"><span class="kpi-label">' + (isGu ? 'પ્રોફાઈલ પૂર્ણ' : 'Profiles Complete') + '</span><span class="kpi-emoji-badge kpi-bg-teal">✅</span></div><div class="kpi-value fin-num">' + completeCnt + ' / ' + staff.length + '</div><div class="kpi-sub">' + (isGu ? 'HRPN, દાખલ તારીખ અને લાયકાત' : 'HRPN, Joining & Qualification') + '</div></div>' +
-          '<div class="kpi-card accent-blue"><div class="kpi-top"><span class="kpi-label">' + (isGu ? 'વિષય મેપ થયેલ' : 'Subjects Mapped') + '</span><span class="kpi-emoji-badge kpi-bg-blue">📚</span></div><div class="kpi-value fin-num">' + mappedCnt + ' / ' + staff.length + '</div><div class="kpi-sub">' + (isGu ? 'ટાઇમટેબલ અને પરિણામ સાથે જોડાયેલ' : 'Linked to Timetable & Result') + '</div></div>' +
+          '<div class="kpi-card accent-navy"><div class="kpi-top"><span class="kpi-label">' + (isGu ? 'કુલ સ્ટાફ સંખ્યા' : 'Total Staff') + '</span><span class="kpi-emoji-badge kpi-bg-navy">👨‍🏫</span></div><div class="kpi-value fin-num">' + staff.length + '</div><div class="kpi-sub">' + (isGu ? ('શૈક્ષણિક: ' + teachingStaff.length + ' • બિન-શૈક્ષણિક: ' + nonTeachingStaff.length) : ('Teaching: ' + teachingStaff.length + ' • Non-Teaching: ' + nonTeachingStaff.length)) + '</div></div>' +
+          '<div class="kpi-card accent-teal"><div class="kpi-top"><span class="kpi-label">' + (isGu ? 'પ્રોફાઈલ પૂર્ણ' : 'Profiles Complete') + '</span><span class="kpi-emoji-badge kpi-bg-teal">✅</span></div><div class="kpi-value fin-num">' + completeCnt + ' / ' + staff.length + '</div><div class="kpi-sub">' + (depCnt ? ((isGu ? 'પ્રતિનિયુક્તિ: ' : 'Deputation: ') + depCnt) : (isGu ? 'HRPN, દાખલ તારીખ અને વિગત' : 'Service Details Complete')) + '</div></div>' +
+          '<div class="kpi-card accent-blue"><div class="kpi-top"><span class="kpi-label">' + (isGu ? 'વિષય મેપ (શૈક્ષણિક)' : 'Subjects Mapped') + '</span><span class="kpi-emoji-badge kpi-bg-blue">📚</span></div><div class="kpi-value fin-num">' + mappedCnt + ' / ' + teachingStaff.length + '</div><div class="kpi-sub">' + (isGu ? 'ટાઇમટેબલ અને પરિણામ સાથે જોડાયેલ' : 'Linked to Timetable & Result') + '</div></div>' +
           '<div class="kpi-card accent-amber"><div class="kpi-top"><span class="kpi-label">' + (isGu ? 'વળતર રજા જમા નોંધ' : 'Comp-Off Credits') + '</span><span class="kpi-emoji-badge kpi-bg-amber">🎁</span></div><div class="kpi-value fin-num">' + (st.staff_comp_offs || []).length + '</div><div class="kpi-sub">' + (isGu ? 'રજા અરજીઓ: ' : 'Leave entries: ') + (st.staff_leaves || []).length + '</div></div>' +
         '</div>' +
 
         '<div class="card">' +
           '<div class="card-head">' +
             '<div><h3 class="card-title"><span>👨‍🏫</span><span>' + (isGu ? 'શાળા સ્ટાફ રજિસ્ટર અને સર્વિસ પ્રોફાઈલ' : 'Staff Directory & Service Profiles') + ' (' + staff.length + ')</span></h3>' +
-            '<p class="card-subtitle">' + (isGu ? 'દરેક શિક્ષકની સંપૂર્ણ વિગત (વ્યક્તિગત & ID, નોકરી/નિમણૂક, લાયકાત) સુધારવા ✏️ પર ક્લિક કરો.' : 'Click Add Staff or ✏️ to manage Personal & Govt IDs, Service Dates, and Qualifications.') + '</p></div>' +
+            '<p class="card-subtitle">' + (isGu ? 'શૈક્ષણિક અને બિન-શૈક્ષણિક (કાયમી / કરાર આધારિત) સ્ટાફની સંપૂર્ણ વિગત અહીં સચવાશે.' : 'Manage Teaching & Non-Teaching (Permanent / Contract) staff cleanly.') + '</p></div>' +
             '<div class="btn-row">' +
               '<button type="button" id="btn-open-join-staff" class="btn btn-primary btn-sm">📋 ' + (isGu ? 'શિક્ષકને હાજર કરો' : 'Join Teacher') + '</button>' +
-              '<button type="button" id="btn-open-add-staff" class="btn btn-teal btn-sm">➕ ' + (isGu ? 'નવા શિક્ષક ઉમેરો' : 'Add Staff') + '</button>' +
+              '<button type="button" id="btn-open-add-staff" class="btn btn-teal btn-sm">➕ ' + (isGu ? 'નવા શિક્ષક' : 'Add Teacher') + '</button>' +
+              '<button type="button" id="btn-open-add-nt" class="btn btn-outline btn-sm">🛠️ ' + (isGu ? '+ બિન-શૈક્ષણિક' : '+ Non-Teaching') + '</button>' +
               '<button type="button" id="btn-stf-dir-pdf" class="btn btn-soft btn-sm">📄 ' + (isGu ? 'સર્વિસ પત્રક PDF' : 'Service PDF') + '</button>' +
               '<button type="button" id="btn-stf-dir-xl" class="btn btn-outline btn-sm">📊 Excel</button>' +
             '</div>' +
           '</div>' +
-          '<div class="card-pad">' + rowsHtml + '</div>' +
+          '<div class="card-pad">' + filterBarHtml + rowsHtml + '</div>' +
         '</div>' +
         '<input type="file" id="inp-staff-sign-file" accept="image/png,image/jpeg,image/webp" class="hidden" />' +
       '</div>'
     );
+  }
+
+  /* ---------- STREAMLINED NON-TEACHING STAFF MODAL (PERMANENT / CONTRACT) ---------- */
+  function openNonTeachingStaffModal(st, editId, isGu, rootContainer) {
+    const { esc } = global.SS_I18N;
+    const existing = editId ? (st.staff || []).find(function (x) { return x.id === editId; }) : null;
+    const initRoleKey = existing ? matchNonTeachingKey(existing.designation_gu, existing.designation_en) : 'JR_CLERK';
+
+    const draft = {
+      id: existing ? existing.id : '',
+      name_gu: existing ? (existing.name_gu || '') : '',
+      name_en: existing ? (existing.name_en || '') : '',
+      role_key: initRoleKey,
+      designation_gu: existing ? (existing.designation_gu || 'જુનિયર ક્લાર્ક') : 'જુનિયર ક્લાર્ક',
+      designation_en: existing ? (existing.designation_en || 'Junior Clerk') : 'Junior Clerk',
+      appointment_nature: existing ? (existing.appointment_nature || 'Regular') : 'Regular',
+      mobile: existing ? (existing.mobile || '') : '',
+      gender: existing ? (existing.gender || '') : '',
+      current_joining_date: existing && (existing.current_joining_date || existing.joining_date) ? String(existing.current_joining_date || existing.joining_date).slice(0, 10) : '',
+      duty_note: existing ? (existing.main_subject || existing.subject_specialty || '') : '',
+      agency_or_pay: existing ? (existing.pay_grade || '') : '',
+      hrpn_no: existing ? (existing.hrpn_no || '') : '',
+      address: existing ? (existing.address || '') : '',
+      cl_quota: existing && existing.cl_quota != null ? Number(existing.cl_quota) : 12
+    };
+
+    function syncNtDom() {
+      const valOf = function (id, fb) { const el = document.getElementById(id); return el ? el.value : fb; };
+      draft.name_gu = valOf('nt-name-gu', draft.name_gu).trim();
+      draft.name_en = valOf('nt-name-en', draft.name_en).trim();
+      draft.role_key = valOf('nt-role-key', draft.role_key);
+      const p = NON_TEACHING_DESIG_PRESETS.find(function (x) { return x.key === draft.role_key; });
+      if (p) {
+        draft.designation_gu = p.gu;
+        draft.designation_en = p.en;
+      } else {
+        draft.designation_gu = valOf('nt-desig-gu', draft.designation_gu).trim();
+        draft.designation_en = valOf('nt-desig-en', draft.designation_en).trim();
+      }
+      draft.appointment_nature = valOf('nt-nature', draft.appointment_nature);
+      draft.mobile = valOf('nt-mobile', draft.mobile).replace(/\D/g, '').slice(0, 10);
+      draft.gender = valOf('nt-gender', draft.gender);
+      draft.current_joining_date = valOf('nt-join-dt', draft.current_joining_date);
+      draft.duty_note = valOf('nt-duty-note', draft.duty_note).trim();
+      draft.agency_or_pay = valOf('nt-agency', draft.agency_or_pay).trim();
+      draft.hrpn_no = valOf('nt-hrpn', draft.hrpn_no).trim();
+      draft.address = valOf('nt-addr', draft.address).trim();
+      draft.cl_quota = Math.max(0, Math.min(30, Number(valOf('nt-cl', draft.cl_quota))));
+    }
+
+    function renderNtModal() {
+      const isOther = draft.role_key === 'OTHER';
+      const body =
+        '<div class="stack-md">' +
+          '<div class="sub-box" style="background:#FFFBEB;border:1px solid #FDE68A;font-size:12px;color:#92400E;">' +
+            '🛠️ ' + (isGu ? 'બિન-શૈક્ષણિક સ્ટાફ આપમેળે સ્ટાફ હાજરી (Muster) અને મૂવમેન્ટ રજીસ્ટરમાં દેખાશે, પરંતુ ટાઇમટેબલ / પ્રોક્સી / વિષય મેપિંગમાંથી અલગ રહેશે.' : 'Non-teaching staff appear in Staff Muster & Movement registers, and stay excluded from Timetable, Proxy & Subject Mapping.') +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="field-group"><label class="field-label">' + (isGu ? 'કર્મચારીનું પૂરું નામ (ગુજરાતી)*' : 'Full Name (Gujarati)*') + '</label><input type="text" id="nt-name-gu" class="input-control" value="' + esc(draft.name_gu) + '" placeholder="દા.ત., રમેશભાઈ પ્રજાપતિ" /></div>' +
+            '<div class="field-group"><label class="field-label">' + (isGu ? 'નામ (English — વૈકલ્પિક)' : 'Full Name (English)') + '</label><input type="text" id="nt-name-en" class="input-control" value="' + esc(draft.name_en) + '" placeholder="e.g., Rameshbhai Prajapati" /></div>' +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="field-group"><label class="field-label">' + (isGu ? 'હોદ્દો / કામગીરી (Role)*' : 'Role / Designation*') + '</label>' +
+              '<select id="nt-role-key" class="select-control">' +
+                NON_TEACHING_DESIG_PRESETS.map(function (p) {
+                  return '<option value="' + p.key + '"' + (draft.role_key === p.key ? ' selected' : '') + '>' + esc(p.gu + ' (' + p.en + ')') + '</option>';
+                }).join('') +
+                '<option value="OTHER"' + (isOther ? ' selected' : '') + '>' + (isGu ? 'અન્ય (કસ્ટમ રોલ લખો)' : 'Other (Custom Role)') + '</option>' +
+              '</select></div>' +
+            '<div class="field-group"><label class="field-label">' + (isGu ? 'નિમણૂક પ્રકાર (Permanent / Contract)*' : 'Employment Type*') + '</label>' +
+              '<select id="nt-nature" class="select-control">' +
+                '<option value="Regular"' + (draft.appointment_nature === 'Regular' ? ' selected' : '') + '>' + (isGu ? 'કાયમી (Permanent / Regular)' : 'Permanent (Regular)') + '</option>' +
+                '<option value="Fixed Pay"' + (draft.appointment_nature === 'Fixed Pay' ? ' selected' : '') + '>' + (isGu ? 'ફિક્સ પે (Fixed Pay)' : 'Fixed Pay') + '</option>' +
+                '<option value="Contract"' + (draft.appointment_nature === 'Contract' ? ' selected' : '') + '>' + (isGu ? 'કરાર / આઉટસોર્સિંગ (Contract)' : 'Contract / Outsourced') + '</option>' +
+              '</select></div>' +
+          '</div>' +
+          (isOther
+            ? ('<div class="form-grid-2">' +
+                '<div class="field-group"><label class="field-label">' + (isGu ? 'કસ્ટમ હોદ્દો (ગુજરાતી)*' : 'Custom Role (GU)*') + '</label><input type="text" id="nt-desig-gu" class="input-control" value="' + esc(draft.designation_gu) + '" /></div>' +
+                '<div class="field-group"><label class="field-label">' + (isGu ? 'કસ્ટમ હોદ્દો (English)' : 'Custom Role (EN)') + '</label><input type="text" id="nt-desig-en" class="input-control" value="' + esc(draft.designation_en) + '" /></div>' +
+              '</div>')
+            : '') +
+          '<div class="form-grid-3">' +
+            '<div class="field-group"><label class="field-label">' + (isGu ? 'મોબાઇલ નંબર' : 'Mobile No.') + '</label><input type="tel" id="nt-mobile" maxlength="10" inputmode="numeric" class="input-control fin-num" value="' + esc(draft.mobile) + '" /></div>' +
+            '<div class="field-group"><label class="field-label">' + (isGu ? 'જાતિ (Gender)' : 'Gender') + '</label><select id="nt-gender" class="select-control">' +
+              '<option value="">—</option>' +
+              '<option value="Male"' + (draft.gender === 'Male' ? ' selected' : '') + '>' + (isGu ? 'પુરુષ' : 'Male') + '</option>' +
+              '<option value="Female"' + (draft.gender === 'Female' ? ' selected' : '') + '>' + (isGu ? 'સ્ત્રી' : 'Female') + '</option>' +
+            '</select></div>' +
+            '<div class="field-group"><label class="field-label">' + (isGu ? 'દાખલ તારીખ' : 'Joining Date') + '</label><input type="date" id="nt-join-dt" class="input-control" value="' + esc(draft.current_joining_date) + '" /></div>' +
+          '</div>' +
+          '<div class="form-grid-3">' +
+            '<div class="field-group"><label class="field-label">' + (isGu ? 'કામગીરી વિગત / શિફ્ટ (વૈકલ્પિક)' : 'Duty / Shift Note') + '</label><input type="text" id="nt-duty-note" class="input-control" value="' + esc(draft.duty_note) + '" placeholder="' + (isGu ? 'દા.ત., ઓફિસ કામ / સફાઈ / રાત્રિ ચોકી' : 'e.g., Office / Night Watch') + '" /></div>' +
+            '<div class="field-group"><label class="field-label">' + (isGu ? 'એજન્સી નામ / પગાર ધોરણ' : 'Agency / Pay Grade') + '</label><input type="text" id="nt-agency" class="input-control" value="' + esc(draft.agency_or_pay) + '" placeholder="' + (isGu ? 'દા.ત., આઉટસોર્સિંગ એજન્સી / વર્ગ-૪' : 'e.g., Outsourcing Agency / Class-4') + '" /></div>' +
+            '<div class="field-group"><label class="field-label">' + (isGu ? 'વાર્ષિક CL ક્વોટા' : 'Annual CL Quota') + '</label><input type="number" id="nt-cl" min="0" max="30" step="0.5" class="input-control text-center fin-num" value="' + esc(draft.cl_quota) + '" /></div>' +
+          '</div>' +
+          '<div class="form-grid-2">' +
+            '<div class="field-group"><label class="field-label">' + (isGu ? 'HRPN / કર્મચારી ID (વૈકલ્પિક)' : 'HRPN / Staff ID (Optional)') + '</label><input type="text" id="nt-hrpn" class="input-control fin-num" value="' + esc(draft.hrpn_no) + '" /></div>' +
+            '<div class="field-group"><label class="field-label">' + (isGu ? 'સરનામું / ગામ (વૈકલ્પિક)' : 'Address (Optional)') + '</label><input type="text" id="nt-addr" class="input-control" value="' + esc(draft.address) + '" /></div>' +
+          '</div>' +
+        '</div>';
+
+      const foot =
+        '<button type="button" class="btn btn-outline btn-sm" data-close-modal="1">' + (isGu ? 'રદ કરો' : 'Cancel') + '</button>' +
+        '<button type="button" id="btn-nt-save" class="btn btn-teal btn-sm">💾 ' + (existing ? (isGu ? 'અપડેટ કરો' : 'Update') : (isGu ? 'બિન-શૈક્ષણિક સ્ટાફ સેવ કરો' : 'Save Non-Teaching Staff')) + '</button>';
+
+      global.SS_UI.openModal(
+        existing ? (isGu ? '✏️ બિન-શૈક્ષણિક સ્ટાફ સુધારો' : '✏️ Edit Non-Teaching Staff') : (isGu ? '🛠️ બિન-શૈક્ષણિક સ્ટાફ ઉમેરો' : '🛠️ Add Non-Teaching Staff'),
+        body, foot
+      );
+
+      const roleSel = document.getElementById('nt-role-key');
+      if (roleSel) roleSel.addEventListener('change', function () { syncNtDom(); renderNtModal(); });
+
+      const natSel = document.getElementById('nt-nature');
+      if (natSel && !existing) {
+        natSel.addEventListener('change', function () {
+          syncNtDom();
+          const clEl = document.getElementById('nt-cl');
+          if (clEl) clEl.value = (natSel.value === 'Contract') ? '0' : '12';
+        });
+      }
+
+      document.getElementById('btn-nt-save').addEventListener('click', function () {
+        syncNtDom();
+        if (!draft.name_gu && !draft.name_en) {
+          global.SS_UI.showToast(isGu ? 'કર્મચારીનું નામ દાખલ કરો.' : 'Enter staff name.', 'error');
+          return;
+        }
+        const staffId = draft.id || global.SS_STORE.genUuid();
+        global.SS_STORE.upsertRow('staff', Object.assign({}, existing || {}, {
+          id: staffId,
+          name_en: draft.name_en || draft.name_gu,
+          name_gu: draft.name_gu || draft.name_en,
+          designation_en: draft.designation_en || 'Non-Teaching Staff',
+          designation_gu: draft.designation_gu || 'બિન-શૈક્ષણિક સ્ટાફ',
+          mobile: draft.mobile,
+          gender: draft.gender,
+          hrpn_no: draft.hrpn_no,
+          address: draft.address,
+          appointment_nature: draft.appointment_nature || 'Regular',
+          school_section: 'Non-Teaching',
+          main_subject: draft.duty_note,
+          subject_specialty: draft.duty_note,
+          current_joining_date: draft.current_joining_date || null,
+          joining_date: draft.current_joining_date || null,
+          duty_status: (existing && existing.duty_status) || 'IN_SCHOOL',
+          pay_grade: draft.agency_or_pay,
+          weekly_period_limit: 0,
+          cl_quota: draft.cl_quota,
+          signature_path: existing ? (existing.signature_path || '') : '',
+          is_active: true,
+          sort_order: existing ? (existing.sort_order || 0) : (st.staff || []).length
+        }));
+        global.SS_UI.closeModal();
+        global.SS_UI.showToast(existing ? (isGu ? 'બિન-શૈક્ષણિક સ્ટાફ અપડેટ થયો!' : 'Updated!') : (isGu ? 'બિન-શૈક્ષણિક સ્ટાફ ઉમેરાયો!' : 'Non-teaching staff added!'), 'success');
+        render(rootContainer);
+      });
+    }
+
+    renderNtModal();
   }
 
   /* ---------- 3-TAB ADD / EDIT STAFF SERVICE PROFILE MODAL ---------- */
@@ -983,7 +1209,7 @@
   function renderClassesTab(st, isGu, esc) {
     const { pickBi } = global.SS_I18N;
     const classes = st.classes || [];
-    const staff = st.staff || [];
+    const staff = (st.staff || []).filter(function (t) { return !isNonTeachingStaff(t); });
     const staffMap = {};
     staff.forEach(function (t) { staffMap[t.id] = t; });
 
@@ -1070,7 +1296,7 @@
     const { pickBi } = global.SS_I18N;
     const subjects = st.subjects || [];
     const classes = st.classes || [];
-    const staff = st.staff || [];
+    const staff = (st.staff || []).filter(function (t) { return !isNonTeachingStaff(t); });
     const csm = st.class_subject_map || [];
 
     const subTableHtml = subjects.length
@@ -1405,7 +1631,7 @@
   function renderTimetableTab(st, isGu, esc) {
     const { pickBi } = global.SS_I18N;
     const classes = st.classes || [];
-    const staff = st.staff || [];
+    const staff = (st.staff || []).filter(function (t) { return !isNonTeachingStaff(t); });
     const ttRec = getOrInitTimetableRecord(st);
     const grid = ttRec.grid_data || {};
     const ctx = global.SS_TIMETABLE.buildContext(st);
@@ -2238,14 +2464,29 @@
         if (global.SS_STAFF_JOINING) global.SS_STAFF_JOINING.openJoiningModal(st, b.getAttribute('data-join-staff'), container, function () { render(container); });
       });
     });
+    container.querySelectorAll('[data-stf-cat]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        staffCategoryFilter = b.getAttribute('data-stf-cat') || 'ALL';
+        render(container);
+      });
+    });
+
     ['btn-open-add-staff', 'btn-open-add-staff-empty'].forEach(function (bid) {
       const el = document.getElementById(bid);
       if (el) el.addEventListener('click', function () { openStaffModal(st, '', isGu, container); });
     });
 
+    ['btn-open-add-nt', 'btn-open-add-nt-empty'].forEach(function (bid) {
+      const el = document.getElementById(bid);
+      if (el) el.addEventListener('click', function () { openNonTeachingStaffModal(st, '', isGu, container); });
+    });
+
     container.querySelectorAll('[data-edit-staff]').forEach(function (b) {
       b.addEventListener('click', function () {
-        openStaffModal(st, b.getAttribute('data-edit-staff'), isGu, container);
+        const sid = b.getAttribute('data-edit-staff');
+        const tr = (st.staff || []).find(function (x) { return x.id === sid; });
+        if (tr && isNonTeachingStaff(tr)) openNonTeachingStaffModal(st, sid, isGu, container);
+        else openStaffModal(st, sid, isGu, container);
       });
     });
 
@@ -2631,7 +2872,7 @@
         const subOpts = '<option value="">' + (isGu ? '— ખાલી —' : '— Empty —') + '</option>' +
           (st.subjects || []).map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === curSlot.subject_id ? ' selected' : '') + '>' + esc(pickBi(s.name_en, s.name_gu)) + '</option>'; }).join('');
         const trOpts = '<option value="">' + (isGu ? '— શિક્ષક પસંદ કરો —' : '— Select Teacher —') + '</option>' +
-          (st.staff || []).map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === curSlot.teacher_id ? ' selected' : '') + '>' + esc(pickBi(t.name_en, t.name_gu)) + '</option>'; }).join('');
+          (st.staff || []).filter(function (t) { return !isNonTeachingStaff(t); }).map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === curSlot.teacher_id ? ' selected' : '') + '>' + esc(pickBi(t.name_en, t.name_gu)) + '</option>'; }).join('');
 
         const body =
           '<div class="stack-md">' +
@@ -2696,7 +2937,7 @@
         const grid = rec.grid_data || {};
         const school = st.school || {};
         const ay = school.academic_year || '2026-27';
-        const staffList = (st.staff || []).filter(function (t) { return t.is_active !== false; });
+        const staffList = (st.staff || []).filter(function (t) { return t.is_active !== false && !isNonTeachingStaff(t); });
         const subMap = {}; (st.subjects || []).forEach(function (s) { subMap[s.id] = s; });
         const clsMap = {}; (st.classes || []).forEach(function (c) { clsMap[c.id] = c; });
         const mfDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
