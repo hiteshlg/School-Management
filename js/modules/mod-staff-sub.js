@@ -221,7 +221,7 @@
   ];
 
   function isNonTeachingStaff(tr) {
-    return Boolean(tr && (tr.school_section === 'Non-Teaching' || Number(tr.weekly_period_limit) === 0));
+    return Boolean(tr && (tr.school_section === 'Non-Teaching' || tr.eligibility_exam === 'NON_TEACHING' || Number(tr.weekly_period_limit) === 0));
   }
 
   function matchNonTeachingKey(guTxt, enTxt) {
@@ -644,7 +644,7 @@
           joining_date: draft.current_joining_date || null,
           duty_status: (existing && existing.duty_status) || 'IN_SCHOOL',
           pay_grade: draft.agency_or_pay,
-          weekly_period_limit: 0,
+          weekly_period_limit: 1,
           cl_quota: draft.cl_quota,
           signature_path: existing ? (existing.signature_path || '') : '',
           is_active: true,

@@ -284,7 +284,7 @@
 
   /* ---------- SUB-TAB 1: ROSTER & INLINE ROLL NUMBER EDITOR ---------- */
   function buildRosterHtml(st, snap, gu) {
-    const staff = (st.staff || []).filter(function (t) { return t.is_active !== false && t.school_section !== 'Non-Teaching' && Number(t.weekly_period_limit) !== 0; });
+    const staff = (st.staff || []).filter(function (t) { return t.is_active !== false && t.school_section !== 'Non-Teaching' && t.eligibility_exam !== 'NON_TEACHING' && Number(t.weekly_period_limit) !== 0; });
     const cls = snap.cls;
 
     const dupWarn = !snap.rollCheck.isClean
