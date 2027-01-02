@@ -47,18 +47,19 @@
     const addr = pickBi(school.address_en, school.address_gu, pickBi(school.subtitle_en, school.subtitle_gu, ''));
     const iconH = compact ? (addr ? '58px' : '50px') : (addr ? '68px' : '58px');
     const sImg = saraswatiUrl || cachedSaraswatiDataUrl || './assets/saraswati.png';
+    const sidePad = compact ? '26px' : '22px';
     const leftLogoSlot = logoUrl
       ? '<img src="' + logoUrl + '" style="height:' + iconH + ';width:' + iconH + ';object-fit:contain;flex-shrink:0;" />'
-      : '<div style="width:' + (compact ? '42px' : '48px') + ';flex-shrink:0;"></div>';
+      : '<div style="width:' + iconH + ';flex-shrink:0;"></div>';
     const rightIconSlot = '<img src="' + sImg + '" style="height:' + iconH + ';width:auto;max-width:' + iconH + ';object-fit:contain;flex-shrink:0;" />';
-    return '<div style="display:flex;align-items:flex-start;justify-content:center;gap:' + (compact ? '16px' : '18px') + ';border-bottom:2px solid #1E3A5F;padding-bottom:' + (compact ? '6px' : '9px') + ';margin-bottom:' + (compact ? '7px' : '10px') + ';">' +
+    return '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:24px;border-bottom:2px solid #1E3A5F;padding:0 ' + sidePad + ' ' + (compact ? '6px' : '9px') + ';margin-bottom:' + (compact ? '7px' : '10px') + ';">' +
       leftLogoSlot +
-      '<div style="flex:0 1 auto;text-align:center;">' +
+      '<div style="flex:1;text-align:center;padding:0 10px;">' +
         '<div style="font-size:' + (compact ? '14px' : '16px') + ';font-weight:700;color:#1E3A5F;line-height:1.18;">' + esc(name) + '</div>' +
         (addr ? '<div style="font-size:9.5px;color:#475569;margin-top:1px;">' + esc(addr) + '</div>' : '') +
         '<div style="font-size:9.2px;font-weight:600;color:#334155;margin-top:2px;">UDISE: ' + esc(school.udise_code || '—') +
           (subMeta ? (' &bull; ' + esc(subMeta)) : '') + '</div>' +
-        '<div style="margin-top:4px;display:inline-flex;align-items:center;justify-content:center;padding:3px 13px;border-radius:999px;background:#1E3A5F;color:#FFFFFF;font-size:10.2px;font-weight:700;">' + esc(subtitle) + '</div>' +
+        '<div style="margin-top:4px;display:inline-flex;align-items:center;justify-content:center;padding:3px 13px;border-radius:999px;background:#1E3A5F;color:#FFFFFF;font-size:10.2px;font-weight:700;line-height:1.2;">' + esc(subtitle) + '</div>' +
       '</div>' +
       rightIconSlot +
     '</div>';

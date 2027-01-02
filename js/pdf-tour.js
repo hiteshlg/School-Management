@@ -9,6 +9,17 @@
 
   const STATE_GR_REF = 'ED/Miss/e-file/3/2024/4381/CHH, તા.૨૪/૧૦/૨૦૨૪';
   const COMMISSIONER_REF = 'માધ્ય/ઘ-૩/૨૦૨૪/૧૦૪૧૨-૪૪૭, તા.૨૪/૧૦/૨૦૨૪';
+  const DEFAULT_DEO_REF = 'જિ.શિ.અ. કચેરીના પત્રક્રમાંક: મા.વિ.૩-૪/પ્રવાસ/૨૦૨૪-૨૫/૨૭૦૮૮, તા.૦૯/૧૧/૨૦૨૪';
+  const DEO_8PAGE_IDS = [
+    'forwarding_letter',
+    'parishisht_1',
+    'student_list',
+    'teacher_duties',
+    'cert_parent_consent',
+    'cert_gr_compliance',
+    'cert_fire_safety',
+    'cert_id_cards'
+  ];
 
   const FIRST_AID_ITEMS = [
     'બેન્ડેજ પટ્ટી (Crepe Bandage) અને સ્ટરાઇલ ગોઝ પેડ',
@@ -24,22 +35,22 @@
   ];
 
   const DOC_CATALOG = [
-    { id: 'forwarding_letter',   official: true,  defaultOn: true,  titleGu: '૧. શાળાનો ફોરવર્ડીંગ લેટર (૧૪ મુદ્દાની સારાંશ વિગત)',       titleEn: '1. School Forwarding Letter (14-Point Summary)' },
-    { id: 'parishisht_1',        official: true,  defaultOn: true,  titleGu: '૨. પરિશિષ્ટ-૧ : તા.૨૪/૧૦/૨૦૨૪ મુજબ ૧૯-મુદ્દા ચેકલિસ્ટ',     titleEn: '2. Parishisht-1: 19-Point Approval Checklist' },
-    { id: 'student_list',        official: true,  defaultOn: true,  titleGu: '૩. ભાગ લેનાર વિદ્યાર્થીઓની યાદી (ધોરણવાર સારાંશ + ઉંમર)',   titleEn: '3. Participating Students List (Std Summary + Age)' },
-    { id: 'teacher_duties',      official: true,  defaultOn: true,  titleGu: '૪. શૈક્ષણિક સ્ટાફની વિગત અને ફરજ પત્રક (૧૫:૧ પ્રમાણ)',      titleEn: '4. Escort Staff & Duties Sheet (15:1 Ratio)' },
-    { id: 'cert_parent_consent', official: true,  defaultOn: true,  titleGu: '૫. પ્રમાણપત્ર — વાલી બેઠક અને સંમતિ પત્રક શાળા કક્ષાએ છે',  titleEn: '5. Certificate — Parent Meeting & Consent Collected' },
-    { id: 'cert_gr_compliance',  official: true,  defaultOn: true,  titleGu: '૬. પ્રમાણપત્ર — તા.૨૪/૧૦/૨૦૨૪ ના પરિપત્રના પાલનની બાંહેધરી', titleEn: '6. Certificate — 24/10/2024 GR Compliance' },
-    { id: 'smc_tharaav',         official: true,  defaultOn: true,  titleGu: '૭. SMC / SMDC / શાળા મંડળ ઠરાવ નમૂનો (ઠરાવ બુક ફોર્મેટ)',   titleEn: '7. SMC / SMDC Resolution Copy' },
-    { id: 'route_schedule',      official: true,  defaultOn: true,  titleGu: '૮. શૈક્ષણિક પ્રવાસનો પ્રતિદિન (Day-to-Day) કાર્યક્રમ',       titleEn: '8. Day-to-Day Tour Route Schedule' },
-    { id: 'police_letter',       official: true,  defaultOn: true,  titleGu: '૧૬. સ્થાનિક પોલીસ સ્ટેશનને આગોતરી જાણ પત્ર',                titleEn: '16. Local Police Station Intimation Letter' },
-    { id: 'rto_letter',          official: true,  defaultOn: true,  titleGu: '૧૭. પ્રાદેશિક વાહન વ્યવહાર કચેરી (RTO) ને જાણ પત્ર',        titleEn: '17. Regional Transport Office (RTO) Letter' },
-    { id: 'cert_id_cards',       official: true,  defaultOn: true,  titleGu: '૧૮. પ્રમાણપત્ર — તમામ સ્ટાફ તથા વિદ્યાર્થીઓ પાસે ઓળખકાર્ડ છે', titleEn: '18. Certificate — Staff & Student ID Cards' },
-    { id: 'cert_fire_safety',    official: true,  defaultOn: true,  titleGu: '૧૯. પ્રમાણપત્ર — વાહનમાં ફાયર સેફ્ટીના સાધનો ઉપલબ્ધ છે',     titleEn: '19. Certificate — Bus Fire Safety Equipment' },
-    { id: 'ticket_age_list',     official: false, defaultOn: false, titleGu: 'વૈકલ્પિક: ટિકિટ કાઉન્ટર — ઉંમર મુજબ વિદ્યાર્થી યાદી',        titleEn: 'Optional: Ticket Counter Age-Bracket List' },
-    { id: 'parent_consent',      official: false, defaultOn: false, titleGu: 'વૈકલ્પિક: વાલી સંમતિ અને બાંહેધરી પત્ર (2-Up Prefilled)',     titleEn: 'Optional: 2-Up Prefilled Parent Consent Forms' },
-    { id: 'first_aid_kit',       official: false, defaultOn: false, titleGu: 'વૈકલ્પિક: પ્રાથમિક સારવાર અને ફર્સ્ટ-એઇડ કિટ ચેકલિસ્ટ',      titleEn: 'Optional: First-Aid Kit Checklist' },
-    { id: 'driver_undertaking',  official: false, defaultOn: false, titleGu: 'વૈકલ્પિક: વાહન અને ડ્રાઇવર સુરક્ષા બાંહેધરી પત્રક',           titleEn: 'Optional: Vehicle & Driver Undertaking' }
+    { id: 'forwarding_letter',   official: true,  defaultOn: true,  titleGu: '૧. DEO મંજુરી દરખાસ્ત પત્ર (સત્તાવાર ૧૪-મુદ્દા કોષ્ટક)',         titleEn: '1. DEO Approval Proposal Letter (14-Point Table)' },
+    { id: 'parishisht_1',        official: true,  defaultOn: true,  titleGu: '૨. પરિશિષ્ટ-૧ : ૧૪-મુદ્દા સત્તાવાર ચેકલીસ્ટ (પેજ નં. સાથે)',    titleEn: '2. Parishisht-1: 14-Point Official Checklist' },
+    { id: 'student_list',        official: true,  defaultOn: true,  titleGu: '૩. પ્રવાસમાં જોડાનાર વિદ્યાર્થીઓની યાદી (ધોરણવાર સારાંશ સાથે)', titleEn: '3. Participating Students List (Std Summary)' },
+    { id: 'teacher_duties',      official: true,  defaultOn: true,  titleGu: '૪. પ્રવાસમાં જોડાનાર શૈક્ષણિક સ્ટાફની વિગત (૧૫:૧ પ્રમાણ)',      titleEn: '4. Escort Teaching Staff Sheet (15:1 Ratio)' },
+    { id: 'cert_parent_consent', official: true,  defaultOn: true,  titleGu: '૫. પ્રમાણપત્ર — વાલી બેઠક અને સંમતિપત્રક શાળા કક્ષાએ છે',      titleEn: '5. Certificate — Parent Meeting & Consent' },
+    { id: 'cert_gr_compliance',  official: true,  defaultOn: true,  titleGu: '૬. પ્રમાણપત્ર — તા.૨૪/૧૦/૨૦૨૪ ઠરાવના ચુસ્ત પાલનની બાંહેધરી',  titleEn: '6. Certificate — 24/10/2024 GR Compliance' },
+    { id: 'cert_fire_safety',    official: true,  defaultOn: true,  titleGu: '૭. પ્રમાણપત્ર — વાહનમાં ફાયર સેફ્ટીના સાધનો ઉપલબ્ધ છે',         titleEn: '7. Certificate — Bus Fire Safety Equipment' },
+    { id: 'cert_id_cards',       official: true,  defaultOn: true,  titleGu: '૮. પ્રમાણપત્ર — તમામ સ્ટાફ તથા વિદ્યાર્થીઓ પાસે ઓળખકાર્ડ છે',   titleEn: '8. Certificate — Staff & Student ID Cards' },
+    { id: 'smc_tharaav',         official: true,  defaultOn: true,  titleGu: 'વધારાનું: SMC / SMDC / શાળા મંડળ ઠરાવ નમૂનો',                   titleEn: 'Extra: SMC / SMDC Resolution Copy' },
+    { id: 'route_schedule',      official: true,  defaultOn: true,  titleGu: 'વધારાનું: શૈક્ષણિક પ્રવાસનો પ્રતિદિન (Day-to-Day) કાર્યક્રમ',   titleEn: 'Extra: Day-to-Day Tour Route Schedule' },
+    { id: 'police_letter',       official: true,  defaultOn: true,  titleGu: 'વધારાનું: સ્થાનિક પોલીસ સ્ટેશનને આગોતરી જાણ પત્ર',              titleEn: 'Extra: Local Police Station Intimation Letter' },
+    { id: 'rto_letter',          official: true,  defaultOn: true,  titleGu: 'વધારાનું: પ્રાદેશિક વાહન વ્યવહાર કચેરી (RTO) ને જાણ પત્ર',      titleEn: 'Extra: Regional Transport Office (RTO) Letter' },
+    { id: 'ticket_age_list',     official: false, defaultOn: false, titleGu: 'વૈકલ્પિક: ટિકિટ કાઉન્ટર — ઉંમર મુજબ વિદ્યાર્થી યાદી',           titleEn: 'Optional: Ticket Counter Age-Bracket List' },
+    { id: 'parent_consent',      official: false, defaultOn: false, titleGu: 'વૈકલ્પિક: વાલી સંમતિ અને બાંહેધરી પત્ર (2-Up Prefilled)',       titleEn: 'Optional: 2-Up Prefilled Parent Consent Forms' },
+    { id: 'first_aid_kit',       official: false, defaultOn: false, titleGu: 'વૈકલ્પિક: પ્રાથમિક સારવાર અને ફર્સ્ટ-એઇડ કિટ ચેકલિસ્ટ',        titleEn: 'Optional: First-Aid Kit Checklist' },
+    { id: 'driver_undertaking',  official: false, defaultOn: false, titleGu: 'વૈકલ્પિક: વાહન અને ડ્રાઇવર સુરક્ષા બાંહેધરી પત્રક',              titleEn: 'Optional: Vehicle & Driver Undertaking' }
   ];
 
   function esc(v) { return global.SS_I18N ? global.SS_I18N.esc(v) : String(v == null ? '' : v); }
@@ -120,7 +131,10 @@
   async function loadBranding(school) {
     const logoUrl = (school && school.logo_path && global.SS_PHOTOS) ? await global.SS_PHOTOS.getAssetDataUrl(school.logo_path) : '';
     const signUrl = (school && school.principal_sign_path && global.SS_PHOTOS) ? await global.SS_PHOTOS.getAssetDataUrl(school.principal_sign_path) : '';
-    return { logoUrl: logoUrl, signUrl: signUrl };
+    const saraswatiUrl = (global.SS_OPS_PDF && typeof global.SS_OPS_PDF.getSaraswatiDataUrl === 'function')
+      ? await global.SS_OPS_PDF.getSaraswatiDataUrl()
+      : './assets/saraswati.png';
+    return { logoUrl: logoUrl, signUrl: signUrl, saraswatiUrl: saraswatiUrl };
   }
 
   function letterheadHtml(ctx, showOutward) {
@@ -131,18 +145,24 @@
     const meta = [
       sc.udise_code ? ('UDISE: ' + sc.udise_code) : '',
       sc.gseb_index_no ? ('Index: ' + sc.gseb_index_no) : '',
-      ctx.district ? ('જિલ્લો: ' + ctx.district) : '',
-      ctx.taluka ? ('તાલુકો: ' + ctx.taluka) : ''
+      ctx.taluka ? ('તાલુકો: ' + ctx.taluka) : '',
+      ctx.district ? ('જિલ્લો: ' + ctx.district) : ''
     ].filter(Boolean).join(' &bull; ');
+    const iconH = addr ? '56px' : '48px';
+    const leftLogoSlot = ctx.logoUrl
+      ? '<img src="' + ctx.logoUrl + '" style="height:' + iconH + ';width:' + iconH + ';object-fit:contain;flex-shrink:0;" />'
+      : '<div style="width:' + iconH + ';flex-shrink:0;"></div>';
+    const rightIconSlot = '<img src="' + (ctx.saraswatiUrl || './assets/saraswati.png') + '" style="height:' + iconH + ';width:auto;max-width:' + iconH + ';object-fit:contain;flex-shrink:0;" />';
 
     return (
-      '<div style="display:flex;align-items:center;justify-content:center;gap:12px;border-bottom:2px solid #1E3A5F;padding-bottom:7px;margin-bottom:8px;">' +
-        (ctx.logoUrl ? '<img src="' + ctx.logoUrl + '" style="width:46px;height:46px;object-fit:contain;border:1px solid #CBD5E1;border-radius:8px;padding:2px;" />' : '') +
-        '<div style="flex:1;text-align:center;">' +
-          '<div style="font-size:15.5px;font-weight:700;color:#1E3A5F;line-height:1.22;">' + esc(sName) + '</div>' +
+      '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:22px;border-bottom:2px solid #1E3A5F;padding:0 22px 7px;margin-bottom:8px;">' +
+        leftLogoSlot +
+        '<div style="flex:1;text-align:center;padding:0 10px;">' +
+          '<div style="font-size:15.5px;font-weight:700;color:#1E3A5F;line-height:1.18;">' + esc(sName) + '</div>' +
           (addr ? '<div style="font-size:9.3px;color:#475569;margin-top:2px;">' + esc(addr) + '</div>' : '') +
           (meta ? '<div style="font-size:9.2px;font-weight:600;color:#334155;margin-top:2px;">' + esc(meta) + '</div>' : '') +
         '</div>' +
+        rightIconSlot +
       '</div>' +
       (showOutward
         ? ('<div style="display:flex;justify-content:space-between;font-size:9.6px;font-weight:600;color:#1E293B;margin-bottom:7px;">' +
@@ -183,50 +203,61 @@
       '<div>' + bodyHtml + '</div>' + footerHtml + '</div></div>';
   }
 
-  /* ==================== 1. FORWARDING LETTER (14-POINT SUMMARY) ==================== */
+  /* ==================== 1. FORWARDING LETTER (EXACT 14-POINT DEO PROPOSAL) ==================== */
   function buildForwardingLetter(ctx) {
     const td = ctx.td;
     const pm = ctx.pm;
+    const sc = ctx.school || {};
+    const sName = sc.school_name_gu || sc.school_name_en || '—';
+    const sType = pm.schoolType || 'સરકારી';
     const days = calcDays(ctx.tour.from_date, ctx.tour.to_date);
     const venuesStr = (td.venues || []).join(', ') || ctx.tour.tour_title || '—';
     const conv = ctx.leadStaff;
-    const convStr = conv ? (conv.name + (conv.mobile ? (' (મો. ' + conv.mobile + ')') : '')) : (ctx.school.principal_name_gu || '—');
-    const busStr = ctx.buses.length
-      ? ctx.buses.map(function (b) { return (b.regNo || b.label || 'બસ') + ' — ' + getModeGu(b.mode) + ' (' + toGuDigits(b.capacity || 0) + ' સીટ)'; }).join(' ; ')
+    const convStr = conv ? (conv.name + (conv.mobile ? (' (મો. ' + conv.mobile + ')') : '')) : (sc.principal_name_gu || '—');
+    const princName = sc.principal_name_gu || sc.principal_name_en || '—';
+    const princMob = pm.principalMobile || sc.phone || '';
+    const princStr = princName + (princMob ? (' (મો. ' + princMob + ')') : '');
+    const busTypeStr = ctx.buses.length
+      ? Array.from(new Set(ctx.buses.map(function (b) { return getModeGu(b.mode) + (b.regNo ? (' — ' + b.regNo) : ''); }))).join(' ; ')
+      : 'સરકારી / ખાનગી બસ';
+    const busCapStr = ctx.buses.length
+      ? ctx.buses.map(function (b) { return toGuDigits(b.capacity || 0) + ' સીટ' + (ctx.buses.length > 1 && b.regNo ? (' (' + b.regNo + ')') : ''); }).join(' ; ')
       : '—';
     const addrLines = String(pm.deoAddressee || ('પ્રતિ,\n' + getDefaultAddressee(td.tourScope, ctx.district)))
       .split('\n').map(esc).join('<br/>');
+    const deoRef = pm.deoRefNo || DEFAULT_DEO_REF;
+    const dtStr = 'તા. ' + fmtDateIN(ctx.tour.from_date) + (ctx.tour.to_date && ctx.tour.to_date !== ctx.tour.from_date ? (' થી તા. ' + fmtDateIN(ctx.tour.to_date)) : '');
 
     const rows = [
-      ['૧', 'પ્રવાસનો પ્રકાર અને હેતુ', getScopeGu(td.tourScope) + ' — શૈક્ષણિક પ્રવાસ'],
-      ['૨', 'પ્રવાસનું નામ અને મુલાકાતના સ્થળો', (ctx.tour.tour_title || '—') + (venuesStr ? (' (' + venuesStr + ')') : '')],
-      ['૩', 'પ્રવાસ તારીખ અને કુલ દિવસો', 'તા. ' + fmtDateIN(ctx.tour.from_date) + (ctx.tour.to_date && ctx.tour.to_date !== ctx.tour.from_date ? (' થી ' + fmtDateIN(ctx.tour.to_date)) : '') + ' (કુલ ' + toGuDigits(days) + ' દિવસ)'],
-      ['૪', 'પ્રસ્થાન અને પરત સમય', 'પ્રસ્થાન: ' + (td.departTime || '—') + ' | પરત: ' + (td.returnTime || '—')],
-      ['૫', 'ભાગ લેનાર વિદ્યાર્થી સંખ્યા', 'કુલ ' + toGuDigits(ctx.students.length) + ' (કુમાર: ' + toGuDigits(ctx.boysCount) + ', કન્યા: ' + toGuDigits(ctx.girlsCount) + ')'],
-      ['૬', 'શૈક્ષણિક સ્ટાફ / એસ્કોર્ટ સંખ્યા', 'કુલ ' + toGuDigits(ctx.staff.length) + ' (મહિલા એસ્કોર્ટ: ' + toGuDigits(ctx.femaleStaffCount) + ') — ૧૫:૧ પ્રમાણ'],
-      ['૭', 'પ્રવાસ કન્વીનર (ઇન્ચાર્જ) નામ & મો.', convStr],
-      ['૮', 'વાહન પ્રકાર, નંબર અને ક્ષમતા', busStr],
-      ['૯', 'વાલી બેઠક અને લેખિત સંમતિ', 'હા, બેઠક તા. ' + fmtDateIN(td.parentMeetingDate) + ' — સંમતિ પત્રકો શાળા કક્ષાએ સુરક્ષિત'],
-      ['૧૦', 'જોખમી સ્થળ (બોટિંગ / રોપ-વે વગેરે)', td.riskyVenue === 'yes' ? ('હા — ' + (td.riskyVenueNote || 'વયજૂથ મુજબ સુરક્ષા સાથે')) : 'ના (સુરક્ષિત શૈક્ષણિક સ્થળ)'],
-      ['૧૧', 'SMC / SMDC ઠરાવ વિગત', ctx.gov.short + ' ઠરાવ નં. ' + (pm.smcResNo || '૦૧') + ' (તા. ' + fmtDateIN(pm.smcResDate) + ')'],
-      ['૧૨', 'પોલીસ અને RTO આગોતરી જાણ', 'સ્થાનિક પોલીસ સ્ટેશન અને RTO કચેરીના જાણ પત્રો સામેલ છે'],
-      ['૧૩', 'ઓળખકાર્ડ, ફર્સ્ટ-એઇડ અને ફાયર સેફ્ટી', 'તમામ વિદ્યાર્થી-સ્ટાફ ID કાર્ડ, ફર્સ્ટ-એઇડ કિટ અને વાહન ફાયર સેફ્ટી ઉપલબ્ધ'],
-      ['૧૪', 'તા.૨૪/૧૦/૨૦૨૪ પરિપત્રનું પાલન', 'તમામ શરતો અને સુરક્ષા નિયમોનું ચુસ્ત પાલન કરવાની બાંહેધરી']
+      ['૧',  'શાળાનું નામ', sName],
+      ['૨',  'તાલુકો', (ctx.taluka || '—') + (ctx.district ? (', જિ. ' + ctx.district) : '')],
+      ['૩',  'શાળાનો યુ-ડાયસ કોડ (UDISE)', sc.udise_code || '—'],
+      ['૪',  'શાળાનો પ્રકાર', sType],
+      ['૫',  'પ્રવાસનો પ્રકાર (રાજ્યમાં / રાજ્ય બહાર / વિદેશ)', getScopeGu(td.tourScope)],
+      ['૬',  'પ્રવાસની તારીખ', dtStr],
+      ['૭',  'પ્રવાસના કુલ દિવસો', toGuDigits(days) + ' દિવસ'],
+      ['૮',  'પ્રવાસના સ્થળો', venuesStr],
+      ['૯',  'પ્રવાસ કન્વીનરનું નામ, મોબાઈલ નંબર', convStr],
+      ['૧૦', 'આચાર્યનું નામ, મોબાઈલ નંબર', princStr],
+      ['૧૧', 'પ્રવાસમાં જનાર બાળકોની સંખ્યા', 'કુલ ' + toGuDigits(ctx.students.length) + ' (કુમાર: ' + toGuDigits(ctx.boysCount) + ', કન્યા: ' + toGuDigits(ctx.girlsCount) + ')'],
+      ['૧૨', 'પ્રવાસમાં જનાર શિક્ષકોની સંખ્યા', 'કુલ ' + toGuDigits(ctx.staff.length) + (ctx.femaleStaffCount > 0 ? (' (મહિલા એસ્કોર્ટ: ' + toGuDigits(ctx.femaleStaffCount) + ')') : '')],
+      ['૧૩', 'પ્રવાસમાં કરેલ બસ (સરકારી / ખાનગી)', busTypeStr],
+      ['૧૪', 'પ્રવાસમાં જનાર બસની સીટીંગ કેપેસીટી', busCapStr]
     ];
 
     const body =
       letterheadHtml(ctx, true) +
-      docBannerHtml('શૈક્ષણિક પ્રવાસની પૂર્વ મંજૂરી મેળવવા બાબત (ફોરવર્ડીંગ લેટર)') +
-      '<div style="font-size:10.3px;font-weight:600;line-height:1.45;margin-bottom:7px;">' + addrLines + '</div>' +
-      '<div style="font-size:10px;line-height:1.45;margin-bottom:7px;">' +
-        '<strong>વિષય :</strong> શાળાના શૈક્ષણિક પ્રવાસ ("' + esc(ctx.tour.tour_title || '—') + '") ની પૂર્વ મંજૂરી મળવા બાબત.<br/>' +
-        '<strong>સંદર્ભ :</strong> (૧) શિક્ષણ વિભાગ ઠરાવ ક્રમાંક: ' + STATE_GR_REF + ' &nbsp; (૨) કમિશ્નરશ્રી પરિપત્ર: ' + COMMISSIONER_REF +
+      '<div style="font-size:10.3px;font-weight:600;line-height:1.42;margin-bottom:6px;">' + addrLines + '</div>' +
+      '<div style="font-size:10px;line-height:1.45;margin-bottom:6px;padding:6px 10px;background:#F8FAFC;border-left:3px solid #1E3A5F;border-radius:4px;">' +
+        '<div><strong>વિષય :</strong> શૈક્ષણિક પ્રવાસની મંજુરી આપવા બાબત.</div>' +
+        '<div><strong>સંદર્ભ :</strong> (૧) ' + esc(deoRef) + ' &nbsp;|&nbsp; (૨) શિ.વિ. ઠરાવ: ' + STATE_GR_REF + '</div>' +
       '</div>' +
-      '<p style="font-size:9.8px;line-height:1.45;margin:0 0 7px;">મહોદયશ્રી, ઉપરોક્ત વિષય અને સંદર્ભ અન્વયે અમારી શાળાના વિદ્યાર્થીઓ માટે આયોજિત શૈક્ષણિક પ્રવાસની સંપૂર્ણ દરખાસ્ત નીચેની ૧૪ મુદ્દાની વિગતો તથા ૧૯-મુદ્દા પરિશિષ્ટ-૧ સહિત આપશ્રીની પૂર્વ મંજૂરી અર્થે સવિનય સાદર રજૂ કરીએ છીએ:</p>' +
+      '<div style="font-size:10px;font-weight:600;margin-bottom:3px;">મે. સાહેબશ્રી,</div>' +
+      '<p style="font-size:9.8px;line-height:1.45;text-align:justify;text-indent:24px;margin:0 0 7px;">સવિનય ઉપરોક્ત વિષયના અનુસંધાને જણાવવાનું કે, શૈક્ષણિક પ્રવાસમાં જવા અંગેની અમારી શાળાની નીચેની વિગતે નિયત નમુનાની દરખાસ્ત આ સાથે સામેલ રાખી સાદર કરવામાં આવે છે. જે ધ્યાને લઈ સદર પ્રવાસમાં જવા અંગેની મંજુરી આપવા આપ સાહેબશ્રીને નમ્ર વિનંતી છે.</p>' +
       '<table class="pdf-table"><thead><tr style="background:#EEF4FA;">' +
         '<th style="width:7%;">' + cell('ક્રમ', '', 'font-size:9px;font-weight:700;') + '</th>' +
-        '<th style="width:36%;">' + cell('વિગત', 'pdf-cell-left', 'font-size:9px;font-weight:700;') + '</th>' +
-        '<th style="width:57%;">' + cell('શાળાની માહિતી', 'pdf-cell-left', 'font-size:9px;font-weight:700;') + '</th>' +
+        '<th style="width:41%;">' + cell('વિગત', 'pdf-cell-left', 'font-size:9px;font-weight:700;') + '</th>' +
+        '<th style="width:52%;">' + cell('માહિતી', 'pdf-cell-left', 'font-size:9px;font-weight:700;') + '</th>' +
       '</tr></thead><tbody>' +
       rows.map(function (r) {
         return '<tr>' +
@@ -235,9 +266,10 @@
           '<td>' + cell(esc(r[2]), 'pdf-cell-left', 'font-size:8.6px;padding:3px 6px;') + '</td>' +
         '</tr>';
       }).join('') +
-      '</tbody></table>';
+      '</tbody></table>' +
+      '<div style="font-size:9.6px;margin-top:6px;"><strong>બિડાણ :</strong> નિયત નમુનાની દરખાસ્ત (પરિશિષ્ટ-૧, વિદ્યાર્થી યાદી, સ્ટાફ યાદી અને તમામ પ્રમાણપત્રો).</div>';
 
-    return [{ label: '૧. ફોરવર્ડીંગ લેટર', body: body, leftSign: 'પ્રવાસ કન્વીનર સહી' }];
+    return [{ label: '૧. DEO દરખાસ્ત પત્ર', body: body, leftSign: 'પ્રવાસ કન્વીનર સહી' }];
   }
 
   /* ==================== 2. PARISHISHT-1 (19-POINT CHECKLIST) ==================== */
@@ -260,7 +292,7 @@
       ['૫', 'મુલાકાતનું સ્થળ જોખમી છે કે કેમ? (એડવેન્ચર, રોપ-વે, બોટિંગ વગેરે)', riskyDetail, fmtRangeGu(pr.route_schedule)],
       ['૬', 'શૈક્ષણિક પ્રવાસ આયોજન અંતર્ગત SMC / SMDC / શાળા મંડળનો ઠરાવ', ctx.gov.short + ' ઠરાવ નં. ' + (pm.smcResNo || '૦૧'), fmtRangeGu(pr.smc_tharaav)],
       ['૭', 'પ્રવાસમાં જવા માટેનો વાહનનો પ્રકાર (સરકારી બસ, ખાનગી બસ, રેલવે વગેરે)', busModes, 'સામેલ'],
-      ['૮', 'ખાનગી બસ હોય તો RC બુક, RTO પરમીટ, વીમો, ફિટનેસ, PUC ની પ્રમાણિત નકલો', (ctx.buses.length ? 'પ્રમાણિત નકલો જોડવી' : '—') + (pucDates ? (' (PUC: ' + pucDates + ')') : ''), 'બિડાણ'],
+      ['૮', 'ટ્રાવેલ્સ (ખાનગી) હોય તો આચાર્યના સહી-સિક્કા સહિત: ૧. આર.સી.બુક, ૨. આર.ટી.ઓ. બસ પરમીટ, ૩. વાહનના વીમાની નકલ, ૪. ફિટનેસ સર્ટીફીકેટ, ૫. પી.યુ.સી. (અપડેટ તારીખ)', (ctx.buses.length ? 'પ્રમાણિત નકલો સામેલ' : '—') + (pucDates ? (' (PUC: ' + pucDates + ')') : ''), 'બિડાણ'],
       ['૯', 'પ્રવાસની આગોતરી જાણ સ્થાનિક પોલીસ સ્ટેશનને કર્યા બદલ પત્ર / પહોંચ', pr.police_letter ? 'પત્ર સામેલ છે' : 'બાકી', fmtRangeGu(pr.police_letter)],
       ['૧૦', 'પ્રવાસની આગોતરી જાણ સ્થાનિક RTO કચેરીને કર્યા બદલ પત્ર / પહોંચ', pr.rto_letter ? 'પત્ર સામેલ છે' : 'બાકી', fmtRangeGu(pr.rto_letter)],
       ['૧૧', 'ડ્રાઇવર અધિકૃત ડ્રાઇવિંગ લાયસન્સ તથા બેઝ ધરાવે છે (પ્રમાણિત નકલ)', driverInfo || 'પ્રમાણિત નકલ જોડવી', fmtRangeGu(pr.driver_undertaking)],
@@ -271,10 +303,10 @@
 
     const body =
       letterheadHtml(ctx, false) +
-      docBannerHtml('પરિશિષ્ટ - ૧ : શૈક્ષણિક પ્રવાસ દરખાસ્ત ચેકલિસ્ટ (તા.૨૪/૧૦/૨૦૨૪)') +
+      docBannerHtml('પરિશિષ્ટ - ૧ : શૈક્ષણિક પ્રવાસ દરખાસ્ત ચેકલીસ્ટ') +
       '<table class="pdf-table"><thead><tr style="background:#EEF4FA;">' +
         '<th style="width:6%;">' + cell('ક્રમ', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
-        '<th style="width:56%;">' + cell('ચેકલિસ્ટ વિગત (૧૯-મુદ્દા ફાઈલ મુજબ)', 'pdf-cell-left', 'font-size:8.8px;font-weight:700;') + '</th>' +
+        '<th style="width:56%;">' + cell('ચેકલીસ્ટ', 'pdf-cell-left', 'font-size:8.8px;font-weight:700;') + '</th>' +
         '<th style="width:27%;">' + cell('વિગત / સ્થિતિ', 'pdf-cell-left', 'font-size:8.8px;font-weight:700;') + '</th>' +
         '<th style="width:11%;">' + cell('પેજ નં.', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
       '</tr></thead><tbody>' +
@@ -340,30 +372,29 @@
       const startNo = running;
       running += ch.length;
       const trHtml = ch.length ? ch.map(function (s, i) {
-        const ageTxt = s.age != null ? (toGuDigits(s.age) + ' વ.') : '—';
         return '<tr>' +
-          '<td>' + cell(toGuDigits(startNo + i + 1), '', 'font-size:8.4px;font-weight:700;padding:3px;') + '</td>' +
-          '<td>' + cell(esc(s.grNo || '—'), '', 'font-size:8.4px;padding:3px;') + '</td>' +
-          '<td>' + cell('<strong>' + esc(s.name) + '</strong>', 'pdf-cell-left', 'font-size:8.5px;padding:3px 5px;') + '</td>' +
-          '<td>' + cell(esc(s.std + (s.div ? ('-' + s.div) : '')), '', 'font-size:8.3px;padding:3px;') + '</td>' +
-          '<td>' + cell(s.gender === 'Girl' ? 'કન્યા' : 'કુમાર', '', 'font-size:8.3px;padding:3px;') + '</td>' +
-          '<td>' + cell(esc(fmtDateIN(s.dob)) + ' (' + ageTxt + ')', '', 'font-size:8px;padding:3px;') + '</td>' +
-          '<td>' + cell(esc(s.parentMobile || '—'), '', 'font-size:8.3px;padding:3px;') + '</td>' +
+          '<td>' + cell(toGuDigits(startNo + i + 1), '', 'font-size:8.8px;font-weight:700;padding:3.5px;') + '</td>' +
+          '<td>' + cell('<strong>' + esc(s.name) + '</strong>', 'pdf-cell-left', 'font-size:9px;padding:3.5px 6px;') + '</td>' +
+          '<td>' + cell(s.gender === 'Girl' ? 'કન્યા' : 'કુમાર', '', 'font-size:8.8px;padding:3.5px;') + '</td>' +
+          '<td>' + cell(esc(s.grNo || '—'), '', 'font-size:8.8px;padding:3.5px;') + '</td>' +
+          '<td>' + cell('ધોરણ ' + esc(s.std + (s.div ? ('-' + s.div) : '')), '', 'font-size:8.8px;padding:3.5px;') + '</td>' +
         '</tr>';
-      }).join('') : '<tr><td colspan="7">' + cell('કોઈ વિદ્યાર્થી પસંદ કરેલ નથી.', '', 'color:#64748B;padding:12px;') + '</td></tr>';
+      }).join('') : '<tr><td colspan="5">' + cell('કોઈ વિદ્યાર્થી પસંદ કરેલ નથી.', '', 'color:#64748B;padding:12px;') + '</td></tr>';
 
       const body =
         letterheadHtml(ctx, false) +
-        docBannerHtml('પ્રવાસમાં ભાગ લેનાર વિદ્યાર્થીઓની યાદી — ' + (ctx.tour.tour_title || '') + (chunks.length > 1 ? (' (ભાગ ' + toGuDigits(idx + 1) + '/' + toGuDigits(chunks.length) + ')') : '')) +
+        docBannerHtml('શૈક્ષણિક પ્રવાસમાં જોડાનાર વિદ્યાર્થીઓની યાદી દર્શાવતું પત્રક' + (chunks.length > 1 ? (' (ભાગ ' + toGuDigits(idx + 1) + '/' + toGuDigits(chunks.length) + ')') : '')) +
+        '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:5px 10px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:7px;font-size:9.2px;font-weight:600;color:#1E3A5F;margin-bottom:7px;">' +
+          '<span>શાળાનો પ્રકાર: <strong>' + esc((ctx.pm && ctx.pm.schoolType) || 'સરકારી') + '</strong></span>' +
+          '<span>પ્રવાસ: <strong>' + esc(ctx.tour.tour_title || '—') + '</strong> (' + esc(fmtDateIN(ctx.tour.from_date)) + ')</span>' +
+        '</div>' +
         (idx === 0 ? summaryHtml : '') +
         '<table class="pdf-table"><thead><tr style="background:#EEF4FA;">' +
-          '<th style="width:6%;">' + cell('ક્રમ', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
-          '<th style="width:9%;">' + cell('GR નં.', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
-          '<th style="width:33%;">' + cell('વિદ્યાર્થીનું પૂરું નામ', 'pdf-cell-left', 'font-size:8.5px;font-weight:700;') + '</th>' +
-          '<th style="width:10%;">' + cell('ધો.-વર્ગ', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
-          '<th style="width:9%;">' + cell('જાતિ', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
-          '<th style="width:18%;">' + cell('જન્મ તા. (ઉંમર)', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
-          '<th style="width:15%;">' + cell('વાલી મોબાઈલ', '', 'font-size:8.5px;font-weight:700;') + '</th>' +
+          '<th style="width:8%;">' + cell('ક્રમ', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
+          '<th style="width:46%;">' + cell('વિદ્યાર્થીનું નામ', 'pdf-cell-left', 'font-size:8.8px;font-weight:700;') + '</th>' +
+          '<th style="width:15%;">' + cell('કુમાર-કન્યા', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
+          '<th style="width:15%;">' + cell('જી.આર.નંબર', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
+          '<th style="width:16%;">' + cell('ધોરણ', '', 'font-size:8.8px;font-weight:700;') + '</th>' +
         '</tr></thead><tbody>' + trHtml + '</tbody></table>';
 
       return { label: '૩. વિદ્યાર્થી યાદી (' + (idx + 1) + ')', body: body, leftSign: 'પ્રવાસ કન્વીનર સહી' };
@@ -387,22 +418,27 @@
       '</tr>';
     }).join('') : '<tr><td colspan="8">' + cell('કોઈ એસ્કોર્ટ સ્ટાફ ઉમેરેલ નથી.', '', 'color:#64748B;padding:12px;') + '</td></tr>';
 
+    const conv = ctx.leadStaff;
     const body =
       letterheadHtml(ctx, false) +
-      docBannerHtml('પ્રવાસમાં સાથે જોડાનાર શૈક્ષણિક સ્ટાફની વિગત અને ફરજ પત્રક') +
-      '<div style="padding:6px 10px;border:1px solid #CBD5E1;border-radius:7px;background:#F8FAFC;font-size:9.3px;font-weight:600;color:#1E3A5F;margin-bottom:9px;">' +
-        'પ્રવાસ: <strong>' + esc(ctx.tour.tour_title || '—') + '</strong> &bull; કુલ વિદ્યાર્થી: <strong>' + toGuDigits(ctx.students.length) + '</strong> &bull; કુલ સ્ટાફ: <strong>' + toGuDigits(ctx.staff.length) + '</strong> (મહિલા એસ્કોર્ટ: <strong>' + toGuDigits(ctx.femaleStaffCount) + '</strong>) &bull; નિયમ: ૧૫:૧ પ્રમાણ' +
+      docBannerHtml('શૈક્ષણિક પ્રવાસમાં જોડાનાર શૈક્ષણિક સ્ટાફની વિગત દર્શાવતું પત્રક') +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:7px 11px;border:1px solid #CBD5E1;border-radius:7px;background:#F8FAFC;font-size:9.3px;color:#1E3A5F;margin-bottom:9px;">' +
+        '<div>શાળાનો પ્રકાર: <strong>' + esc((ctx.pm && ctx.pm.schoolType) || 'સરકારી') + '</strong></div>' +
+        '<div>તાલુકો / જિલ્લો: <strong>' + esc([ctx.taluka, ctx.district].filter(Boolean).join(', ') || '—') + '</strong></div>' +
+        '<div>પ્રવાસ કન્વીનરનું નામ: <strong>' + esc((conv && conv.name) || ctx.school.principal_name_gu || '—') + '</strong></div>' +
+        '<div>કન્વીનર મોબાઈલ નં.: <strong>' + esc((conv && conv.mobile) || (ctx.pm && ctx.pm.principalMobile) || '—') + '</strong></div>' +
       '</div>' +
       '<table class="pdf-table"><thead><tr style="background:#EEF4FA;">' +
         '<th style="width:5%;">' + cell('ક્રમ', '', 'font-size:8.6px;font-weight:700;') + '</th>' +
-        '<th style="width:23%;">' + cell('શિક્ષક / સ્ટાફનું નામ', 'pdf-cell-left', 'font-size:8.6px;font-weight:700;') + '</th>' +
+        '<th style="width:23%;">' + cell('સ્ટાફ કર્મચારીનું નામ', 'pdf-cell-left', 'font-size:8.6px;font-weight:700;') + '</th>' +
         '<th style="width:13%;">' + cell('હોદ્દો', '', 'font-size:8.6px;font-weight:700;') + '</th>' +
         '<th style="width:8%;">' + cell('જાતિ', '', 'font-size:8.6px;font-weight:700;') + '</th>' +
         '<th style="width:17%;">' + cell('પ્રવાસ ફરજ / જવાબદારી', 'pdf-cell-left', 'font-size:8.6px;font-weight:700;') + '</th>' +
         '<th style="width:11%;">' + cell('બસ નં.', '', 'font-size:8.6px;font-weight:700;') + '</th>' +
         '<th style="width:12%;">' + cell('મોબાઈલ નં.', '', 'font-size:8.6px;font-weight:700;') + '</th>' +
         '<th style="width:11%;">' + cell('સહી', '', 'font-size:8.6px;font-weight:700;') + '</th>' +
-      '</tr></thead><tbody>' + rows + '</tbody></table>';
+      '</tr></thead><tbody>' + rows + '</tbody></table>' +
+      '<div style="margin-top:8px;font-size:9.5px;font-weight:700;color:#1E3A5F;">નોંધ :- ૧૫ વિદ્યાર્થી દીઠ ૧ શૈક્ષણિક સ્ટાફ (કુલ વિદ્યાર્થી: ' + toGuDigits(ctx.students.length) + ' | સાથે રહેલ સ્ટાફ: ' + toGuDigits(ctx.staff.length) + ').</div>';
 
     return [{ label: '૪. સ્ટાફ ફરજ પત્રક', body: body, leftSign: 'પ્રવાસ કન્વીનર સહી' }];
   }
@@ -410,25 +446,23 @@
   /* ==================== 5, 6, 18, 19. SEPARATE OFFICIAL CERTIFICATES ==================== */
   function buildCertPage(ctx, title, subTitle, bodyHtml, metaLines) {
     const body =
-      '<div style="border:2px solid #1E3A5F;border-radius:12px;padding:18px 20px;min-height:840px;display:flex;flex-direction:column;justify-content:space-between;">' +
-        '<div>' +
-          letterheadHtml(ctx, false) +
-          '<div style="text-align:center;margin:20px 0 6px;font-size:21px;font-weight:700;color:#1E3A5F;letter-spacing:1px;">પ્રમાણપત્ર</div>' +
-          '<div style="text-align:center;font-size:11px;font-weight:600;color:#0F766E;margin-bottom:22px;">' + esc(subTitle) + '</div>' +
-          '<p style="font-size:12.5px;line-height:1.95;text-align:justify;color:#0F172A;text-indent:36px;margin:0 0 22px;">' + bodyHtml + '</p>' +
-          '<div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;padding:10px 14px;font-size:10.5px;line-height:1.7;color:#1E293B;">' +
-            metaLines.map(function (l) { return '<div>' + l + '</div>'; }).join('') +
-          '</div>' +
+      '<div style="border:2px solid #1E3A5F;border-radius:12px;padding:22px 24px;display:flex;flex-direction:column;justify-content:flex-start;">' +
+        letterheadHtml(ctx, false) +
+        '<div style="text-align:center;margin:22px 0 6px;font-size:21px;font-weight:700;color:#1E3A5F;letter-spacing:1px;">પ્રમાણપત્ર</div>' +
+        '<div style="text-align:center;font-size:11px;font-weight:600;color:#0F766E;margin-bottom:20px;">' + esc(subTitle) + '</div>' +
+        '<p style="font-size:12.5px;line-height:1.95;text-align:justify;color:#0F172A;text-indent:36px;margin:0 0 20px;">' + bodyHtml + '</p>' +
+        '<div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:8px;padding:10px 14px;font-size:10.5px;line-height:1.7;color:#1E293B;">' +
+          metaLines.map(function (l) { return '<div>' + l + '</div>'; }).join('') +
         '</div>' +
-        '<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:14px;padding-top:16px;">' +
-          '<div style="font-size:11px;line-height:1.7;">' +
+        '<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin-top:46px;padding-top:16px;border-top:1px dashed #CBD5E1;">' +
+          '<div style="font-size:11px;line-height:1.75;">' +
             '<div><strong>સ્થળ :</strong> ' + esc(ctx.taluka || ctx.district || '________') + '</div>' +
             '<div><strong>તારીખ :</strong> ' + esc(fmtDateIN(ctx.pm.outwardDate)) + '</div>' +
           '</div>' +
-          '<div style="width:76px;height:76px;border:1.5px dashed #94A3B8;border-radius:50%;display:flex;align-items:center;justify-content:center;text-align:center;font-size:9px;color:#64748B;font-weight:600;">શાળાનો<br/>રાઉન્ડ સીલ</div>' +
+          '<div style="width:76px;height:76px;border:1.5px dashed #94A3B8;border-radius:50%;display:flex;align-items:center;justify-content:center;text-align:center;font-size:9px;color:#64748B;font-weight:600;line-height:1.3;">શાળાનો<br/>રાઉન્ડ સીલ</div>' +
           '<div style="text-align:center;min-width:190px;">' +
-            '<div style="height:34px;display:flex;align-items:center;justify-content:center;">' +
-              (ctx.signUrl ? '<img src="' + ctx.signUrl + '" style="max-height:30px;max-width:120px;object-fit:contain;" />' : '') +
+            '<div style="height:36px;display:flex;align-items:center;justify-content:center;">' +
+              (ctx.signUrl ? '<img src="' + ctx.signUrl + '" style="max-height:32px;max-width:120px;object-fit:contain;" />' : '') +
             '</div>' +
             '<div style="border-top:1px solid #334155;padding-top:4px;font-size:10.5px;font-weight:700;color:#1E3A5F;">' + esc(ctx.school.principal_desig_gu || 'આચાર્યશ્રી સહી સિક્કો') + '</div>' +
             '<div style="font-size:9.5px;color:#475569;">' + esc(ctx.school.principal_name_gu || ctx.school.principal_name_en || '') + '</div>' +
@@ -736,6 +770,7 @@
       gov: getGovBody(pm.govBodyType || 'smc'),
       logoUrl: brand.logoUrl,
       signUrl: brand.signUrl,
+      saraswatiUrl: brand.saraswatiUrl,
       students: resolved.students || [],
       boysCount: resolved.boysCount || 0,
       girlsCount: resolved.girlsCount || 0,
@@ -862,7 +897,8 @@
       district: tour.district || '',
       taluka: (tour.tour_data && tour.tour_data.taluka) || '',
       logoUrl: brand.logoUrl,
-      signUrl: brand.signUrl
+      signUrl: brand.signUrl,
+      saraswatiUrl: brand.saraswatiUrl
     };
 
     let boys = 0, girls = 0, tchs = 0;
@@ -1537,7 +1573,8 @@
       district: tour.district || td.district || '',
       taluka: td.taluka || '',
       logoUrl: brand.logoUrl,
-      signUrl: brand.signUrl
+      signUrl: brand.signUrl,
+      saraswatiUrl: brand.saraswatiUrl
     };
 
     const fmtRs = function (n) { return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN'); };
@@ -1650,8 +1687,68 @@
     await global.SS_PDF.renderPagesToPdf(pages, fname, { orientation: 'portrait' });
   }
 
+  /* ==================== INDIVIDUAL STUDENT TRIP INFO CARD PNG ==================== */
+  async function downloadStudentTripCardPng(stu, sl, buddy, tour, res, st) {
+    if (typeof global.html2canvas !== 'function') {
+      if (global.SS_UI) global.SS_UI.showToast('PNG એન્જિન લોડ થયું નથી.', 'error');
+      return;
+    }
+    const sc = (st && st.school) || {};
+    const td = (tour && tour.tour_data) || {};
+    const sName = sc.school_name_gu || sc.school_name_en || 'શાળા પ્રવાસ';
+    const brand = await loadBranding(sc);
+    const stage = document.getElementById('pdf-render-stage');
+    if (!stage) return;
+
+    const cardEl = document.createElement('div');
+    cardEl.style.cssText = 'width:460px;background:#FFFFFF;border:2.5px solid #1E3A5F;border-radius:16px;overflow:hidden;font-family:"Anek Gujarati","Plus Jakarta Sans",sans-serif;color:#0F172A;';
+    cardEl.innerHTML =
+      '<div style="background:linear-gradient(135deg,#1E3A5F 0%,#0F766E 100%);color:#FFFFFF;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;">' +
+        (brand.logoUrl ? '<img src="' + brand.logoUrl + '" style="width:38px;height:38px;object-fit:contain;background:#FFF;border-radius:8px;padding:2px;" />' : '<span style="font-size:24px;">🚌</span>') +
+        '<div style="flex:1;text-align:center;">' +
+          '<div style="font-size:14.5px;font-weight:700;line-height:1.2;">' + esc(sName) + '</div>' +
+          '<div style="font-size:11px;color:#CCFBF1;margin-top:2px;">શૈક્ષણિક પ્રવાસ માહિતી કાર્ડ</div>' +
+        '</div>' +
+        '<img src="' + (brand.saraswatiUrl || './assets/saraswati.png') + '" style="width:34px;height:38px;object-fit:contain;" />' +
+      '</div>' +
+      '<div style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;">' +
+        '<div style="font-size:15px;font-weight:700;color:#1E3A5F;text-align:center;">' + esc(stu.name) + '</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:10px;padding:10px;">' +
+          '<div><strong>ધોરણ:</strong> ' + esc(stu.std + (stu.div ? ('-' + stu.div) : '')) + '</div>' +
+          '<div><strong>GR નં.:</strong> ' + esc(stu.grNo || '—') + '</div>' +
+          '<div><strong>બસ નં.:</strong> ' + esc((sl && sl.busReg) || '—') + '</div>' +
+          '<div><strong>સીટ નં.:</strong> <span style="color:#0F766E;font-weight:700;">' + (sl && sl.seatNo ? toGuDigits(sl.seatNo) : '—') + '</span></div>' +
+          '<div style="grid-column:1 / -1;"><strong>જોડીદાર:</strong> ' + esc(buddy ? buddy.name : '—') + '</div>' +
+        '</div>' +
+        '<div style="background:#F0FDFA;border:1px solid #99F6E4;border-radius:10px;padding:9px 11px;font-size:11.8px;line-height:1.55;">' +
+          '<div><strong>પ્રવાસ:</strong> ' + esc(tour.tour_title || '—') + '</div>' +
+          '<div><strong>તારીખ:</strong> ' + esc(fmtDateIN(tour.from_date)) + ' &bull; <strong>સમય:</strong> ' + esc(td.departTime || '—') + ' → ' + esc(td.returnTime || '—') + '</div>' +
+          '<div><strong>સ્થળ:</strong> ' + esc((td.venues || []).join(', ') || '—') + '</div>' +
+        '</div>' +
+        (res.leadStaff && res.leadStaff.mobile
+          ? ('<div style="text-align:center;font-size:11.5px;font-weight:700;color:#1E3A5F;padding-top:4px;border-top:1px dashed #CBD5E1;">📞 કન્વીનર: ' + esc(res.leadStaff.name) + ' (' + esc(res.leadStaff.mobile) + ')</div>')
+          : '') +
+      '</div>';
+
+    stage.innerHTML = '';
+    stage.appendChild(cardEl);
+    try {
+      const canvas = await global.html2canvas(cardEl, { scale: 2, backgroundColor: '#FFFFFF', useCORS: true });
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = 'Tour_Card_' + (global.SS_PDF ? global.SS_PDF.cleanFilename(stu.name) : 'Student') + '.png';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } finally {
+      stage.innerHTML = '';
+    }
+  }
+
   global.SS_TOUR_PDF = {
     DOC_CATALOG: DOC_CATALOG,
+    DEO_8PAGE_IDS: DEO_8PAGE_IDS,
+    DEFAULT_DEO_REF: DEFAULT_DEO_REF,
     STATE_GR_REF: STATE_GR_REF,
     calcAgeYears: calcAgeYears,
     calcDays: calcDays,
@@ -1669,6 +1766,7 @@
     exportSeatStickersPdf: exportSeatStickersPdf,
     exportStudentIdCardsPdf: exportStudentIdCardsPdf,
     exportStaffDriverIdCardsPdf: exportStaffDriverIdCardsPdf,
-    exportCompletionPackPdf: exportCompletionPackPdf
+    exportCompletionPackPdf: exportCompletionPackPdf,
+    downloadStudentTripCardPng: downloadStudentTripCardPng
   };
 })(window);

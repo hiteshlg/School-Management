@@ -122,10 +122,14 @@
     return grid;
   }
 
+  function isNonTeachingStaff(t) {
+    return Boolean(t && (t.school_section === 'Non-Teaching' || Number(t.weekly_period_limit) === 0));
+  }
+
   function buildContext(st) {
     const classes = (st.classes || []).slice();
     const subjects = (st.subjects || []).slice();
-    const staff = (st.staff || []).filter(function (x) { return x.is_active !== false; });
+    const staff = (st.staff || []).filter(function (x) { return x.is_active !== false && !isNonTeachingStaff(x); });
     const csm = (st.class_subject_map || []).slice();
 
     const subById = {};
@@ -774,6 +778,7 @@
   }
 
   global.SS_TIMETABLE = {
+    isNonTeachingStaff,
     DAYS_CONFIG,
     createDefaultTimingConfig,
     getSubjectBg,
