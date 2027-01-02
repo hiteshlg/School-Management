@@ -413,9 +413,27 @@
               const res = await client.from('schools').upsert(payload, { onConflict: 'school_id' });
               if (res.error) throw res.error;
             } else if (op.type === 'upsert') {
-              const row = Object.assign({}, op.row, { school_id: activeSchoolId });
-              delete row._localOnly;
+              const row = sanitizeRowForCloud(op.table, Object.assign({}, op.row, { school_id: activeSchoolId }));
+              if (op.table === 'staff' && state && Array.isArray(state.staff)) {
+                const sIdx = state.staff.findIndex(function (r) { return r.id === row.id; });
+                if (sIdx >= 0 && state.staff[sIdx].weekly_period_limit !== row.weekly_period_limit) {
+                  state.staff[sIdx] = Object.assign({}, state.staff[sIdx], { weekly_period_limit: row.weekly_period_limit });
+                }
+              }
               let res = await client.from(op.table).upsert(row, { onConflict: 'id' });
+
+              // Fallback if DB has a legacy CHECK constraint on staff.school_section
+              if (res.error && op.table === 'staff' && String(res.error.message || '').toLowerCase().indexOf('school_section') !== -1 && row.school_section === 'Non-Teaching') {
+                const fallbackRow = Object.assign({}, row, { school_section: 'Admin', eligibility_exam: 'NON_TEACHING' });
+                const retrySec = await client.from('staff').upsert(fallbackRow, { onConflict: 'id' });
+                if (!retrySec.error) {
+                  if (state && Array.isArray(state.staff)) {
+                    const sIdx2 = state.staff.findIndex(function (r) { return r.id === fallbackRow.id; });
+                    if (sIdx2 >= 0) state.staff[sIdx2] = Object.assign({}, state.staff[sIdx2], { school_section: 'Admin', eligibility_exam: 'NON_TEACHING' });
+                  }
+                  res = retrySec;
+                }
+              }
 
               // Automatic fallback when a row already exists under a natural UNIQUE key with a different UUID
               if (res.error && isUniqueViolationErr(res.error) && NATURAL_CONFLICT_KEYS[op.table]) {
@@ -492,6 +510,25 @@
     }
   }
 
+  function sanitizeRowForCloud(table, rowObj) {
+    const row = Object.assign({}, rowObj);
+    delete row._localOnly;
+    if (table === 'staff') {
+      const wpl = parseInt(row.weekly_period_limit, 10);
+      if (!Number.isFinite(wpl) || wpl < 1 || wpl > 48) {
+        const isNT = row.school_section === 'Non-Teaching' || row.eligibility_exam === 'NON_TEACHING' || wpl === 0;
+        row.weekly_period_limit = isNT ? 1 : 36;
+      } else {
+        row.weekly_period_limit = wpl;
+      }
+      if (row.cl_quota != null) {
+        const cq = Number(row.cl_quota);
+        if (!Number.isFinite(cq) || cq < 0) row.cl_quota = 0;
+      }
+    }
+    return row;
+  }
+
   function sanitizeSchoolPayload(s) {
     return {
       school_id: activeSchoolId,
@@ -545,11 +582,11 @@
   function upsertRow(table, rowObj) {
     if (!state || !Array.isArray(state[table])) return null;
     const nowIso = new Date().toISOString();
-    const cleanRow = Object.assign({}, rowObj, {
+    const cleanRow = sanitizeRowForCloud(table, Object.assign({}, rowObj, {
       id: rowObj.id || genUuid(),
       school_id: activeSchoolId,
       updated_at: nowIso
-    });
+    }));
     if (!cleanRow.created_at) cleanRow.created_at = nowIso;
 
     const idx = state[table].findIndex(function (r) { return r.id === cleanRow.id; });
